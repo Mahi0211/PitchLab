@@ -98,5 +98,6 @@ export function clonePlayers(players: readonly PlayerSlot[]): PlayerSlot[] {
   return players.map((player) => ({
     ...player,
     skills: [...player.skills],
+    instructions: [...(player.instructions ?? [])],
   }));
 }

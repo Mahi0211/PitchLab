@@ -1,41 +1,13 @@
-import type { FormationMap, PlayerSlot, SavedFormationRecord } from '../types/formation';
+import type {
+  FormationDiffSummary,
+  FormationMap,
+  PlayerSlot,
+  SavedFormationRecord,
+  TeamTacticsConfig,
+} from '../types/formation';
+import { requestJson } from './http';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
-
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = {
-    ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    ...((init?.headers as Record<string, string> | undefined) ?? {}),
-  };
-
-  const response = await fetch(`${API_BASE}${url}`, {
-    ...init,
-    headers,
-  });
-
-  if (!response.ok) {
-    let errorMessage = `API ${response.status}: ${response.statusText}`;
-    try {
-      const payload = (await response.json()) as { error?: string; message?: string };
-      errorMessage = payload.message || payload.error || errorMessage;
-    } catch {
-      // Ignore JSON parse errors on non-JSON error responses.
-    }
-    throw new ApiError(response.status, errorMessage);
-  }
-
-  return (await response.json()) as T;
-}
+export { ApiError } from './http';
 
 export function recordsToFormationMap(records: readonly SavedFormationRecord[]): FormationMap {
   const map: FormationMap = {};
@@ -43,6 +15,10 @@ export function recordsToFormationMap(records: readonly SavedFormationRecord[]):
     map[record.id] = {
       name: record.name,
       players: record.players,
+      teamTactics: record.teamTactics,
+      version: record.version,
+      parentFormationId: record.parentFormationId,
+      notes: record.notes,
     };
   }
   return map;
@@ -56,6 +32,9 @@ export async function fetchCustomFormations(): Promise<FormationMap> {
 export async function createCustomFormation(payload: {
   name: string;
   players: PlayerSlot[];
+  teamTactics?: TeamTacticsConfig;
+  parentFormationId?: string;
+  notes?: string;
 }): Promise<SavedFormationRecord> {
   const data = await requestJson<{ formation: SavedFormationRecord }>('/formations', {
     method: 'POST',
@@ -66,7 +45,12 @@ export async function createCustomFormation(payload: {
 
 export async function updateCustomFormation(
   id: string,
-  payload: { name?: string; players: PlayerSlot[] }
+  payload: {
+    name?: string;
+    players: PlayerSlot[];
+    teamTactics?: TeamTacticsConfig;
+    notes?: string;
+  }
 ): Promise<SavedFormationRecord> {
   const data = await requestJson<{ formation: SavedFormationRecord }>(
     `/formations/${encodeURIComponent(id)}`,
@@ -76,6 +60,30 @@ export async function updateCustomFormation(
     }
   );
   return data.formation;
+}
+
+export async function cloneCustomFormation(
+  id: string,
+  payload?: { name?: string; notes?: string }
+): Promise<SavedFormationRecord> {
+  const data = await requestJson<{ formation: SavedFormationRecord }>(
+    `/formations/${encodeURIComponent(id)}/clone`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }
+  );
+  return data.formation;
+}
+
+export async function fetchFormationDiff(
+  fromId: string,
+  toId: string
+): Promise<FormationDiffSummary> {
+  const data = await requestJson<{ diff: FormationDiffSummary }>(
+    `/formations/${encodeURIComponent(fromId)}/diff/${encodeURIComponent(toId)}`
+  );
+  return data.diff;
 }
 
 export async function deleteCustomFormationById(id: string): Promise<void> {

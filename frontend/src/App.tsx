@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createMatchBlock, fetchBlocks } from './api/blocksApi';
 import {
   ApiError,
+  cloneCustomFormation,
   createCustomFormation,
   deleteCustomFormationById,
   fetchCustomFormations,
   updateCustomFormation,
 } from './api/formationsApi';
+import { CompareDiffView } from './components/CompareDiffView';
+import { ExperimentsView } from './components/ExperimentsView';
 import { HeaderBar } from './components/HeaderBar';
 import { PitchCanvas } from './components/PitchCanvas';
 import { SaveFormationModal } from './components/SaveFormationModal';
 import { SkillSidebar } from './components/SkillSidebar';
+import { StartExperimentModal } from './components/StartExperimentModal';
+import { TacticalMemoryView } from './components/TacticalMemoryView';
 import { TacticalStatusBar } from './components/TacticalStatusBar';
 import { Toast } from './components/Toast';
 import {
@@ -19,18 +25,32 @@ import {
   STANDARD_FORMATIONS,
   clonePlayers,
 } from './data/formations';
+import { MAX_INSTRUCTIONS_PER_PLAYER } from './data/tacticsCatalog';
 import { getZoneAtCoords } from './data/zones';
-import type { FormationMap, PlayerSlot, SkillFilter, TacticalBreakdown } from './types/formation';
+import type {
+  FormationMap,
+  MatchBlockListItem,
+  PlayerSlot,
+  SkillFilter,
+  TacticalBreakdown,
+  TeamTacticsConfig,
+  WorkspaceTab,
+} from './types/formation';
 import { loadCustomFormations, persistCustomFormations } from './utils/storage';
-import { computeTacticalBreakdown } from './utils/tactics';
+import { computeTacticalBreakdown, normalizeTeamTactics } from './utils/tactics';
 
 export function App() {
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('lab');
   const [customFormations, setCustomFormations] = useState<FormationMap>(() =>
     loadCustomFormations()
   );
+  const [blocks, setBlocks] = useState<MatchBlockListItem[]>([]);
   const [currentFormationKey, setCurrentFormationKey] = useState<string>(DEFAULT_FORMATION_KEY);
   const [players, setPlayers] = useState<PlayerSlot[]>(() =>
     clonePlayers(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].players)
+  );
+  const [teamTactics, setTeamTactics] = useState<TeamTacticsConfig>(() =>
+    normalizeTeamTactics(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].teamTactics)
   );
   const [selectedPlayerId, setSelectedPlayerId] = useState<number>(DEFAULT_SELECTED_PLAYER_ID);
   const [draggingPlayerId, setDraggingPlayerId] = useState<number | null>(null);
@@ -38,6 +58,7 @@ export function App() {
   const [isDirty, setIsDirty] = useState(false);
   const [pendingPositionSave, setPendingPositionSave] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [isStartExperimentModalOpen, setIsStartExperimentModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -52,6 +73,15 @@ export function App() {
       })
       .catch(() => {
         // Offline / static preview fallback: retain localStorage formations.
+      });
+
+    fetchBlocks()
+      .then((serverBlocks) => {
+        if (!active) return;
+        setBlocks(serverBlocks);
+      })
+      .catch(() => {
+        // Offline fallback: experiments list stays empty until backend is reachable.
       });
 
     return () => {
@@ -86,6 +116,7 @@ export function App() {
   const activeSource =
     STANDARD_FORMATIONS[currentFormationKey] ?? customFormations[currentFormationKey];
   const activeFormationName = activeSource?.name ?? currentFormationKey;
+  const activeFormationVersion = activeSource?.version;
   const formationWatermark = isCustomSelected ? activeFormationName : currentFormationKey;
 
   const loadFormation = useCallback(
@@ -100,6 +131,7 @@ export function App() {
 
       setCurrentFormationKey(key);
       setPlayers(nextPlayers);
+      setTeamTactics(normalizeTeamTactics(source.teamTactics));
       setDraggingPlayerId(null);
       setIsDirty(false);
       setPendingPositionSave(false);
@@ -134,7 +166,7 @@ export function App() {
         prev.map((player) => {
           if (player.id !== id) return player;
           if (player.cat === 'GK') {
-            return { ...player, x, y };
+            return { ...player, x, y, zoneId: zone.id };
           }
           return {
             ...player,
@@ -143,6 +175,7 @@ export function App() {
             code: zone.position.code,
             role: zone.position.role,
             cat: zone.position.cat,
+            zoneId: zone.id,
           };
         })
       );
@@ -165,11 +198,26 @@ export function App() {
   const handleSavePosition = useCallback(async () => {
     if (isCustomSelected) {
       const nextPlayers = clonePlayers(players);
+      const existing = customFormations[currentFormationKey];
+      let savedName = activeFormationName;
+      let savedPlayers = nextPlayers;
+      let savedTactics = teamTactics;
+      let savedVersion = existing?.version;
+      let savedParentId = existing?.parentFormationId;
+      let savedNotes = existing?.notes;
+
       try {
-        await updateCustomFormation(currentFormationKey, {
+        const updated = await updateCustomFormation(currentFormationKey, {
           name: activeFormationName,
           players: nextPlayers,
+          teamTactics,
         });
+        savedName = updated.name;
+        savedPlayers = updated.players;
+        savedTactics = updated.teamTactics;
+        savedVersion = updated.version;
+        savedParentId = updated.parentFormationId;
+        savedNotes = updated.notes;
       } catch (err) {
         if (err instanceof ApiError) {
           showToast(err.message);
@@ -180,28 +228,35 @@ export function App() {
       const nextCustom: FormationMap = {
         ...customFormations,
         [currentFormationKey]: {
-          name: activeFormationName,
-          players: nextPlayers,
+          name: savedName,
+          players: savedPlayers,
+          teamTactics: savedTactics,
+          version: savedVersion,
+          parentFormationId: savedParentId,
+          notes: savedNotes,
         },
       };
       setCustomFormations(nextCustom);
       persistCustomFormations(nextCustom);
       setIsDirty(false);
     }
+    const wasPendingMove = pendingPositionSave;
     setPendingPositionSave(false);
     showToast(
-      selectedPlayer
+      wasPendingMove && selectedPlayer
         ? `Locked ${selectedPlayer.code} at ${selectedPlayer.x.toFixed(1)}%, ${selectedPlayer.y.toFixed(1)}%`
-        : 'Position locked'
+        : 'Saved tactical changes'
     );
   }, [
     activeFormationName,
     currentFormationKey,
     customFormations,
     isCustomSelected,
+    pendingPositionSave,
     players,
     selectedPlayer,
     showToast,
+    teamTactics,
   ]);
 
   const handleToggleSkill = useCallback(
@@ -229,6 +284,38 @@ export function App() {
     [players, selectedPlayerId, showToast]
   );
 
+  const handleToggleInstruction = useCallback(
+    (instructionName: string) => {
+      const target = players.find((p) => p.id === selectedPlayerId);
+      if (!target) return;
+
+      const current = target.instructions ?? [];
+      const alreadyAssigned = current.includes(instructionName);
+      if (!alreadyAssigned && current.length >= MAX_INSTRUCTIONS_PER_PLAYER) {
+        showToast(`Maximum ${MAX_INSTRUCTIONS_PER_PLAYER} instructions per player`);
+        return;
+      }
+
+      setPlayers((prev) =>
+        prev.map((player) => {
+          if (player.id !== selectedPlayerId) return player;
+          const prevList = player.instructions ?? [];
+          const nextInstructions = alreadyAssigned
+            ? prevList.filter((item) => item !== instructionName)
+            : [...prevList, instructionName];
+          return { ...player, instructions: nextInstructions };
+        })
+      );
+      setIsDirty(true);
+    },
+    [players, selectedPlayerId, showToast]
+  );
+
+  const handleChangeTeamTactics = useCallback((next: TeamTacticsConfig) => {
+    setTeamTactics(next);
+    setIsDirty(true);
+  }, []);
+
   const handleResetPitch = useCallback(() => {
     loadFormation(currentFormationKey);
     showToast('Pitch positions reset');
@@ -242,12 +329,24 @@ export function App() {
       let key = `custom-${Date.now()}`;
       let savedName = name;
       let savedPlayers = snapshot;
+      let savedTactics = teamTactics;
+      let savedVersion = 1;
+      let savedParentId: string | null = null;
+      let savedNotes = '';
 
       try {
-        const saved = await createCustomFormation({ name, players: snapshot });
+        const saved = await createCustomFormation({
+          name,
+          players: snapshot,
+          teamTactics,
+        });
         key = saved.id;
         savedName = saved.name;
         savedPlayers = saved.players;
+        savedTactics = saved.teamTactics;
+        savedVersion = saved.version;
+        savedParentId = saved.parentFormationId;
+        savedNotes = saved.notes;
       } catch (err) {
         if (err instanceof ApiError) {
           showToast(err.message);
@@ -261,6 +360,10 @@ export function App() {
         [key]: {
           name: savedName,
           players: savedPlayers,
+          teamTactics: savedTactics,
+          version: savedVersion,
+          parentFormationId: savedParentId,
+          notes: savedNotes,
         },
       };
 
@@ -270,7 +373,67 @@ export function App() {
       setIsSaveModalOpen(false);
       showToast(`Saved "${savedName}"`);
     },
-    [customFormations, loadFormation, players, showToast]
+    [customFormations, loadFormation, players, showToast, teamTactics]
+  );
+
+  const handleCloneVersion = useCallback(async () => {
+    if (!isCustomSelected) {
+      setIsSaveModalOpen(true);
+      showToast('Save this formation before creating a new version');
+      return;
+    }
+
+    try {
+      const cloned = await cloneCustomFormation(currentFormationKey);
+      const nextCustom: FormationMap = {
+        ...customFormations,
+        [cloned.id]: {
+          name: cloned.name,
+          players: cloned.players,
+          teamTactics: cloned.teamTactics,
+          version: cloned.version,
+          parentFormationId: cloned.parentFormationId,
+          notes: cloned.notes,
+        },
+      };
+      persistCustomFormations(nextCustom);
+      setCustomFormations(nextCustom);
+      loadFormation(cloned.id, nextCustom);
+      showToast(`Cloned "${cloned.name}" v${cloned.version}`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        showToast(err.message);
+        return;
+      }
+      showToast('Connect backend API to clone formation versions');
+    }
+  }, [currentFormationKey, customFormations, isCustomSelected, loadFormation, showToast]);
+
+  const handleConfirmStartExperiment = useCallback(
+    async ({ name, notes }: { name: string; notes: string }) => {
+      try {
+        const created = await createMatchBlock({
+          formationId: isCustomSelected ? currentFormationKey : undefined,
+          formationName: activeFormationName,
+          name,
+          targetMatches: 10,
+          notes,
+          players: clonePlayers(players),
+          teamTactics,
+        });
+        setBlocks((prev) => [created, ...prev]);
+        setIsStartExperimentModalOpen(false);
+        setActiveTab('experiments');
+        showToast(`Started 10-match test "${created.name}"`);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          showToast(err.message);
+          return;
+        }
+        showToast('Backend connection required to start tracked 10-match tests');
+      }
+    },
+    [activeFormationName, currentFormationKey, isCustomSelected, players, showToast, teamTactics]
   );
 
   const handleDeleteCustomFormation = useCallback(async () => {
@@ -298,52 +461,99 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col bg-dark-surface text-dark-on-surface">
       <HeaderBar
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        experimentCount={blocks.length}
         currentFormationKey={currentFormationKey}
         standardFormations={STANDARD_FORMATIONS}
         customFormations={customFormations}
         isCustomSelected={isCustomSelected}
-        onSelectFormation={(key) => loadFormation(key)}
+        onSelectFormation={(key) => {
+          loadFormation(key);
+          setActiveTab('lab');
+        }}
         onResetPitch={handleResetPitch}
         onOpenSaveModal={() => setIsSaveModalOpen(true)}
         onDeleteCustomFormation={handleDeleteCustomFormation}
       />
 
-      <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)_288px] xl:grid-cols-[312px_minmax(0,1fr)_304px] gap-gutter-md xl:gap-gutter-lg items-stretch">
-        <SkillSidebar
-          selectedPlayer={selectedPlayer}
-          activeSkillFilter={activeSkillFilter}
-          onChangeSkillFilter={setActiveSkillFilter}
-          onToggleSkill={handleToggleSkill}
-        />
-
-        <section className="order-1 lg:order-2 flex flex-col min-w-0 lg:h-[calc(100dvh-92px)] lg:min-h-[540px]">
-          <PitchCanvas
-            formationWatermark={formationWatermark}
-            players={players}
-            selectedPlayerId={selectedPlayer.id}
-            draggingPlayerId={draggingPlayerId}
-            onSelectPlayer={handleSelectPlayer}
-            onDragStart={handleDragStart}
-            onMovePlayer={handleMovePlayer}
-            onPlayerDragEnd={handlePlayerDragEnd}
+      {activeTab === 'lab' && (
+        <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)_288px] xl:grid-cols-[312px_minmax(0,1fr)_304px] gap-gutter-md xl:gap-gutter-lg items-stretch">
+          <SkillSidebar
+            selectedPlayer={selectedPlayer}
+            activeSkillFilter={activeSkillFilter}
+            teamTactics={teamTactics}
+            onChangeSkillFilter={setActiveSkillFilter}
+            onToggleSkill={handleToggleSkill}
+            onToggleInstruction={handleToggleInstruction}
+            onChangeTeamTactics={handleChangeTeamTactics}
           />
-        </section>
 
-        <TacticalStatusBar
-          activeFormationName={activeFormationName}
-          isDirty={isDirty}
-          selectedPlayer={selectedPlayer}
-          pendingPositionSave={pendingPositionSave}
-          totalPlayers={players.length}
-          breakdown={tacticalBreakdown}
-          onSavePosition={handleSavePosition}
+          <section className="order-1 lg:order-2 flex flex-col min-w-0 lg:h-[calc(100dvh-132px)] lg:min-h-[540px]">
+            <PitchCanvas
+              formationWatermark={formationWatermark}
+              players={players}
+              selectedPlayerId={selectedPlayer.id}
+              draggingPlayerId={draggingPlayerId}
+              onSelectPlayer={handleSelectPlayer}
+              onDragStart={handleDragStart}
+              onMovePlayer={handleMovePlayer}
+              onPlayerDragEnd={handlePlayerDragEnd}
+            />
+          </section>
+
+          <TacticalStatusBar
+            activeFormationName={activeFormationName}
+            formationVersion={activeFormationVersion}
+            isCustomSelected={isCustomSelected}
+            isDirty={isDirty}
+            selectedPlayer={selectedPlayer}
+            pendingPositionSave={pendingPositionSave}
+            totalPlayers={players.length}
+            teamTactics={teamTactics}
+            breakdown={tacticalBreakdown}
+            onSavePosition={handleSavePosition}
+            onCloneVersion={handleCloneVersion}
+            onStartExperiment={() => setIsStartExperimentModalOpen(true)}
+          />
+        </main>
+      )}
+
+      {activeTab === 'experiments' && (
+        <ExperimentsView
+          blocks={blocks}
+          onOpenStartModal={() => setIsStartExperimentModalOpen(true)}
+          onGoToLab={() => setActiveTab('lab')}
         />
-      </main>
+      )}
+
+      {activeTab === 'analytics' && (
+        <CompareDiffView
+          customFormations={customFormations}
+          onGoToLab={() => setActiveTab('lab')}
+        />
+      )}
+
+      {activeTab === 'memory' && (
+        <TacticalMemoryView
+          experimentCount={blocks.length}
+          savedFormationCount={Object.keys(customFormations).length}
+          onGoToLab={() => setActiveTab('lab')}
+        />
+      )}
 
       <SaveFormationModal
         isOpen={isSaveModalOpen}
         onClose={() => setIsSaveModalOpen(false)}
         onConfirmSave={handleConfirmSaveFormation}
+      />
+
+      <StartExperimentModal
+        isOpen={isStartExperimentModalOpen}
+        formationName={activeFormationName}
+        teamTactics={teamTactics}
+        onClose={() => setIsStartExperimentModalOpen(false)}
+        onConfirmStart={handleConfirmStartExperiment}
       />
 
       <Toast message={toastMessage} />

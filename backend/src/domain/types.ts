@@ -2,6 +2,40 @@ export type PositionCategory = 'GK' | 'DF' | 'MF' | 'FW';
 
 export type SkillFilter = 'ALL' | PositionCategory;
 
+export type TeamPlaystyle =
+  | 'Possession Game'
+  | 'Quick Counter'
+  | 'Long Ball Counter'
+  | 'Out Wide'
+  | 'Long Ball';
+
+export type BuildUpApproach =
+  | 'Short Passing'
+  | 'Mixed'
+  | 'Direct Vertical'
+  | 'Wing Progression';
+
+export type DefensiveApproach =
+  | 'High Counter-Press'
+  | 'Mid-Block Compact'
+  | 'Low Block'
+  | 'Aggressive Ball-Winning';
+
+export type PassingStyle = 'Short' | 'Balanced' | 'Direct';
+export type TempoLevel = 'Patient' | 'Balanced' | 'Fast';
+
+export interface TeamTacticsConfig {
+  teamPlaystyle: TeamPlaystyle;
+  attackingApproach: string;
+  defensiveApproach: DefensiveApproach;
+  buildUpApproach: BuildUpApproach;
+  passingStyle: PassingStyle;
+  tempo: TempoLevel;
+  pressingIntensity: number;
+  defensiveLine: number;
+  width: number;
+}
+
 export interface PlayerSlot {
   id: number;
   code: string;
@@ -10,11 +44,14 @@ export interface PlayerSlot {
   x: number;
   y: number;
   skills: string[];
+  instructions?: string[];
+  zoneId?: number;
 }
 
 export interface FormationDefinition {
   name: string;
   players: PlayerSlot[];
+  teamTactics?: TeamTacticsConfig;
 }
 
 export type FormationMap = Record<string, FormationDefinition>;
@@ -90,10 +127,44 @@ export interface PitchZoneDefinition {
 export interface SavedFormationRecord {
   id: string;
   name: string;
+  version: number;
+  parentFormationId: string | null;
+  notes: string;
   players: PlayerSlot[];
+  teamTactics: TeamTacticsConfig;
   tacticalBreakdown: TacticalBreakdown;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PlayerChangeDiff {
+  slotId: number;
+  fromCode: string;
+  toCode: string;
+  fromZoneId: number;
+  toZoneId: number;
+  movedDistance: number;
+  addedSkills: string[];
+  removedSkills: string[];
+  addedInstructions: string[];
+  removedInstructions: string[];
+}
+
+export interface TacticChangeDiff {
+  field: keyof TeamTacticsConfig;
+  label: string;
+  from: string | number;
+  to: string | number;
+}
+
+export interface FormationDiffSummary {
+  fromId: string;
+  fromName: string;
+  toId: string;
+  toName: string;
+  playerChanges: PlayerChangeDiff[];
+  tacticChanges: TacticChangeDiff[];
+  summaryLines: string[];
 }
 
 export type MatchResult = 'W' | 'D' | 'L';
@@ -226,6 +297,7 @@ export interface MatchBlockDetail {
   status: 'active' | 'completed';
   notes: string;
   players: PlayerSlot[];
+  teamTactics: TeamTacticsConfig;
   tacticalBreakdown: TacticalBreakdown;
   summary: MatchBlockSummary;
   matches: MatchLogRecord[];

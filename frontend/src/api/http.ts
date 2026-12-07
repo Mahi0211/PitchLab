@@ -1,0 +1,36 @@
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+
+  const response = await fetch(`${API_BASE}${url}`, {
+    ...init,
+    headers,
+  });
+
+  if (!response.ok) {
+    let errorMessage = `API ${response.status}: ${response.statusText}`;
+    try {
+      const payload = (await response.json()) as { error?: string; message?: string };
+      errorMessage = payload.message || payload.error || errorMessage;
+    } catch {
+      // Ignore JSON parse errors on non-JSON error responses.
+    }
+    throw new ApiError(response.status, errorMessage);
+  }
+
+  return (await response.json()) as T;
+}

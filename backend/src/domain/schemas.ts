@@ -2,6 +2,34 @@ import { z } from 'zod';
 
 export const positionCategorySchema = z.enum(['GK', 'DF', 'MF', 'FW']);
 
+export const teamTacticsSchema = z.object({
+  teamPlaystyle: z.enum([
+    'Possession Game',
+    'Quick Counter',
+    'Long Ball Counter',
+    'Out Wide',
+    'Long Ball',
+  ]),
+  attackingApproach: z.string().trim().min(1).max(60),
+  defensiveApproach: z.enum([
+    'High Counter-Press',
+    'Mid-Block Compact',
+    'Low Block',
+    'Aggressive Ball-Winning',
+  ]),
+  buildUpApproach: z.enum([
+    'Short Passing',
+    'Mixed',
+    'Direct Vertical',
+    'Wing Progression',
+  ]),
+  passingStyle: z.enum(['Short', 'Balanced', 'Direct']),
+  tempo: z.enum(['Patient', 'Balanced', 'Fast']),
+  pressingIntensity: z.number().int().min(1).max(10),
+  defensiveLine: z.number().int().min(1).max(10),
+  width: z.number().int().min(1).max(10),
+});
+
 export const playerSlotSchema = z.object({
   id: z.number().int().min(1).max(11),
   code: z.string().trim().min(1).max(8),
@@ -10,16 +38,28 @@ export const playerSlotSchema = z.object({
   x: z.number().min(0).max(100),
   y: z.number().min(0).max(100),
   skills: z.array(z.string().trim().min(1).max(40)).max(5),
+  instructions: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
+  zoneId: z.number().int().min(1).max(20).optional(),
 });
 
 export const createFormationSchema = z.object({
-  name: z.string().trim().min(1).max(32),
+  name: z.string().trim().min(1).max(48),
   players: z.array(playerSlotSchema).length(11),
+  teamTactics: teamTacticsSchema.optional(),
+  parentFormationId: z.string().trim().min(1).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export const updateFormationSchema = z.object({
-  name: z.string().trim().min(1).max(32).optional(),
+  name: z.string().trim().min(1).max(48).optional(),
   players: z.array(playerSlotSchema).length(11),
+  teamTactics: teamTacticsSchema.optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const cloneFormationSchema = z.object({
+  name: z.string().trim().min(1).max(48).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export const goalEventSchema = z.object({
@@ -43,6 +83,7 @@ export const createBlockSchema = z.object({
   targetMatches: z.number().int().min(1).max(20).optional(),
   notes: z.string().trim().max(500).optional(),
   players: z.array(playerSlotSchema).length(11),
+  teamTactics: teamTacticsSchema.optional(),
 });
 
 export const createMatchLogSchema = z.object({

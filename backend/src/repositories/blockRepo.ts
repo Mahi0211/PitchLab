@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import type { DatabaseSync } from 'node:sqlite';
-import { computeTacticalBreakdown } from '../domain/tactics.js';
+import type { SqlDatabase } from '../db/database.js';
+import {
+  computeTacticalBreakdown,
+  normalizePlayers,
+  normalizeTeamTactics,
+} from '../domain/tactics.js';
 import type {
   BlockComparisonDeltas,
   BlockScreenshotRecord,
@@ -16,6 +19,7 @@ import type {
   PlayerSlot,
   TacticalAnalysisReport,
   TacticalBreakdown,
+  TeamTacticsConfig,
   ZoneFrequency,
   ZoneRecommendation,
 } from '../domain/types.js';
@@ -30,6 +34,7 @@ interface BlockRow {
   status: 'active' | 'completed';
   notes: string;
   players_json: string;
+  team_tactics_json: string;
   tactical_summary_json: string;
   created_at: string;
   completed_at: string | null;
@@ -91,11 +96,11 @@ function mapMatchRow(row: MatchRow): MatchLogRecord {
   return {
     id: row.id,
     blockId: row.block_id,
-    matchNumber: row.match_number,
+    matchNumber: Number(row.match_number),
     opponent: row.opponent,
     result: row.result,
-    goalsFor: row.goals_for,
-    goalsAgainst: row.goals_against,
+    goalsFor: Number(row.goals_for),
+    goalsAgainst: Number(row.goals_against),
     possessionPct: row.possession_pct ?? undefined,
     shots: row.shots ?? undefined,
     shotsOnTarget: row.shots_on_target ?? undefined,
@@ -115,10 +120,10 @@ function mapScreenshotRow(row: ScreenshotRow): BlockScreenshotRecord {
   return {
     id: row.id,
     blockId: row.block_id,
-    slotIndex: row.slot_index,
+    slotIndex: Number(row.slot_index),
     originalFilename: row.original_filename,
     mimeType: row.mime_type,
-    sizeBytes: row.size_bytes,
+    sizeBytes: Number(row.size_bytes),
     extractedMetrics: row.extracted_metrics_json
       ? (JSON.parse(row.extracted_metrics_json) as Record<string, unknown>)
       : null,
@@ -266,124 +271,143 @@ export function computeComparisonDeltas(
 }
 
 export class BlockRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqlDatabase) {}
 
-  listBlocks(): Array<{
-    id: string;
-    formationId: string | null;
-    formationName: string;
-    name: string;
-    targetMatches: number;
-    status: 'active' | 'completed';
-    summary: MatchBlockSummary;
-    screenshotCount: number;
-    createdAt: string;
-    completedAt: string | null;
-  }> {
-    const blocks = this.db
-      .prepare('SELECT * FROM match_blocks ORDER BY created_at DESC')
-      .all() as unknown as BlockRow[];
+  async listBlocks(): Promise<
+    Array<{
+      id: string;
+      formationId: string | null;
+      formationName: string;
+      name: string;
+      targetMatches: number;
+      status: 'active' | 'completed';
+      teamTactics: TeamTacticsConfig;
+      summary: MatchBlockSummary;
+      screenshotCount: number;
+      createdAt: string;
+      completedAt: string | null;
+    }>
+  > {
+    const blocks = await this.db.queryAll<BlockRow>(
+      'SELECT * FROM match_blocks ORDER BY created_at DESC'
+    );
 
-    return blocks.map((row) => {
-      const matches = this.getMatchesForBlock(row.id);
-      const screenshotCountRow = this.db
-        .prepare('SELECT COUNT(*) AS count FROM block_screenshots WHERE block_id = ?')
-        .get(row.id) as unknown as { count: number };
+    return Promise.all(
+      blocks.map(async (row) => {
+        const matches = await this.getMatchesForBlock(row.id);
+        const screenshotCountRow = await this.db.queryOne<{ count: number | string }>(
+          'SELECT COUNT(*) AS count FROM block_screenshots WHERE block_id = $1',
+          [row.id]
+        );
+        const rawTactics = row.team_tactics_json
+          ? (JSON.parse(row.team_tactics_json) as Partial<TeamTacticsConfig>)
+          : {};
 
-      return {
-        id: row.id,
-        formationId: row.formation_id,
-        formationName: row.formation_name,
-        name: row.name,
-        targetMatches: row.target_matches,
-        status: row.status,
-        summary: computeBlockSummary(matches),
-        screenshotCount: Number(screenshotCountRow.count),
-        createdAt: row.created_at,
-        completedAt: row.completed_at,
-      };
-    });
+        return {
+          id: row.id,
+          formationId: row.formation_id,
+          formationName: row.formation_name,
+          name: row.name,
+          targetMatches: Number(row.target_matches),
+          status: row.status,
+          teamTactics: normalizeTeamTactics(rawTactics),
+          summary: computeBlockSummary(matches),
+          screenshotCount: Number(screenshotCountRow?.count ?? 0),
+          createdAt: row.created_at,
+          completedAt: row.completed_at,
+        };
+      })
+    );
   }
 
-  createBlock(input: {
+  async createBlock(input: {
     formationId?: string;
     formationName: string;
     name: string;
     targetMatches?: number;
     notes?: string;
     players: PlayerSlot[];
-  }): MatchBlockDetail {
+    teamTactics?: Partial<TeamTacticsConfig>;
+  }): Promise<MatchBlockDetail> {
     const id = `block-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
     const targetMatches = input.targetMatches ?? 10;
-    const tacticalBreakdown = computeTacticalBreakdown(input.players);
+    const normalizedPlayers = normalizePlayers(input.players);
+    const teamTactics = normalizeTeamTactics(input.teamTactics);
+    const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
-    const linkedFormationId =
-      input.formationId &&
-      Boolean(
-        this.db.prepare('SELECT 1 FROM formations WHERE id = ?').get(input.formationId)
-      )
-        ? input.formationId
-        : null;
+    let linkedFormationId: string | null = null;
+    if (input.formationId) {
+      const found = await this.db.queryOne<{ id: string }>(
+        'SELECT id FROM formations WHERE id = $1',
+        [input.formationId]
+      );
+      linkedFormationId = found ? found.id : null;
+    }
 
-    this.db
-      .prepare(
-        `INSERT INTO match_blocks (
-          id, formation_id, formation_name, name, target_matches, status, notes,
-          players_json, tactical_summary_json, created_at, completed_at
-        ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, NULL)`
-      )
-      .run(
+    await this.db.execute(
+      `INSERT INTO match_blocks (
+        id, formation_id, formation_name, name, target_matches, status, notes,
+        players_json, team_tactics_json, tactical_summary_json, created_at, completed_at
+      ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, NULL)`,
+      [
         id,
         linkedFormationId,
         input.formationName,
         input.name,
         targetMatches,
         input.notes ?? '',
-        JSON.stringify(input.players),
+        JSON.stringify(normalizedPlayers),
+        JSON.stringify(teamTactics),
         JSON.stringify(tacticalBreakdown),
-        now
-      );
+        now,
+      ]
+    );
 
-    return this.getBlockDetail(id)!;
+    const detail = await this.getBlockDetail(id);
+    return detail!;
   }
 
-  getBlockDetail(id: string, previousBlockIdOverride?: string): MatchBlockDetail | null {
-    const row = this.db
-      .prepare('SELECT * FROM match_blocks WHERE id = ?')
-      .get(id) as unknown as BlockRow | undefined;
+  async getBlockDetail(
+    id: string,
+    previousBlockIdOverride?: string
+  ): Promise<MatchBlockDetail | null> {
+    const row = await this.db.queryOne<BlockRow>(
+      'SELECT * FROM match_blocks WHERE id = $1',
+      [id]
+    );
     if (!row) return null;
 
-    const matches = this.getMatchesForBlock(id);
-    const summary = computeBlockSummary(matches);
-    const screenshots = (
-      this.db
-        .prepare('SELECT * FROM block_screenshots WHERE block_id = ? ORDER BY slot_index ASC')
-        .all(id) as unknown as ScreenshotRow[]
-    ).map(mapScreenshotRow);
-
-    const latestAnalysisRow = this.db
-      .prepare(
-        'SELECT * FROM tactical_analyses WHERE block_id = ? ORDER BY created_at DESC LIMIT 1'
-      )
-      .get(id) as unknown as AnalysisRow | undefined;
-
-    const previousRow = previousBlockIdOverride
-      ? (this.db
-          .prepare('SELECT * FROM match_blocks WHERE id = ? AND id != ?')
-          .get(previousBlockIdOverride, id) as unknown as BlockRow | undefined)
-      : (this.db
-          .prepare(
-            `SELECT * FROM match_blocks
-             WHERE id != ? AND created_at <= ?
-             ORDER BY created_at DESC
-             LIMIT 1`
+    const [matches, screenshotRows, latestAnalysisRow, previousRow] = await Promise.all([
+      this.getMatchesForBlock(id),
+      this.db.queryAll<ScreenshotRow>(
+        'SELECT * FROM block_screenshots WHERE block_id = $1 ORDER BY slot_index ASC',
+        [id]
+      ),
+      this.db.queryOne<AnalysisRow>(
+        'SELECT * FROM tactical_analyses WHERE block_id = $1 ORDER BY created_at DESC LIMIT 1',
+        [id]
+      ),
+      previousBlockIdOverride
+        ? this.db.queryOne<BlockRow>(
+            'SELECT * FROM match_blocks WHERE id = $1 AND id != $2',
+            [previousBlockIdOverride, id]
           )
-          .get(id, row.created_at) as unknown as BlockRow | undefined);
+        : this.db.queryOne<BlockRow>(
+            `SELECT * FROM match_blocks
+             WHERE id != $1 AND created_at <= $2
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [id, row.created_at]
+          ),
+    ]);
+
+    const summary = computeBlockSummary(matches);
+    const screenshots = screenshotRows.map(mapScreenshotRow);
 
     let previousComparison: BlockComparisonDeltas | null = null;
     if (previousRow) {
-      const prevMatches = this.getMatchesForBlock(previousRow.id);
+      const prevMatches = await this.getMatchesForBlock(previousRow.id);
       previousComparison = computeComparisonDeltas(summary, {
         id: previousRow.id,
         name: previousRow.name,
@@ -392,15 +416,20 @@ export class BlockRepository {
       });
     }
 
+    const rawTactics = row.team_tactics_json
+      ? (JSON.parse(row.team_tactics_json) as Partial<TeamTacticsConfig>)
+      : {};
+
     return {
       id: row.id,
       formationId: row.formation_id,
       formationName: row.formation_name,
       name: row.name,
-      targetMatches: row.target_matches,
+      targetMatches: Number(row.target_matches),
       status: row.status,
       notes: row.notes,
-      players: JSON.parse(row.players_json) as PlayerSlot[],
+      players: normalizePlayers(JSON.parse(row.players_json) as PlayerSlot[]),
+      teamTactics: normalizeTeamTactics(rawTactics),
       tacticalBreakdown: JSON.parse(row.tactical_summary_json) as TacticalBreakdown,
       summary,
       matches,
@@ -412,26 +441,29 @@ export class BlockRepository {
     };
   }
 
-  addMatch(
+  async addMatch(
     blockId: string,
     input: MatchLogInput
-  ): { match: MatchLogRecord; blockCompleted: boolean } | { error: string; status: number } {
-    const block = this.db
-      .prepare('SELECT id, target_matches FROM match_blocks WHERE id = ?')
-      .get(blockId) as unknown as { id: string; target_matches: number } | undefined;
+  ): Promise<{ match: MatchLogRecord; blockCompleted: boolean } | { error: string; status: number }> {
+    const block = await this.db.queryOne<{ id: string; target_matches: number }>(
+      'SELECT id, target_matches FROM match_blocks WHERE id = $1',
+      [blockId]
+    );
 
     if (!block) {
       return { error: 'Match block not found', status: 404 };
     }
 
-    const existingCountRow = this.db
-      .prepare('SELECT COUNT(*) AS count FROM matches WHERE block_id = ?')
-      .get(blockId) as unknown as { count: number };
-    const existingCount = Number(existingCountRow.count);
+    const existingCountRow = await this.db.queryOne<{ count: number | string }>(
+      'SELECT COUNT(*) AS count FROM matches WHERE block_id = $1',
+      [blockId]
+    );
+    const existingCount = Number(existingCountRow?.count ?? 0);
+    const targetMatches = Number(block.target_matches);
 
-    if (existingCount >= block.target_matches) {
+    if (existingCount >= targetMatches) {
       return {
-        error: `Block already reached its ${block.target_matches}-match limit`,
+        error: `Block already reached its ${targetMatches}-match limit`,
         status: 409,
       };
     }
@@ -451,16 +483,14 @@ export class BlockRepository {
             )
           : null;
 
-    this.db
-      .prepare(
-        `INSERT INTO matches (
-          id, block_id, match_number, opponent, result, goals_for, goals_against,
-          possession_pct, shots, shots_on_target, xg_for, xg_against, pass_accuracy_pct,
-          avg_rating, player_ratings_json, scored_goals_json, conceded_goals_json,
-          notes, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
+    await this.db.execute(
+      `INSERT INTO matches (
+        id, block_id, match_number, opponent, result, goals_for, goals_against,
+        possession_pct, shots, shots_on_target, xg_for, xg_against, pass_accuracy_pct,
+        avg_rating, player_ratings_json, scored_goals_json, conceded_goals_json,
+        notes, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+      [
         matchId,
         blockId,
         matchNumber,
@@ -479,27 +509,30 @@ export class BlockRepository {
         JSON.stringify(input.scoredGoals ?? []),
         JSON.stringify(input.concededGoals ?? []),
         input.notes ?? '',
-        now
-      );
+        now,
+      ]
+    );
 
-    const blockCompleted = matchNumber >= block.target_matches;
+    const blockCompleted = matchNumber >= targetMatches;
     if (blockCompleted) {
-      this.db
-        .prepare("UPDATE match_blocks SET status = 'completed', completed_at = ? WHERE id = ?")
-        .run(now, blockId);
+      await this.db.execute(
+        "UPDATE match_blocks SET status = 'completed', completed_at = $1 WHERE id = $2",
+        [now, blockId]
+      );
     }
 
-    const inserted = this.db
-      .prepare('SELECT * FROM matches WHERE id = ?')
-      .get(matchId) as unknown as MatchRow;
+    const inserted = await this.db.queryOne<MatchRow>(
+      'SELECT * FROM matches WHERE id = $1',
+      [matchId]
+    );
 
     return {
-      match: mapMatchRow(inserted),
+      match: mapMatchRow(inserted!),
       blockCompleted,
     };
   }
 
-  upsertScreenshot(
+  async upsertScreenshot(
     blockId: string,
     input: {
       slotIndex: number;
@@ -508,40 +541,35 @@ export class BlockRepository {
       storagePath: string;
       sizeBytes: number;
     }
-  ): BlockScreenshotRecord | null {
-    const exists = this.db
-      .prepare('SELECT 1 FROM match_blocks WHERE id = ?')
-      .get(blockId);
+  ): Promise<{ record: BlockScreenshotRecord; replacedStoragePath: string | null } | null> {
+    const exists = await this.db.queryOne<{ id: string }>(
+      'SELECT id FROM match_blocks WHERE id = $1',
+      [blockId]
+    );
     if (!exists) return null;
 
-    const prev = this.db
-      .prepare('SELECT id, storage_path FROM block_screenshots WHERE block_id = ? AND slot_index = ?')
-      .get(blockId, input.slotIndex) as unknown as
-      | { id: string; storage_path: string }
-      | undefined;
+    const prev = await this.db.queryOne<{ id: string; storage_path: string }>(
+      'SELECT id, storage_path FROM block_screenshots WHERE block_id = $1 AND slot_index = $2',
+      [blockId, input.slotIndex]
+    );
 
-    if (prev && prev.storage_path !== input.storagePath) {
-      try {
-        if (fs.existsSync(prev.storage_path)) {
-          fs.unlinkSync(prev.storage_path);
-        }
-      } catch {
-        // Ignore cleanup errors for overwritten screenshot files.
+    let replacedStoragePath: string | null = null;
+    if (prev) {
+      if (prev.storage_path !== input.storagePath) {
+        replacedStoragePath = prev.storage_path;
       }
-      this.db.prepare('DELETE FROM block_screenshots WHERE id = ?').run(prev.id);
+      await this.db.execute('DELETE FROM block_screenshots WHERE id = $1', [prev.id]);
     }
 
     const id = `shot-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
 
-    this.db
-      .prepare(
-        `INSERT INTO block_screenshots (
-          id, block_id, slot_index, original_filename, mime_type,
-          storage_path, size_bytes, extracted_metrics_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`
-      )
-      .run(
+    await this.db.execute(
+      `INSERT INTO block_screenshots (
+        id, block_id, slot_index, original_filename, mime_type,
+        storage_path, size_bytes, extracted_metrics_json, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $8)`,
+      [
         id,
         blockId,
         input.slotIndex,
@@ -549,38 +577,42 @@ export class BlockRepository {
         input.mimeType,
         input.storagePath,
         input.sizeBytes,
-        now
-      );
+        now,
+      ]
+    );
 
-    const row = this.db
-      .prepare('SELECT * FROM block_screenshots WHERE id = ?')
-      .get(id) as unknown as ScreenshotRow;
-    return mapScreenshotRow(row);
+    const row = await this.db.queryOne<ScreenshotRow>(
+      'SELECT * FROM block_screenshots WHERE id = $1',
+      [id]
+    );
+    return {
+      record: mapScreenshotRow(row!),
+      replacedStoragePath,
+    };
   }
 
-  getScreenshotStorageFiles(
+  async getScreenshotStorageFiles(
     blockId: string
-  ): Array<{ slotIndex: number; storagePath: string; mimeType: string; originalFilename: string }> {
-    const rows = this.db
-      .prepare(
-        'SELECT slot_index, storage_path, mime_type, original_filename FROM block_screenshots WHERE block_id = ? ORDER BY slot_index ASC'
-      )
-      .all(blockId) as unknown as Array<{
+  ): Promise<Array<{ slotIndex: number; storagePath: string; mimeType: string; originalFilename: string }>> {
+    const rows = await this.db.queryAll<{
       slot_index: number;
       storage_path: string;
       mime_type: string;
       original_filename: string;
-    }>;
+    }>(
+      'SELECT slot_index, storage_path, mime_type, original_filename FROM block_screenshots WHERE block_id = $1 ORDER BY slot_index ASC',
+      [blockId]
+    );
 
     return rows.map((row) => ({
-      slotIndex: row.slot_index,
+      slotIndex: Number(row.slot_index),
       storagePath: row.storage_path,
       mimeType: row.mime_type,
       originalFilename: row.original_filename,
     }));
   }
 
-  saveAnalysis(input: {
+  async saveAnalysis(input: {
     blockId: string;
     previousBlockId: string | null;
     provider: 'gemini' | 'heuristic';
@@ -589,19 +621,17 @@ export class BlockRepository {
     weaknesses: string[];
     zoneRecommendations: ZoneRecommendation[];
     comparison: BlockComparisonDeltas | null;
-  }): TacticalAnalysisReport {
+  }): Promise<TacticalAnalysisReport> {
     const id = `analysis-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
 
-    this.db
-      .prepare(
-        `INSERT INTO tactical_analyses (
-          id, block_id, previous_block_id, provider, summary,
-          strengths_json, weaknesses_json, zone_recommendations_json,
-          comparison_metrics_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
+    await this.db.execute(
+      `INSERT INTO tactical_analyses (
+        id, block_id, previous_block_id, provider, summary,
+        strengths_json, weaknesses_json, zone_recommendations_json,
+        comparison_metrics_json, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
         id,
         input.blockId,
         input.previousBlockId,
@@ -611,19 +641,22 @@ export class BlockRepository {
         JSON.stringify(input.weaknesses),
         JSON.stringify(input.zoneRecommendations),
         input.comparison ? JSON.stringify(input.comparison) : null,
-        now
-      );
+        now,
+      ]
+    );
 
-    const row = this.db
-      .prepare('SELECT * FROM tactical_analyses WHERE id = ?')
-      .get(id) as unknown as AnalysisRow;
-    return mapAnalysisRow(row);
+    const row = await this.db.queryOne<AnalysisRow>(
+      'SELECT * FROM tactical_analyses WHERE id = $1',
+      [id]
+    );
+    return mapAnalysisRow(row!);
   }
 
-  private getMatchesForBlock(blockId: string): MatchLogRecord[] {
-    const rows = this.db
-      .prepare('SELECT * FROM matches WHERE block_id = ? ORDER BY match_number ASC')
-      .all(blockId) as unknown as MatchRow[];
+  private async getMatchesForBlock(blockId: string): Promise<MatchLogRecord[]> {
+    const rows = await this.db.queryAll<MatchRow>(
+      'SELECT * FROM matches WHERE block_id = $1 ORDER BY match_number ASC',
+      [blockId]
+    );
     return rows.map(mapMatchRow);
   }
 }

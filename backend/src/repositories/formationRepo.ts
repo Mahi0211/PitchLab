@@ -1,22 +1,46 @@
 import crypto from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { computeTacticalBreakdown } from '../domain/tactics.js';
-import type { PlayerSlot, SavedFormationRecord, TacticalBreakdown } from '../domain/types.js';
+import type { SqlDatabase } from '../db/database.js';
+import {
+  computeFormationDiff,
+  computeTacticalBreakdown,
+  normalizePlayers,
+  normalizeTeamTactics,
+} from '../domain/tactics.js';
+import type {
+  FormationDiffSummary,
+  PlayerSlot,
+  SavedFormationRecord,
+  TacticalBreakdown,
+  TeamTacticsConfig,
+} from '../domain/types.js';
 
 interface FormationRow {
   id: string;
   name: string;
+  version: number;
+  parent_formation_id: string | null;
+  notes: string;
   players_json: string;
+  team_tactics_json: string;
   tactical_summary_json: string;
   created_at: string;
   updated_at: string;
 }
 
 function mapRow(row: FormationRow): SavedFormationRecord {
+  const players = normalizePlayers(JSON.parse(row.players_json) as PlayerSlot[]);
+  const rawTactics = row.team_tactics_json
+    ? (JSON.parse(row.team_tactics_json) as Partial<TeamTacticsConfig>)
+    : {};
+
   return {
     id: row.id,
     name: row.name,
-    players: JSON.parse(row.players_json) as PlayerSlot[],
+    version: Number(row.version) || 1,
+    parentFormationId: row.parent_formation_id ?? null,
+    notes: row.notes ?? '',
+    players,
+    teamTactics: normalizeTeamTactics(rawTactics),
     tacticalBreakdown: JSON.parse(row.tactical_summary_json) as TacticalBreakdown,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -24,86 +48,164 @@ function mapRow(row: FormationRow): SavedFormationRecord {
 }
 
 export class FormationRepository {
-  constructor(private readonly db: DatabaseSync) {}
+  constructor(private readonly db: SqlDatabase) {}
 
-  list(): SavedFormationRecord[] {
-    const stmt = this.db.prepare(
-      'SELECT id, name, players_json, tactical_summary_json, created_at, updated_at FROM formations ORDER BY updated_at DESC'
+  async list(): Promise<SavedFormationRecord[]> {
+    const rows = await this.db.queryAll<FormationRow>(
+      `SELECT id, name, version, parent_formation_id, notes, players_json, team_tactics_json,
+              tactical_summary_json, created_at, updated_at
+       FROM formations
+       ORDER BY updated_at DESC`
     );
-    const rows = stmt.all() as unknown as FormationRow[];
     return rows.map(mapRow);
   }
 
-  getById(id: string): SavedFormationRecord | null {
-    const stmt = this.db.prepare(
-      'SELECT id, name, players_json, tactical_summary_json, created_at, updated_at FROM formations WHERE id = ?'
+  async getById(id: string): Promise<SavedFormationRecord | null> {
+    const row = await this.db.queryOne<FormationRow>(
+      `SELECT id, name, version, parent_formation_id, notes, players_json, team_tactics_json,
+              tactical_summary_json, created_at, updated_at
+       FROM formations
+       WHERE id = $1`,
+      [id]
     );
-    const row = stmt.get(id) as unknown as FormationRow | undefined;
     return row ? mapRow(row) : null;
   }
 
-  create(input: { name: string; players: PlayerSlot[] }): SavedFormationRecord {
+  async create(input: {
+    name: string;
+    players: PlayerSlot[];
+    teamTactics?: Partial<TeamTacticsConfig>;
+    parentFormationId?: string;
+    notes?: string;
+  }): Promise<SavedFormationRecord> {
     const now = new Date().toISOString();
     const id = `custom-${crypto.randomUUID().slice(0, 8)}`;
-    const tacticalBreakdown = computeTacticalBreakdown(input.players);
+    const normalizedPlayers = normalizePlayers(input.players);
+    const teamTactics = normalizeTeamTactics(input.teamTactics);
+    const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
-    const stmt = this.db.prepare(`
-      INSERT INTO formations (id, name, players_json, tactical_summary_json, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    stmt.run(
-      id,
-      input.name,
-      JSON.stringify(input.players),
-      JSON.stringify(tacticalBreakdown),
-      now,
-      now
+    let version = 1;
+    let parentId: string | null = null;
+    if (input.parentFormationId) {
+      const parent = await this.getById(input.parentFormationId);
+      if (parent) {
+        version = parent.version + 1;
+        parentId = parent.id;
+      }
+    }
+
+    await this.db.execute(
+      `INSERT INTO formations (
+        id, name, version, parent_formation_id, notes,
+        players_json, team_tactics_json, tactical_summary_json, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [
+        id,
+        input.name,
+        version,
+        parentId,
+        input.notes ?? '',
+        JSON.stringify(normalizedPlayers),
+        JSON.stringify(teamTactics),
+        JSON.stringify(tacticalBreakdown),
+        now,
+        now,
+      ]
     );
 
     return {
       id,
       name: input.name,
-      players: input.players,
+      version,
+      parentFormationId: parentId,
+      notes: input.notes ?? '',
+      players: normalizedPlayers,
+      teamTactics,
       tacticalBreakdown,
       createdAt: now,
       updatedAt: now,
     };
   }
 
-  update(id: string, input: { name?: string; players: PlayerSlot[] }): SavedFormationRecord | null {
-    const existing = this.getById(id);
+  async update(
+    id: string,
+    input: {
+      name?: string;
+      players: PlayerSlot[];
+      teamTactics?: Partial<TeamTacticsConfig>;
+      notes?: string;
+    }
+  ): Promise<SavedFormationRecord | null> {
+    const existing = await this.getById(id);
     if (!existing) return null;
 
     const now = new Date().toISOString();
     const nextName = input.name ?? existing.name;
-    const tacticalBreakdown = computeTacticalBreakdown(input.players);
+    const nextNotes = input.notes ?? existing.notes;
+    const normalizedPlayers = normalizePlayers(input.players);
+    const nextTactics = input.teamTactics
+      ? normalizeTeamTactics({ ...existing.teamTactics, ...input.teamTactics })
+      : existing.teamTactics;
+    const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
-    const stmt = this.db.prepare(`
-      UPDATE formations
-      SET name = ?, players_json = ?, tactical_summary_json = ?, updated_at = ?
-      WHERE id = ?
-    `);
-    stmt.run(
-      nextName,
-      JSON.stringify(input.players),
-      JSON.stringify(tacticalBreakdown),
-      now,
-      id
+    await this.db.execute(
+      `UPDATE formations
+       SET name = $1, notes = $2, players_json = $3, team_tactics_json = $4,
+           tactical_summary_json = $5, updated_at = $6
+       WHERE id = $7`,
+      [
+        nextName,
+        nextNotes,
+        JSON.stringify(normalizedPlayers),
+        JSON.stringify(nextTactics),
+        JSON.stringify(tacticalBreakdown),
+        now,
+        id,
+      ]
     );
 
     return {
       id,
       name: nextName,
-      players: input.players,
+      version: existing.version,
+      parentFormationId: existing.parentFormationId,
+      notes: nextNotes,
+      players: normalizedPlayers,
+      teamTactics: nextTactics,
       tacticalBreakdown,
       createdAt: existing.createdAt,
       updatedAt: now,
     };
   }
 
-  delete(id: string): boolean {
-    const stmt = this.db.prepare('DELETE FROM formations WHERE id = ?');
-    const result = stmt.run(id);
-    return Number(result.changes) > 0;
+  async clone(
+    sourceId: string,
+    input: { name?: string; notes?: string }
+  ): Promise<SavedFormationRecord | null> {
+    const source = await this.getById(sourceId);
+    if (!source) return null;
+
+    const nextVersion = source.version + 1;
+    const baseName = source.name.replace(/\s+v\d+$/i, '').trim();
+    const clonedName = (input.name?.trim() || `${baseName} v${nextVersion}`).slice(0, 48);
+
+    return this.create({
+      name: clonedName,
+      players: source.players,
+      teamTactics: source.teamTactics,
+      parentFormationId: source.id,
+      notes: input.notes ?? source.notes,
+    });
+  }
+
+  async diff(fromId: string, toId: string): Promise<FormationDiffSummary | null> {
+    const [from, to] = await Promise.all([this.getById(fromId), this.getById(toId)]);
+    if (!from || !to) return null;
+    return computeFormationDiff({ from, to });
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const result = await this.db.execute('DELETE FROM formations WHERE id = $1', [id]);
+    return result.changes > 0;
   }
 }

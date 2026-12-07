@@ -4,24 +4,35 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
-import type { PlayerSlot } from '../src/domain/types.js';
+import type { PlayerSlot, TeamTacticsConfig } from '../src/domain/types.js';
 import { buildApp } from '../src/app.js';
 
 const SAMPLE_PLAYERS: PlayerSlot[] = [
-  { id: 1, code: 'GK', role: 'Goalkeeper', cat: 'GK', x: 50, y: 84, skills: ['Offensive Goalkeeper'] },
-  { id: 2, code: 'LB', role: 'Left Back', cat: 'DF', x: 21, y: 65, skills: ['Offensive Fullback'] },
-  { id: 3, code: 'CB', role: 'Center Back', cat: 'DF', x: 41, y: 65, skills: ['Build Up'] },
-  { id: 4, code: 'CB', role: 'Center Back', cat: 'DF', x: 59, y: 65, skills: ['The Destroyer'] },
-  { id: 5, code: 'RB', role: 'Right Back', cat: 'DF', x: 79, y: 65, skills: ['Offensive Fullback'] },
-  { id: 6, code: 'DMF', role: 'Defensive Midfielder', cat: 'MF', x: 50, y: 58, skills: ['Anchor Man'] },
-  { id: 7, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 34, y: 38, skills: ['Box-to-Box'] },
-  { id: 8, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 66, y: 38, skills: ['Orchestrator'] },
-  { id: 9, code: 'LWF', role: 'Left Winger', cat: 'FW', x: 20, y: 24, skills: ['Prolific Winger'] },
-  { id: 10, code: 'CF', role: 'Center Forward', cat: 'FW', x: 50, y: 12, skills: ['Goal Poacher'] },
-  { id: 11, code: 'RWF', role: 'Right Winger', cat: 'FW', x: 80, y: 24, skills: ['Roaming Flank'] },
+  { id: 1, code: 'GK', role: 'Goalkeeper', cat: 'GK', x: 50, y: 84, skills: ['Offensive Goalkeeper'], instructions: [] },
+  { id: 2, code: 'LB', role: 'Left Back', cat: 'DF', x: 21, y: 65, skills: ['Offensive Fullback'], instructions: ['Defensive'] },
+  { id: 3, code: 'CB', role: 'Center Back', cat: 'DF', x: 41, y: 65, skills: ['Build Up'], instructions: [] },
+  { id: 4, code: 'CB', role: 'Center Back', cat: 'DF', x: 59, y: 65, skills: ['The Destroyer'], instructions: [] },
+  { id: 5, code: 'RB', role: 'Right Back', cat: 'DF', x: 79, y: 65, skills: ['Offensive Fullback'], instructions: ['Offensive'] },
+  { id: 6, code: 'DMF', role: 'Defensive Midfielder', cat: 'MF', x: 50, y: 58, skills: ['Anchor Man'], instructions: ['Anchored'] },
+  { id: 7, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 34, y: 38, skills: ['Box-to-Box'], instructions: [] },
+  { id: 8, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 66, y: 38, skills: ['Orchestrator'], instructions: [] },
+  { id: 9, code: 'LWF', role: 'Left Winger', cat: 'FW', x: 20, y: 24, skills: ['Prolific Winger'], instructions: [] },
+  { id: 10, code: 'CF', role: 'Center Forward', cat: 'FW', x: 50, y: 12, skills: ['Goal Poacher'], instructions: ['Counter Target'] },
+  { id: 11, code: 'RWF', role: 'Right Winger', cat: 'FW', x: 80, y: 24, skills: ['Roaming Flank'], instructions: [] },
 ];
 
-// Minimal 1x1 PNG buffer for multipart screenshot upload tests
+const SAMPLE_TACTICS: TeamTacticsConfig = {
+  teamPlaystyle: 'Possession Game',
+  attackingApproach: 'Half-Space Overloads',
+  defensiveApproach: 'High Counter-Press',
+  buildUpApproach: 'Short Passing',
+  passingStyle: 'Short',
+  tempo: 'Balanced',
+  pressingIntensity: 8,
+  defensiveLine: 7,
+  width: 7,
+};
+
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64'
@@ -34,6 +45,9 @@ describe('PitchLab Node.js API', () => {
   before(async () => {
     tempUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pitchlab-test-uploads-'));
     app = await buildApp({
+      databaseUrl: '',
+      supabaseUrl: '',
+      supabaseServiceRoleKey: '',
       dbPath: ':memory:',
       uploadDir: tempUploadDir,
       geminiApiKey: '',
@@ -45,16 +59,21 @@ describe('PitchLab Node.js API', () => {
     await fs.rm(tempUploadDir, { recursive: true, force: true });
   });
 
-  it('returns healthy status from GET /api/health', async () => {
+  it('returns healthy status from GET / and GET /api/health', async () => {
+    const rootRes = await app.inject({ method: 'GET', url: '/' });
+    assert.equal(rootRes.statusCode, 200);
+    assert.equal(rootRes.json().service, 'pitchlab-api');
+
     const res = await app.inject({ method: 'GET', url: '/api/health' });
     assert.equal(res.statusCode, 200);
     const body = res.json();
     assert.equal(body.status, 'ok');
-    assert.equal(body.service, 'pitchlab-api');
+    assert.equal(body.dbDriver, 'sqlite');
+    assert.equal(body.storageDriver, 'local');
     assert.equal(body.aiProvider, 'heuristic');
   });
 
-  it('supports full custom formation CRUD with Zod validation', async () => {
+  it('supports formation CRUD, team tactics, instructions, cloning, and diffing', async () => {
     const badRes = await app.inject({
       method: 'POST',
       url: '/api/formations',
@@ -65,42 +84,70 @@ describe('PitchLab Node.js API', () => {
     const createRes = await app.inject({
       method: 'POST',
       url: '/api/formations',
-      payload: { name: '4-1-2-3 Guardiola', players: SAMPLE_PLAYERS },
+      payload: {
+        name: '4-1-2-3 Guardiola',
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+        notes: 'Initial possession setup',
+      },
     });
     assert.equal(createRes.statusCode, 201);
     const created = createRes.json().formation;
     assert.match(created.id, /^custom-/);
-    assert.equal(created.tacticalBreakdown.pivot, 1);
-    assert.equal(created.tacticalBreakdown.wingers.total, 2);
+    assert.equal(created.version, 1);
+    assert.equal(created.teamTactics.teamPlaystyle, 'Possession Game');
+    assert.deepEqual(created.players[9].instructions, ['Counter Target']);
 
-    const listRes = await app.inject({ method: 'GET', url: '/api/formations' });
-    assert.equal(listRes.statusCode, 200);
-    assert.equal(listRes.json().formations.length, 1);
+    // Clone into v2 and modify tactics + move LB into Zone 6 (Inverted Fullback -> DMF)
+    const cloneRes = await app.inject({
+      method: 'POST',
+      url: `/api/formations/${created.id}/clone`,
+      payload: { notes: 'Inverted LB experiment' },
+    });
+    assert.equal(cloneRes.statusCode, 201);
+    const cloned = cloneRes.json().formation;
+    assert.equal(cloned.version, 2);
+    assert.equal(cloned.parentFormationId, created.id);
+    assert.equal(cloned.name, '4-1-2-3 Guardiola v2');
 
-    const updatedPlayers = SAMPLE_PLAYERS.map((p) =>
-      p.id === 10 ? { ...p, x: 52.5, y: 11.2 } : p
+    const updatedPlayers = cloned.players.map((p: PlayerSlot) =>
+      p.id === 2
+        ? { ...p, code: 'DMF', role: 'Defensive Midfielder', cat: 'MF', x: 31, y: 60 }
+        : p
     );
     const updateRes = await app.inject({
       method: 'PUT',
-      url: `/api/formations/${created.id}`,
-      payload: { players: updatedPlayers },
+      url: `/api/formations/${cloned.id}`,
+      payload: {
+        players: updatedPlayers,
+        teamTactics: { ...SAMPLE_TACTICS, teamPlaystyle: 'Quick Counter', pressingIntensity: 9 },
+      },
     });
     assert.equal(updateRes.statusCode, 200);
-    assert.equal(updateRes.json().formation.players[9].x, 52.5);
 
-    const delRes = await app.inject({
-      method: 'DELETE',
-      url: `/api/formations/${created.id}`,
+    // Compare v1 vs v2 diff
+    const diffRes = await app.inject({
+      method: 'GET',
+      url: `/api/formations/${created.id}/diff/${cloned.id}`,
     });
-    assert.equal(delRes.statusCode, 200);
-    assert.equal(delRes.json().deleted, true);
+    assert.equal(diffRes.statusCode, 200);
+    const diff = diffRes.json().diff;
+    assert.equal(diff.playerChanges.length, 1);
+    assert.equal(diff.playerChanges[0].toCode, 'DMF');
+    assert.equal(diff.tacticChanges.length, 2);
 
-    const afterDel = await app.inject({ method: 'GET', url: '/api/formations' });
-    assert.equal(afterDel.json().formations.length, 0);
+    // Cleanup both formations
+    assert.equal(
+      (await app.inject({ method: 'DELETE', url: `/api/formations/${cloned.id}` })).statusCode,
+      200
+    );
+    assert.equal(
+      (await app.inject({ method: 'DELETE', url: `/api/formations/${created.id}` })).statusCode,
+      200
+    );
   });
 
   it('tracks 10-match blocks, 6 screenshots, and block-vs-block AI tactical analysis', async () => {
-    // Create Block 1 (previous 10-match campaign)
     const block1Res = await app.inject({
       method: 'POST',
       url: '/api/blocks',
@@ -115,13 +162,14 @@ describe('PitchLab Node.js API', () => {
           x: 42,
           y: 45,
           skills: [],
+          instructions: [],
         }),
+        teamTactics: SAMPLE_TACTICS,
       },
     });
     assert.equal(block1Res.statusCode, 201);
     const block1Id = block1Res.json().block.id;
 
-    // Log 1 match in Block 1 (50% win rate? 0W 1L)
     const b1MatchRes = await app.inject({
       method: 'POST',
       url: `/api/blocks/${block1Id}/matches`,
@@ -141,7 +189,6 @@ describe('PitchLab Node.js API', () => {
     });
     assert.equal(b1MatchRes.statusCode, 201);
 
-    // Create Block 2 (10-match campaign with 4-1-2-3 Pivot)
     const block2Res = await app.inject({
       method: 'POST',
       url: '/api/blocks',
@@ -150,12 +197,12 @@ describe('PitchLab Node.js API', () => {
         name: 'Block 2 — 20-Zone Test',
         targetMatches: 10,
         players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
       },
     });
     assert.equal(block2Res.statusCode, 201);
     const block2Id = block2Res.json().block.id;
 
-    // Log all 10 matches
     for (let i = 1; i <= 10; i += 1) {
       const matchRes = await app.inject({
         method: 'POST',
@@ -177,7 +224,6 @@ describe('PitchLab Node.js API', () => {
       assert.equal(matchRes.json().blockCompleted, i === 10);
     }
 
-    // 11th match must be rejected with 409 Conflict
     const overLimitRes = await app.inject({
       method: 'POST',
       url: `/api/blocks/${block2Id}/matches`,
@@ -185,7 +231,6 @@ describe('PitchLab Node.js API', () => {
     });
     assert.equal(overLimitRes.statusCode, 409);
 
-    // Upload 6 eFootball analysis screenshots via multipart/form-data
     const boundary = '----PitchLabBoundary789';
     const chunks: Buffer[] = [];
     for (let slot = 1; slot <= 6; slot += 1) {
@@ -212,7 +257,6 @@ describe('PitchLab Node.js API', () => {
     assert.equal(uploadRes.statusCode, 201);
     assert.equal(uploadRes.json().screenshots.length, 6);
 
-    // Run tactical analysis comparing Block 2 vs Block 1
     const analyzeRes = await app.inject({
       method: 'POST',
       url: `/api/blocks/${block2Id}/analyze`,
@@ -227,7 +271,6 @@ describe('PitchLab Node.js API', () => {
     assert.ok(analysis.zoneRecommendations.length >= 1);
     assert.equal(analysis.zoneRecommendations[0].targetZoneId, 6);
 
-    // Check block detail aggregates
     const detailRes = await app.inject({
       method: 'GET',
       url: `/api/blocks/${block2Id}`,
@@ -235,6 +278,7 @@ describe('PitchLab Node.js API', () => {
     assert.equal(detailRes.statusCode, 200);
     const detail = detailRes.json().block;
     assert.equal(detail.status, 'completed');
+    assert.equal(detail.teamTactics.teamPlaystyle, 'Possession Game');
     assert.equal(detail.summary.matchesPlayed, 10);
     assert.equal(detail.summary.trendSeries.length, 10);
     assert.equal(detail.screenshots.length, 6);

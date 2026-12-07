@@ -1,4 +1,14 @@
-import type { PlayerSlot, TacticalBreakdown } from '../types/formation';
+import { DEFAULT_TEAM_TACTICS } from '../data/tacticsCatalog';
+import type { PlayerSlot, TacticalBreakdown, TeamTacticsConfig } from '../types/formation';
+
+export function normalizeTeamTactics(
+  tactics?: Partial<TeamTacticsConfig> | null
+): TeamTacticsConfig {
+  return {
+    ...DEFAULT_TEAM_TACTICS,
+    ...(tactics ?? {}),
+  };
+}
 
 export function computeTacticalBreakdown(players: readonly PlayerSlot[]): TacticalBreakdown {
   let goalkeeper = 0;

@@ -1,38 +1,56 @@
 import { getZoneAtCoords } from '../data/zones';
-import type { PlayerSlot, TacticalBreakdown } from '../types/formation';
+import type { PlayerSlot, TacticalBreakdown, TeamTacticsConfig } from '../types/formation';
 import { SquadSummaryStrip } from './SquadSummaryStrip';
 
 interface TacticalStatusBarProps {
   activeFormationName: string;
+  formationVersion?: number;
+  isCustomSelected: boolean;
   isDirty: boolean;
   selectedPlayer: PlayerSlot;
   pendingPositionSave: boolean;
   totalPlayers: number;
+  teamTactics: TeamTacticsConfig;
   breakdown: TacticalBreakdown;
   onSavePosition: () => void;
+  onCloneVersion: () => void;
+  onStartExperiment: () => void;
 }
 
 export function TacticalStatusBar({
   activeFormationName,
+  formationVersion,
+  isCustomSelected,
   isDirty,
   selectedPlayer,
   pendingPositionSave,
   totalPlayers,
+  teamTactics,
   breakdown,
   onSavePosition,
+  onCloneVersion,
+  onStartExperiment,
 }: TacticalStatusBarProps) {
   const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
+
   return (
     <aside
       aria-label="Formation telemetry and squad breakdown"
       className="order-2 lg:order-3 w-full flex flex-col gap-gutter-md lg:h-[calc(100dvh-92px)] lg:min-h-[540px]"
     >
-      {/* Card 1: Active Formation */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm shrink-0">
+      {/* Card 1: Active Formation & Experiment Launcher */}
+      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm shrink-0">
         <div className="flex items-center justify-between gap-gutter-sm">
-          <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-            Active Formation
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+              Active Formation
+            </span>
+            {isCustomSelected && formationVersion && (
+              <span className="px-1.5 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[10px] text-dark-secondary tabular-nums">
+                v{formationVersion}
+              </span>
+            )}
+          </div>
           {isDirty && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container font-label text-label-sm">
               <span className="w-1.5 h-1.5 rounded-full bg-dark-on-secondary-container" aria-hidden="true" />
@@ -40,13 +58,46 @@ export function TacticalStatusBar({
             </span>
           )}
         </div>
-        <h2 className="font-headline text-title-sm text-dark-on-surface tabular-nums break-words">
-          {activeFormationName}
-        </h2>
+
+        <div className="flex flex-col gap-0.5">
+          <h2 className="font-headline text-title-sm text-dark-on-surface tabular-nums break-words">
+            {activeFormationName}
+          </h2>
+          <span className="font-mono text-[11px] text-dark-on-surface-variant truncate">
+            {teamTactics.teamPlaystyle} · Press {teamTactics.pressingIntensity} · Line {teamTactics.defensiveLine}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-gutter-xs pt-0.5">
+          <button
+            type="button"
+            onClick={onStartExperiment}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded bg-dark-primary-container border border-dark-primary/45 text-dark-on-primary-container font-label text-label-sm font-semibold hover:bg-dark-primary hover:text-dark-on-primary transition-colors duration-state-change"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              science
+            </span>
+            <span>Start 10-Match Test</span>
+          </button>
+
+          {isCustomSelected && (
+            <button
+              type="button"
+              onClick={onCloneVersion}
+              title="Save a new version without overwriting this formation"
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright transition-colors duration-state-change"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                content_copy
+              </span>
+              <span>v{(formationVersion ?? 1) + 1}</span>
+            </button>
+          )}
+        </div>
       </section>
 
       {/* Card 2: Position Telemetry & Save Position */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md shrink-0">
+      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm shrink-0">
         <div className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-xs">
             <span
@@ -93,14 +144,14 @@ export function TacticalStatusBar({
           type="button"
           disabled={!pendingPositionSave}
           onClick={onSavePosition}
-          className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold disabled:bg-dark-surface-container disabled:text-dark-on-surface-variant disabled:border disabled:border-dark-outline-variant disabled:pointer-events-none hover:opacity-90 transition-opacity duration-state-change"
+          className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold disabled:bg-dark-surface-container disabled:text-dark-on-surface-variant disabled:border disabled:border-dark-outline-variant disabled:pointer-events-none hover:opacity-90 transition-opacity duration-state-change"
         >
           <span>Save Position</span>
         </button>
       </section>
 
       {/* Card 3: Squad Shape Breakdown */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm flex-1 min-h-0 overflow-y-auto skills-scrollbar">
+      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm flex-1 min-h-0 overflow-y-auto skills-scrollbar">
         <div className="flex items-center justify-between gap-gutter-sm shrink-0">
           <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
             Squad Shape

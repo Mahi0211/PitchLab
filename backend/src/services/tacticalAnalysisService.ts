@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises';
+import type { ServerConfig } from '../config.js';
 import { aiAnalysisResponseSchema } from '../domain/schemas.js';
 import { computeZoneOccupancy } from '../domain/tactics.js';
 import type {
@@ -6,7 +6,7 @@ import type {
   ZoneRecommendation,
 } from '../domain/types.js';
 import { getZoneById } from '../domain/zones.js';
-import type { ServerConfig } from '../config.js';
+import type { ScreenshotStorageService } from './screenshotStorageService.js';
 
 export interface AnalysisGenerationResult {
   provider: 'gemini' | 'heuristic';
@@ -28,7 +28,7 @@ function buildHeuristicAnalysis(
   screenshotCount: number,
   focus?: string
 ): AnalysisGenerationResult {
-  const { summary, tacticalBreakdown, players, previousComparison } = block;
+  const { summary, tacticalBreakdown, players, previousComparison, teamTactics } = block;
   const { countsByZone } = computeZoneOccupancy(players);
 
   const strengths: string[] = [];
@@ -41,7 +41,7 @@ function buildHeuristicAnalysis(
 
   if (summary.winRatePct >= 60) {
     strengths.push(
-      `Strong ${summary.winRatePct}% win rate across ${matchesPlayed} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L).`
+      `Strong ${summary.winRatePct}% win rate across ${matchesPlayed} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L) using ${teamTactics.teamPlaystyle}.`
     );
   } else if (matchesPlayed > 0) {
     weaknesses.push(
@@ -80,7 +80,6 @@ function buildHeuristicAnalysis(
     }
   }
 
-  // Analyze top conceded zones from match logs
   const topConceded = summary.topConcededZones[0];
   if (topConceded) {
     const zone = getZoneById(topConceded.zoneId);
@@ -102,7 +101,6 @@ function buildHeuristicAnalysis(
     }
   }
 
-  // Analyze 20-zone structure (Pivot, Zone 14/Half-Spaces, Width)
   if (tacticalBreakdown.pivot === 0 && (countsByZone[7] ?? 0) === 0) {
     zoneRecommendations.push({
       priority: 'high',
@@ -156,7 +154,7 @@ function buildHeuristicAnalysis(
 
   if (strengths.length === 0) {
     strengths.push(
-      `Formation "${block.formationName}" tracks ${players.length} positioned roles across the 20-zone model.`
+      `Formation "${block.formationName}" (${teamTactics.teamPlaystyle}) tracks ${players.length} positioned roles across the 20-zone model.`
     );
   }
   if (weaknesses.length === 0) {
@@ -169,13 +167,13 @@ function buildHeuristicAnalysis(
 
   const screenshotNote =
     screenshotCount > 0
-      ? ` ${screenshotCount}/6 eFootball analysis screenshot(s) attached (configure GEMINI_API_KEY in .env to enable multimodal screenshot OCR/vision insights).`
+      ? ` ${screenshotCount}/6 eFootball analysis screenshot(s) attached.`
       : '';
   const focusNote = focus ? ` Focus requested: "${focus}".` : '';
 
   return {
     provider: 'heuristic',
-    summary: `Analyzed "${block.name}" (${block.formationName}) across ${matchesPlayed}/${block.targetMatches} match(es): ${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA.${screenshotNote}${focusNote}`,
+    summary: `Analyzed "${block.name}" (${block.formationName} · ${teamTactics.teamPlaystyle}) across ${matchesPlayed}/${block.targetMatches} match(es): ${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA.${screenshotNote}${focusNote}`,
     strengths,
     weaknesses,
     zoneRecommendations,
@@ -185,10 +183,11 @@ function buildHeuristicAnalysis(
 export async function generateTacticalAnalysis(params: {
   block: MatchBlockDetail;
   screenshotFiles: ScreenshotFileRef[];
+  storageService: ScreenshotStorageService;
   config: ServerConfig;
   focus?: string;
 }): Promise<AnalysisGenerationResult> {
-  const { block, screenshotFiles, config, focus } = params;
+  const { block, screenshotFiles, storageService, config, focus } = params;
 
   if (!config.geminiApiKey) {
     return buildHeuristicAnalysis(block, screenshotFiles.length, focus);
@@ -204,6 +203,8 @@ export async function generateTacticalAnalysis(params: {
       '',
       `Block: ${block.name} (${block.summary.matchesPlayed}/${block.targetMatches} matches)`,
       `Formation: ${block.formationName}`,
+      `Team Tactics: ${JSON.stringify(block.teamTactics)}`,
+      `Players & Individual Instructions: ${JSON.stringify(block.players)}`,
       `Squad Breakdown: ${JSON.stringify(block.tacticalBreakdown)}`,
       `20-Zone Occupancy Counts: ${JSON.stringify(countsByZone)}`,
       `Block Summary: ${JSON.stringify(block.summary)}`,
@@ -219,7 +220,7 @@ export async function generateTacticalAnalysis(params: {
     parts.push({ text: prompt });
 
     for (const file of screenshotFiles.slice(0, 6)) {
-      const bytes = await fs.readFile(file.storagePath);
+      const bytes = await storageService.readScreenshot(file.storagePath);
       parts.push({
         inlineData: {
           mimeType: file.mimeType,

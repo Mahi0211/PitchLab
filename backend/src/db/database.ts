@@ -1,29 +1,139 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import pg from 'pg';
+import type { ServerConfig } from '../config.js';
 
-export function createDatabase(dbPath: string): DatabaseSync {
-  if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+export interface SqlDatabase {
+  readonly dialect: 'postgres' | 'sqlite';
+  queryAll<T>(sql: string, params?: unknown[]): Promise<T[]>;
+  queryOne<T>(sql: string, params?: unknown[]): Promise<T | null>;
+  execute(sql: string, params?: unknown[]): Promise<{ changes: number }>;
+  close(): Promise<void>;
+}
+
+function compileSqliteStatement(
+  sql: string,
+  params: unknown[]
+): { sqliteSql: string; orderedParams: SQLInputValue[] } {
+  const orderedParams: SQLInputValue[] = [];
+  const sqliteSql = sql.replace(/\$(\d+)/g, (_, idxText: string) => {
+    const val = params[Number(idxText) - 1];
+    orderedParams.push((val === undefined ? null : val) as SQLInputValue);
+    return '?';
+  });
+  return { sqliteSql, orderedParams };
+}
+
+class SqliteSqlDatabase implements SqlDatabase {
+  readonly dialect = 'sqlite' as const;
+  private readonly db: DatabaseSync;
+
+  constructor(dbPath: string) {
+    if (dbPath !== ':memory:') {
+      fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    }
+    this.db = new DatabaseSync(dbPath);
+    if (dbPath !== ':memory:') {
+      this.db.exec('PRAGMA journal_mode = WAL;');
+    }
+    this.db.exec('PRAGMA foreign_keys = ON;');
   }
 
-  const db = new DatabaseSync(dbPath);
-
-  if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL;');
+  async queryAll<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const { sqliteSql, orderedParams } = compileSqliteStatement(sql, params);
+    return this.db.prepare(sqliteSql).all(...orderedParams) as unknown as T[];
   }
-  db.exec('PRAGMA foreign_keys = ON;');
 
-  db.exec(`
+  async queryOne<T>(sql: string, params: unknown[] = []): Promise<T | null> {
+    const { sqliteSql, orderedParams } = compileSqliteStatement(sql, params);
+    const row = this.db.prepare(sqliteSql).get(...orderedParams) as unknown as T | undefined;
+    return row ?? null;
+  }
+
+  async execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
+    if (params.length === 0 && !/\$\d+/.test(sql)) {
+      this.db.exec(sql);
+      return { changes: 0 };
+    }
+    const { sqliteSql, orderedParams } = compileSqliteStatement(sql, params);
+    const res = this.db.prepare(sqliteSql).run(...orderedParams);
+    return { changes: Number(res.changes) };
+  }
+
+  async close(): Promise<void> {
+    this.db.close();
+  }
+}
+
+class PostgresSqlDatabase implements SqlDatabase {
+  readonly dialect = 'postgres' as const;
+  private readonly pool: pg.Pool;
+
+  constructor(connectionString: string) {
+    const isLocal =
+      connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+    this.pool = new pg.Pool({
+      connectionString,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 10,
+    });
+  }
+
+  async queryAll<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const res = await this.pool.query(sql, params);
+    return res.rows as T[];
+  }
+
+  async queryOne<T>(sql: string, params: unknown[] = []): Promise<T | null> {
+    const res = await this.pool.query(sql, params);
+    return (res.rows[0] as T | undefined) ?? null;
+  }
+
+  async execute(sql: string, params: unknown[] = []): Promise<{ changes: number }> {
+    const res = await this.pool.query(sql, params);
+    return { changes: res.rowCount ?? 0 };
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+}
+
+async function ensureColumn(
+  db: SqlDatabase,
+  table: string,
+  column: string,
+  definition: string
+): Promise<void> {
+  if (db.dialect === 'postgres') {
+    await db.execute(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${definition}`);
+    return;
+  }
+
+  const cols = await db.queryAll<{ name: string }>(`PRAGMA table_info(${table})`);
+  if (!cols.some((c) => c.name === column)) {
+    await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+async function initSchema(db: SqlDatabase): Promise<void> {
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS formations (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      parent_formation_id TEXT,
+      notes TEXT NOT NULL DEFAULT '',
       players_json TEXT NOT NULL,
+      team_tactics_json TEXT NOT NULL DEFAULT '{}',
       tactical_summary_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    );
+    )
+  `);
 
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS match_blocks (
       id TEXT PRIMARY KEY,
       formation_id TEXT REFERENCES formations(id) ON DELETE SET NULL,
@@ -33,11 +143,14 @@ export function createDatabase(dbPath: string): DatabaseSync {
       status TEXT NOT NULL DEFAULT 'active',
       notes TEXT NOT NULL DEFAULT '',
       players_json TEXT NOT NULL,
+      team_tactics_json TEXT NOT NULL DEFAULT '{}',
       tactical_summary_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
       completed_at TEXT
-    );
+    )
+  `);
 
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS matches (
       id TEXT PRIMARY KEY,
       block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
@@ -46,21 +159,23 @@ export function createDatabase(dbPath: string): DatabaseSync {
       result TEXT NOT NULL,
       goals_for INTEGER NOT NULL,
       goals_against INTEGER NOT NULL,
-      possession_pct REAL,
+      possession_pct DOUBLE PRECISION,
       shots INTEGER,
       shots_on_target INTEGER,
-      xg_for REAL,
-      xg_against REAL,
-      pass_accuracy_pct REAL,
-      avg_rating REAL,
+      xg_for DOUBLE PRECISION,
+      xg_against DOUBLE PRECISION,
+      pass_accuracy_pct DOUBLE PRECISION,
+      avg_rating DOUBLE PRECISION,
       player_ratings_json TEXT NOT NULL DEFAULT '[]',
       scored_goals_json TEXT NOT NULL DEFAULT '[]',
       conceded_goals_json TEXT NOT NULL DEFAULT '[]',
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       UNIQUE (block_id, match_number)
-    );
+    )
+  `);
 
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS block_screenshots (
       id TEXT PRIMARY KEY,
       block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
@@ -72,8 +187,10 @@ export function createDatabase(dbPath: string): DatabaseSync {
       extracted_metrics_json TEXT,
       created_at TEXT NOT NULL,
       UNIQUE (block_id, slot_index)
-    );
+    )
+  `);
 
+  await db.execute(`
     CREATE TABLE IF NOT EXISTS tactical_analyses (
       id TEXT PRIMARY KEY,
       block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
@@ -85,12 +202,30 @@ export function createDatabase(dbPath: string): DatabaseSync {
       zone_recommendations_json TEXT NOT NULL,
       comparison_metrics_json TEXT,
       created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_matches_block_id ON matches(block_id);
-    CREATE INDEX IF NOT EXISTS idx_screenshots_block_id ON block_screenshots(block_id);
-    CREATE INDEX IF NOT EXISTS idx_analyses_block_id ON tactical_analyses(block_id);
+    )
   `);
 
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_matches_block_id ON matches(block_id)');
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_screenshots_block_id ON block_screenshots(block_id)'
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_analyses_block_id ON tactical_analyses(block_id)'
+  );
+
+  // Additive migrations for pre-existing tables
+  await ensureColumn(db, 'formations', 'version', 'INTEGER NOT NULL DEFAULT 1');
+  await ensureColumn(db, 'formations', 'parent_formation_id', 'TEXT');
+  await ensureColumn(db, 'formations', 'notes', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'formations', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(db, 'match_blocks', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
+}
+
+export async function createDatabase(config: ServerConfig): Promise<SqlDatabase> {
+  const db: SqlDatabase = config.databaseUrl
+    ? new PostgresSqlDatabase(config.databaseUrl)
+    : new SqliteSqlDatabase(config.dbPath);
+
+  await initSchema(db);
   return db;
 }

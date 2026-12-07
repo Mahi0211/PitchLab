@@ -9,6 +9,7 @@ import { FormationRepository } from './repositories/formationRepo.js';
 import { registerBlockRoutes } from './routes/blocks.js';
 import { registerFormationRoutes } from './routes/formations.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { createScreenshotStorage } from './services/screenshotStorageService.js';
 
 function resolveCorsOrigin(corsOrigin: string): boolean | string[] {
   if (!corsOrigin || corsOrigin === '*') {
@@ -23,13 +24,14 @@ function resolveCorsOrigin(corsOrigin: string): boolean | string[] {
 
 export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Promise<FastifyInstance> {
   const config = loadConfig(configOverrides);
-  const db = createDatabase(config.dbPath);
+  const db = await createDatabase(config);
+  const storageService = createScreenshotStorage(config);
 
   const formationRepo = new FormationRepository(db);
   const blockRepo = new BlockRepository(db);
 
   const app = Fastify({
-    logger: config.dbPath === ':memory:' ? false : { level: 'info' },
+    logger: config.dbPath === ':memory:' && !config.databaseUrl ? false : { level: 'info' },
   });
 
   await app.register(cors, {
@@ -44,12 +46,12 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
     },
   });
 
-  registerHealthRoutes(app, db, config);
+  registerHealthRoutes(app, db, storageService, config);
   registerFormationRoutes(app, formationRepo);
-  registerBlockRoutes(app, blockRepo, config);
+  registerBlockRoutes(app, blockRepo, storageService, config);
 
   app.addHook('onClose', async () => {
-    db.close();
+    await db.close();
   });
 
   return app;
