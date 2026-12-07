@@ -1,23 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { TEAM_PLAYSTYLES, applyPlaystylePreset } from '../data/tacticsCatalog';
+import type { TeamPlaystyle, TeamTacticsConfig } from '../types/formation';
 
 interface SaveFormationModalProps {
   isOpen: boolean;
+  currentTeamTactics: TeamTacticsConfig;
   onClose: () => void;
-  onConfirmSave: (name: string) => void;
+  onConfirmSave: (payload: { name: string; teamPlaystyle: TeamPlaystyle }) => void;
 }
 
 export function SaveFormationModal({
   isOpen,
+  currentTeamTactics,
   onClose,
   onConfirmSave,
 }: SaveFormationModalProps) {
   const [name, setName] = useState('');
+  const [teamPlaystyle, setTeamPlaystyle] = useState<TeamPlaystyle>(
+    currentTeamTactics.teamPlaystyle
+  );
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setName('');
+    setTeamPlaystyle(currentTeamTactics.teamPlaystyle);
     const frameId = requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
@@ -31,13 +39,21 @@ export function SaveFormationModal({
       cancelAnimationFrame(frameId);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [currentTeamTactics.teamPlaystyle, isOpen, onClose]);
 
   if (!isOpen) return null;
 
+  const previewTactics =
+    teamPlaystyle === currentTeamTactics.teamPlaystyle
+      ? currentTeamTactics
+      : applyPlaystylePreset(teamPlaystyle);
+
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    onConfirmSave(name.trim());
+    onConfirmSave({
+      name: name.trim(),
+      teamPlaystyle,
+    });
   };
 
   return (
@@ -71,8 +87,8 @@ export function SaveFormationModal({
         </header>
 
         <p className="font-body text-body-sm text-dark-on-surface-variant">
-          Save your current player coordinates and assigned skills to local storage so you can load
-          them anytime.
+          Save your current formation layout, assigned skills, individual instructions, and team
+          tactics to your PitchLab library.
         </p>
 
         <label className="flex flex-col gap-gutter-xs">
@@ -84,11 +100,34 @@ export function SaveFormationModal({
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. 4-1-2-3 Quick Counter"
+            placeholder="e.g. 4-1-2-3 Attack or Balance"
             maxLength={32}
             className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-gutter-md py-gutter-sm font-body text-body-md text-dark-on-surface focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
           />
         </label>
+
+        <div className="flex flex-col gap-gutter-xs">
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm text-dark-on-surface-variant">
+              Team Playstyle
+            </span>
+            <select
+              value={teamPlaystyle}
+              onChange={(e) => setTeamPlaystyle(e.target.value as TeamPlaystyle)}
+              className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-gutter-md py-gutter-sm font-body text-body-md text-dark-on-surface focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
+            >
+              {TEAM_PLAYSTYLES.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="font-mono text-[11px] text-dark-on-surface-variant">
+            {previewTactics.defensiveApproach} · Press {previewTactics.pressingIntensity} · Line{' '}
+            {previewTactics.defensiveLine} · Width {previewTactics.width}
+          </span>
+        </div>
 
         <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-sm">
           <button

@@ -10,6 +10,7 @@ import {
   PASSING_STYLES,
   TEAM_PLAYSTYLES,
   TEMPO_LEVELS,
+  applyPlaystylePreset,
 } from '../data/tacticsCatalog';
 import type {
   BuildUpApproach,
@@ -65,6 +66,10 @@ export function SkillSidebar({
     key: K,
     value: TeamTacticsConfig[K]
   ) => {
+    if (key === 'teamPlaystyle') {
+      onChangeTeamTactics(applyPlaystylePreset(value as TeamPlaystyle));
+      return;
+    }
     onChangeTeamTactics({
       ...teamTactics,
       [key]: value,
@@ -385,6 +390,9 @@ export function SkillSidebar({
                   </option>
                 ))}
               </select>
+              <span className="font-body text-[11px] text-dark-on-surface-variant">
+                Switching playstyle loads recommended sliders and approaches.
+              </span>
             </label>
 
             <label className="flex flex-col gap-1">

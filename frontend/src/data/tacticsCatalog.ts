@@ -10,17 +10,69 @@ import type {
 
 export const MAX_INSTRUCTIONS_PER_PLAYER = 3;
 
-export const DEFAULT_TEAM_TACTICS: TeamTacticsConfig = {
-  teamPlaystyle: 'Possession Game',
-  attackingApproach: 'Half-Space Overloads',
-  defensiveApproach: 'High Counter-Press',
-  buildUpApproach: 'Short Passing',
-  passingStyle: 'Short',
-  tempo: 'Balanced',
-  pressingIntensity: 7,
-  defensiveLine: 7,
-  width: 7,
+export const PLAYSTYLE_PRESETS: Record<TeamPlaystyle, TeamTacticsConfig> = {
+  'Possession Game': {
+    teamPlaystyle: 'Possession Game',
+    attackingApproach: 'Half-Space Overloads',
+    defensiveApproach: 'High Counter-Press',
+    buildUpApproach: 'Short Passing',
+    passingStyle: 'Short',
+    tempo: 'Balanced',
+    pressingIntensity: 7,
+    defensiveLine: 7,
+    width: 7,
+  },
+  'Quick Counter': {
+    teamPlaystyle: 'Quick Counter',
+    attackingApproach: 'Central Through-Balls',
+    defensiveApproach: 'Aggressive Ball-Winning',
+    buildUpApproach: 'Direct Vertical',
+    passingStyle: 'Direct',
+    tempo: 'Fast',
+    pressingIntensity: 9,
+    defensiveLine: 8,
+    width: 6,
+  },
+  'Long Ball Counter': {
+    teamPlaystyle: 'Long Ball Counter',
+    attackingApproach: 'Direct Target Transition',
+    defensiveApproach: 'Low Block',
+    buildUpApproach: 'Direct Vertical',
+    passingStyle: 'Direct',
+    tempo: 'Fast',
+    pressingIntensity: 4,
+    defensiveLine: 3,
+    width: 5,
+  },
+  'Out Wide': {
+    teamPlaystyle: 'Out Wide',
+    attackingApproach: 'Overlap & Cutback',
+    defensiveApproach: 'Mid-Block Compact',
+    buildUpApproach: 'Wing Progression',
+    passingStyle: 'Balanced',
+    tempo: 'Balanced',
+    pressingIntensity: 6,
+    defensiveLine: 6,
+    width: 9,
+  },
+  'Long Ball': {
+    teamPlaystyle: 'Long Ball',
+    attackingApproach: 'Direct Target Transition',
+    defensiveApproach: 'Mid-Block Compact',
+    buildUpApproach: 'Direct Vertical',
+    passingStyle: 'Direct',
+    tempo: 'Balanced',
+    pressingIntensity: 5,
+    defensiveLine: 4,
+    width: 6,
+  },
 };
+
+export function applyPlaystylePreset(playstyle: TeamPlaystyle): TeamTacticsConfig {
+  return { ...PLAYSTYLE_PRESETS[playstyle] };
+}
+
+export const DEFAULT_TEAM_TACTICS: TeamTacticsConfig = PLAYSTYLE_PRESETS['Possession Game'];
 
 export const TEAM_PLAYSTYLES: readonly TeamPlaystyle[] = [
   'Possession Game',

@@ -25,7 +25,10 @@ import {
   STANDARD_FORMATIONS,
   clonePlayers,
 } from './data/formations';
-import { MAX_INSTRUCTIONS_PER_PLAYER } from './data/tacticsCatalog';
+import {
+  MAX_INSTRUCTIONS_PER_PLAYER,
+  applyPlaystylePreset,
+} from './data/tacticsCatalog';
 import { getZoneAtCoords } from './data/zones';
 import type {
   FormationMap,
@@ -33,6 +36,7 @@ import type {
   PlayerSlot,
   SkillFilter,
   TacticalBreakdown,
+  TeamPlaystyle,
   TeamTacticsConfig,
   WorkspaceTab,
 } from './types/formation';
@@ -239,13 +243,20 @@ export function App() {
       setCustomFormations(nextCustom);
       persistCustomFormations(nextCustom);
       setIsDirty(false);
+      const wasPendingMove = pendingPositionSave;
+      setPendingPositionSave(false);
+      showToast(
+        wasPendingMove && selectedPlayer
+          ? `Saved "${savedName}" & locked ${selectedPlayer.code} at ${selectedPlayer.x.toFixed(1)}%, ${selectedPlayer.y.toFixed(1)}%`
+          : `Saved changes to "${savedName}"`
+      );
+      return;
     }
-    const wasPendingMove = pendingPositionSave;
     setPendingPositionSave(false);
     showToast(
-      wasPendingMove && selectedPlayer
+      selectedPlayer
         ? `Locked ${selectedPlayer.code} at ${selectedPlayer.x.toFixed(1)}%, ${selectedPlayer.y.toFixed(1)}%`
-        : 'Saved tactical changes'
+        : 'Position locked'
     );
   }, [
     activeFormationName,
@@ -322,14 +333,18 @@ export function App() {
   }, [currentFormationKey, loadFormation, showToast]);
 
   const handleConfirmSaveFormation = useCallback(
-    async (rawName: string) => {
+    async ({ name: rawName, teamPlaystyle }: { name: string; teamPlaystyle: TeamPlaystyle }) => {
       const name = rawName || `Custom ${Object.keys(customFormations).length + 1}`;
       const snapshot = clonePlayers(players);
+      const effectiveTactics =
+        teamPlaystyle === teamTactics.teamPlaystyle
+          ? teamTactics
+          : applyPlaystylePreset(teamPlaystyle);
 
       let key = `custom-${Date.now()}`;
       let savedName = name;
       let savedPlayers = snapshot;
-      let savedTactics = teamTactics;
+      let savedTactics = effectiveTactics;
       let savedVersion = 1;
       let savedParentId: string | null = null;
       let savedNotes = '';
@@ -338,7 +353,7 @@ export function App() {
         const saved = await createCustomFormation({
           name,
           players: snapshot,
-          teamTactics,
+          teamTactics: effectiveTactics,
         });
         key = saved.id;
         savedName = saved.name;
@@ -544,6 +559,7 @@ export function App() {
 
       <SaveFormationModal
         isOpen={isSaveModalOpen}
+        currentTeamTactics={teamTactics}
         onClose={() => setIsSaveModalOpen(false)}
         onConfirmSave={handleConfirmSaveFormation}
       />

@@ -32,6 +32,8 @@ export function TacticalStatusBar({
   onStartExperiment,
 }: TacticalStatusBarProps) {
   const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
+  const canSave = pendingPositionSave || (isCustomSelected && isDirty);
+  const saveLabel = isCustomSelected ? 'Save Changes' : 'Save Position';
 
   return (
     <aside
@@ -142,11 +144,11 @@ export function TacticalStatusBar({
 
         <button
           type="button"
-          disabled={!pendingPositionSave}
+          disabled={!canSave}
           onClick={onSavePosition}
           className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold disabled:bg-dark-surface-container disabled:text-dark-on-surface-variant disabled:border disabled:border-dark-outline-variant disabled:pointer-events-none hover:opacity-90 transition-opacity duration-state-change"
         >
-          <span>Save Position</span>
+          <span>{saveLabel}</span>
         </button>
       </section>
 
