@@ -1,0 +1,56 @@
+import cors from '@fastify/cors';
+import multipart from '@fastify/multipart';
+import Fastify from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import { loadConfig, type ServerConfig } from './config.js';
+import { createDatabase } from './db/database.js';
+import { BlockRepository } from './repositories/blockRepo.js';
+import { FormationRepository } from './repositories/formationRepo.js';
+import { registerBlockRoutes } from './routes/blocks.js';
+import { registerFormationRoutes } from './routes/formations.js';
+import { registerHealthRoutes } from './routes/health.js';
+
+function resolveCorsOrigin(corsOrigin: string): boolean | string[] {
+  if (!corsOrigin || corsOrigin === '*') {
+    return true;
+  }
+  const list = corsOrigin
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : true;
+}
+
+export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Promise<FastifyInstance> {
+  const config = loadConfig(configOverrides);
+  const db = createDatabase(config.dbPath);
+
+  const formationRepo = new FormationRepository(db);
+  const blockRepo = new BlockRepository(db);
+
+  const app = Fastify({
+    logger: config.dbPath === ':memory:' ? false : { level: 'info' },
+  });
+
+  await app.register(cors, {
+    origin: resolveCorsOrigin(config.corsOrigin),
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  });
+
+  await app.register(multipart, {
+    limits: {
+      files: 6,
+      fileSize: 10 * 1024 * 1024,
+    },
+  });
+
+  registerHealthRoutes(app, db, config);
+  registerFormationRoutes(app, formationRepo);
+  registerBlockRoutes(app, blockRepo, config);
+
+  app.addHook('onClose', async () => {
+    db.close();
+  });
+
+  return app;
+}
