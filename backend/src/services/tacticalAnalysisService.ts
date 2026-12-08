@@ -123,11 +123,58 @@ function summarizeScreenshotsByCategory(shots: readonly BlockScreenshotRecord[])
   }
 
   const hasDribbling = byType.has('dribbling');
+  const hasDefending = byType.has('defending') || byType.has('defensive') || byType.has('conceded_goal_type');
+  const hasShooting = byType.has('shooting') || byType.has('attacking');
   const hasSpecialControls = byType.has('special_controls');
   const hasGoalType = byType.has('goal_type');
-  const hasDefensive = byType.has('defensive') || byType.has('conceded_goal_type');
+  const hasDefensive = hasDefending;
   const hasPassing = byType.has('passing') || byType.has('possession_passing');
-  const hasAttacking = byType.has('attacking');
+  const hasAttacking = hasShooting;
+
+  if (hasDefending) {
+    const pressurePct = findEntryNumber(shots, ['defending'], /^pressure/i);
+    const matchUpPct = findEntryNumber(shots, ['defending'], /match/i);
+    const movePct = findEntryNumber(shots, ['defending'], /move/i);
+    if (pressurePct !== null || matchUpPct !== null) {
+      habitInsights.push(
+        `Defending command split — Pressure: ${pressurePct ?? 'n/a'}%, Match-up: ${matchUpPct ?? 'n/a'}%, Move: ${movePct ?? 'n/a'}%.`
+      );
+    }
+  }
+
+  if (hasShooting) {
+    const normalShot = findEntryNumber(shots, ['shooting'], /normal/i);
+    const controlled = findEntryNumber(shots, ['shooting'], /controlled/i);
+    const chip = findEntryNumber(shots, ['shooting'], /chip/i);
+    const stunning = findEntryNumber(shots, ['shooting'], /stunning/i);
+    if (normalShot !== null || stunning !== null) {
+      habitInsights.push(
+        `Shooting command split — Normal: ${normalShot ?? 'n/a'}%, Controlled: ${controlled ?? 'n/a'}%, Chip: ${chip ?? 'n/a'}%, Stunning: ${stunning ?? 'n/a'}%.`
+      );
+      if (stunning !== null && stunning >= 30) {
+        habitInsights.push(
+          `Heavy Stunning Shot frequency (${stunning}%) involves slower wind-up animations inside tight boxes compared to Normal/Controlled finishes.`
+        );
+      }
+    }
+  }
+
+  if (byType.has('passing')) {
+    const lowPass = findEntryNumber(shots, ['passing'], /^low\s*pass/i);
+    const loftedPass = findEntryNumber(shots, ['passing'], /lofted/i);
+    const lowThrough = findEntryNumber(shots, ['passing'], /low\s*through/i);
+    const cross = findEntryNumber(shots, ['passing'], /^cross/i);
+    if (lowPass !== null || lowThrough !== null) {
+      habitInsights.push(
+        `Passing command split — Low Pass: ${lowPass ?? 'n/a'}%, Low Through Ball: ${lowThrough ?? 'n/a'}%, Lofted: ${loftedPass ?? 'n/a'}%, Cross: ${cross ?? 'n/a'}%.`
+      );
+      if (lowThrough !== null && lowThrough >= 40) {
+        habitInsights.push(
+          `Very vertical passing ratio (${lowThrough}% Low Through Balls) risks turnovers against compact back lines when safe Low Pass recycling would retain structure.`
+        );
+      }
+    }
+  }
 
   if (hasSpecialControls) {
     const pressure = findEntryNumber(shots, ['special_controls'], /pressure/i);
@@ -137,14 +184,14 @@ function summarizeScreenshotsByCategory(shots: readonly BlockScreenshotRecord[])
     habitInsights.push(
       `Special Controls extracted — Call for Pressure: ${pressure ?? 'n/a'}, Cursor Change: ${cursor ?? 'n/a'}, 1-2 Pass (Forwards): ${oneTwo ?? 'n/a'}, Bring Out GK: ${gk ?? 'n/a'}.`
     );
-    if (pressure !== null && pressure >= 8) {
+    if (pressure !== null && pressure >= 7) {
       habitInsights.push(
-        'Frequent Call for Pressure can pull defenders/midfielders out of shape during Long Ball Counter or quick transitions if secondary contain triggers prematurely.'
+        `High Call for Pressure (${pressure}/match) can pull midfielders/defenders out of position unless paired with active Cursor Changes (${cursor ?? 'n/a'}/match).`
       );
     }
     if (oneTwo !== null && oneTwo >= 5) {
       habitInsights.push(
-        'Frequent forward 1-2 Pass usage aligns with vertical combination play and creates central runners.'
+        `Frequent forward 1-2 Pass usage (${oneTwo}/match) drives vertical runners into attacking zones.`
       );
     }
   }
@@ -504,7 +551,7 @@ function buildStructuredHeuristic(params: {
     priorityRecommendations.push({
       priorityLevel: 2,
       priorityLabel: 'Tactical Improvement',
-      title: 'Reduce Heavy Dash Dribbling (47%) & Unlock Close-Control Angles',
+      title: `Reduce Heavy Dash Dribbling (${dashPct}%) & Unlock Close-Control Angles`,
       whatToChange:
         'Incorporate short Finesse Dribble / L-stick shield touches in Zones 13–15 instead of holding Dash immediately after receiving.',
       whyNeeded: `Extracted Dribbling screen shows ${dashPct}% Dash and ${finessePct ?? 0}% Finesse Dribble; constant sprinting forces heavy touches into high presses.`,
@@ -744,9 +791,11 @@ function buildStructuredHeuristic(params: {
       screenshotExtractionSummary: screenDigest.summaryText,
       attackingPerformance: `Scored ${summary.goalsFor} goals (${gfPerGame.toFixed(2)}/match). ${screenDigest.hasGoalType ? screenDigest.specialControlsAndHabitsText : `Shots avg: ${summary.avgShots ?? 'unavailable'}.`}`,
       defensivePerformance: `Conceded ${summary.goalsAgainst} goals (${gaPerGame.toFixed(2)}/match). ${
-        !screenDigest.hasDefensive && summary.avgTackles === null
-          ? 'Note: Match scorecards show defensive inconsistency, but without Defensive Analysis screenshots or goal-zone tags, pitch-level causes (CBs vs pivot vs pressing traps) are not assumed.'
-          : `Defensive metrics logged: ${summary.avgTackles ?? 'n/a'} tackles, ${summary.avgInterceptions ?? 'n/a'} interceptions, ${summary.avgClearances ?? 'n/a'} clearances.`
+        screenDigest.hasDefensive
+          ? 'Defensive command / action screens extracted above — balance Match-up lane screening with timely Cursor Changes so secondary Call for Pressure does not drag back-line shape out.'
+          : summary.avgTackles !== null
+            ? `Defensive metrics logged: ${summary.avgTackles ?? 'n/a'} tackles, ${summary.avgInterceptions ?? 'n/a'} interceptions, ${summary.avgClearances ?? 'n/a'} clearances.`
+            : 'Note: Match scorecards show defensive inconsistency, but without Defensive Analysis metrics or goal-zone tags, pitch-level causes (CBs vs pivot vs pressing traps) are not assumed.'
       }`,
       midfieldPerformanceAnalysis: `Midfield structure deploys ${tacticalBreakdown.pivot} pivot(s) + ${tacticalBreakdown.midfielders.total} midfielders under ${teamTactics.teamPlaystyle}. Attack generation (${gfPerGame.toFixed(2)} GF/G) confirms forward link-up works, while ${gaPerGame.toFixed(2)} GA/G flags transition screening load around Zone 7.`,
       specialControlsAndHabitsAnalysis: screenDigest.specialControlsAndHabitsText,

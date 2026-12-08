@@ -201,10 +201,12 @@ export type PlayerPerformanceTag = 'standout' | 'neutral' | 'underperformed';
 
 export type ScreenshotScreenType =
   | 'dribbling'
-  | 'special_controls'
+  | 'defending'
+  | 'shooting'
   | 'goal_type'
-  | 'conceded_goal_type'
   | 'passing'
+  | 'special_controls'
+  | 'conceded_goal_type'
   | 'attacking'
   | 'possession_passing'
   | 'defensive'

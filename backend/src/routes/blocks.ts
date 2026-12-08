@@ -202,6 +202,9 @@ export function registerBlockRoutes(
 
         let record = stored.record;
         if (shouldAutoExtract) {
+          if (uploaded.length > 0 && config.geminiApiKey) {
+            await new Promise((r) => setTimeout(r, 450));
+          }
           const extracted = await extractScreenshotInsights({
             block: existing,
             screenshotFile: {
@@ -285,7 +288,11 @@ export function registerBlockRoutes(
         return reply.code(400).send({ error: 'No uploaded screenshots available to extract' });
       }
 
-      for (const file of toProcess) {
+      for (let idx = 0; idx < toProcess.length; idx += 1) {
+        const file = toProcess[idx];
+        if (idx > 0 && config.geminiApiKey) {
+          await new Promise((r) => setTimeout(r, 450));
+        }
         const extracted = await extractScreenshotInsights({
           block,
           screenshotFile: file,

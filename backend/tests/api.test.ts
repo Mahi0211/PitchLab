@@ -281,11 +281,11 @@ describe('PitchLab Node.js API', () => {
     const chunks: Buffer[] = [];
     const filenames = [
       'dribbling-1.png',
-      'special-controls-2.png',
-      'goal-type-3.png',
-      'passing-4.png',
-      'defensive-5.png',
-      'analysis-6.png',
+      'defending-2.png',
+      'shooting-3.png',
+      'goal-type-4.png',
+      'passing-5.png',
+      'special-controls-6.png',
     ];
     for (let slot = 1; slot <= 6; slot += 1) {
       chunks.push(
@@ -312,9 +312,11 @@ describe('PitchLab Node.js API', () => {
     const uploadedShots = uploadRes.json().screenshots;
     assert.equal(uploadedShots.length, 6);
     assert.equal(uploadedShots[0].screenType, 'dribbling');
-    assert.equal(uploadedShots[1].screenType, 'special_controls');
-    assert.equal(uploadedShots[2].screenType, 'goal_type');
-    assert.equal(uploadedShots[5].screenType, 'unknown');
+    assert.equal(uploadedShots[1].screenType, 'defending');
+    assert.equal(uploadedShots[2].screenType, 'shooting');
+    assert.equal(uploadedShots[3].screenType, 'goal_type');
+    assert.equal(uploadedShots[4].screenType, 'passing');
+    assert.equal(uploadedShots[5].screenType, 'special_controls');
 
     // Original image preview endpoint preserves uploaded image bytes
     const imgRes = await app.inject({
@@ -327,15 +329,15 @@ describe('PitchLab Node.js API', () => {
     // Verify dynamic category-specific entries (Special Controls / Dribbling) before report synthesis
     const scPatchRes = await app.inject({
       method: 'PATCH',
-      url: `/api/blocks/${block2Id}/screenshots/${uploadedShots[1].id}`,
+      url: `/api/blocks/${block2Id}/screenshots/${uploadedShots[5].id}`,
       payload: {
         screenType: 'special_controls',
         screenTitle: 'Special Controls (Last 10 Matches)',
         entries: [
-          { key: 'callForPressure', label: 'Call for Pressure', value: 8, unit: 'count', divisionComparison: 'Near Div 2 avg' },
-          { key: 'cursorChange', label: 'Cursor Change', value: 12, unit: 'count' },
-          { key: 'oneTwoPassForwards', label: '1-2 Pass (Forwards)', value: 6, unit: 'count' },
-          { key: 'bringOutGk', label: 'Bring Out the GK', value: 0, unit: 'count' },
+          { key: 'callForPressure', label: 'Call for Pressure', value: 8, unit: 'avg', divisionComparison: 'Above Div 1-4 avg' },
+          { key: 'cursorChange', label: 'Cursor Change', value: 12, unit: 'avg' },
+          { key: 'oneTwoPassForwards', label: '1-2 Pass (Forwards)', value: 6, unit: 'avg' },
+          { key: 'bringOutGk', label: 'Bring Out the GK', value: 0, unit: 'avg' },
         ],
         divisionBenchmarks: ['Higher Call for Pressure than Div. 4 average.'],
         userConfirmed: true,

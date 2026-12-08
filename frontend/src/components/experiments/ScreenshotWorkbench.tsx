@@ -19,19 +19,71 @@ interface ScreenshotWorkbenchProps {
   onNotify: (message: string) => void;
 }
 
-const SCREEN_TYPE_OPTIONS: Array<{ value: ScreenshotScreenType; label: string }> = [
-  { value: 'dribbling', label: 'Dribbling (Command Usage)' },
-  { value: 'special_controls', label: 'Special Controls Usage' },
-  { value: 'goal_type', label: 'Goal Type Ratio' },
-  { value: 'conceded_goal_type', label: 'Goals Conceded Type' },
-  { value: 'passing', label: 'Passing Analysis' },
-  { value: 'attacking', label: 'Attacking & Shooting' },
-  { value: 'possession_passing', label: 'Possession & Passing' },
-  { value: 'defensive', label: 'Defensive Actions' },
-  { value: 'heatmap_zones', label: 'Attacking / Pitch Areas' },
-  { value: 'match_record', label: 'Match Record / Results' },
-  { value: 'player_ratings', label: 'Player Ratings' },
-  { value: 'unknown', label: 'Unclassified' },
+const SCREEN_TYPE_OPTIONS: Array<{ value: ScreenshotScreenType; label: string; title: string }> = [
+  {
+    value: 'dribbling',
+    label: '1/6 · Dribbling (Command Usage %)',
+    title: 'Dribbling — Command Usage (Last 10 Matches)',
+  },
+  {
+    value: 'defending',
+    label: '2/6 · Defending (Command Usage %)',
+    title: 'Defending — Defensive Command Usage (Last 10 Matches)',
+  },
+  {
+    value: 'shooting',
+    label: '3/6 · Shooting (Command Usage %)',
+    title: 'Shooting — Command Usage (Last 10 Matches)',
+  },
+  {
+    value: 'goal_type',
+    label: '4/6 · Goal Type (Scoring Ratio %)',
+    title: 'Goal Type — Scoring Ratio (Last 10 Matches)',
+  },
+  {
+    value: 'passing',
+    label: '5/6 · Passing (Command Usage %)',
+    title: 'Passing — Command Usage (Last 10 Matches)',
+  },
+  {
+    value: 'special_controls',
+    label: '6/6 · Special Controls (Avg / Match)',
+    title: 'Special Controls — Avg Usage (Last 10 Matches)',
+  },
+  {
+    value: 'conceded_goal_type',
+    label: 'Extra · Goals Conceded Type Ratio (%)',
+    title: 'Goals Conceded Type Ratio',
+  },
+  {
+    value: 'heatmap_zones',
+    label: 'Extra · Attacking / Action Areas (%)',
+    title: 'Attacking / Action Areas',
+  },
+  {
+    value: 'match_record',
+    label: 'Extra · Match Record / Results',
+    title: 'Match Record Summary',
+  },
+  {
+    value: 'player_ratings',
+    label: 'Extra · Player Ratings',
+    title: 'Player Ratings',
+  },
+  {
+    value: 'unknown',
+    label: 'Unclassified',
+    title: 'Pending eFootball Screen Classification',
+  },
+];
+
+const QUICK_SIX_SCREENS: ScreenshotScreenType[] = [
+  'dribbling',
+  'defending',
+  'shooting',
+  'goal_type',
+  'passing',
+  'special_controls',
 ];
 
 const CATEGORY_TEMPLATES: Partial<Record<ScreenshotScreenType, ExtractedScreenshotEntry[]>> = {
@@ -41,11 +93,16 @@ const CATEGORY_TEMPLATES: Partial<Record<ScreenshotScreenType, ExtractedScreensh
     { key: 'finesseDribblePct', label: 'Finesse Dribble', value: null, unit: '%' },
     { key: 'neutralDribblePct', label: 'Neutral', value: null, unit: '%' },
   ],
-  special_controls: [
-    { key: 'callForPressure', label: 'Call for Pressure', value: null, unit: 'count' },
-    { key: 'cursorChange', label: 'Cursor Change', value: null, unit: 'count' },
-    { key: 'oneTwoPassForwards', label: '1-2 Pass (Forwards)', value: null, unit: 'count' },
-    { key: 'bringOutGk', label: 'Bring Out the GK', value: null, unit: 'count' },
+  defending: [
+    { key: 'pressurePct', label: 'Pressure', value: null, unit: '%' },
+    { key: 'matchUpPct', label: 'Match-up', value: null, unit: '%' },
+    { key: 'movePct', label: 'Move', value: null, unit: '%' },
+  ],
+  shooting: [
+    { key: 'normalShotPct', label: 'Normal', value: null, unit: '%' },
+    { key: 'controlledShotPct', label: 'Controlled Shot', value: null, unit: '%' },
+    { key: 'chipShotPct', label: 'Chip Shot', value: null, unit: '%' },
+    { key: 'stunningShotPct', label: 'Stunning Shot', value: null, unit: '%' },
   ],
   goal_type: [
     { key: 'lowThroughBallPct', label: 'Low Through Ball', value: null, unit: '%' },
@@ -60,29 +117,30 @@ const CATEGORY_TEMPLATES: Partial<Record<ScreenshotScreenType, ExtractedScreensh
     { key: 'othersPct', label: 'Others', value: null, unit: '%' },
   ],
   passing: [
-    { key: 'totalPasses', label: 'Total Passes', value: null, unit: 'passes' },
-    { key: 'passAccuracyPct', label: 'Pass Accuracy', value: null, unit: '%' },
-    { key: 'throughPassPct', label: 'Through Passes', value: null, unit: '%' },
+    { key: 'lowPassUsagePct', label: 'Low Pass', value: null, unit: '%' },
+    { key: 'loftedPassUsagePct', label: 'Lofted Pass', value: null, unit: '%' },
+    { key: 'lowThroughBallUsagePct', label: 'Low Through Ball', value: null, unit: '%' },
+    { key: 'chippedThroughBallUsagePct', label: 'Chipped Through Ball', value: null, unit: '%' },
+    { key: 'lowCrossUsagePct', label: 'Low Cross', value: null, unit: '%' },
+    { key: 'crossUsagePct', label: 'Cross', value: null, unit: '%' },
   ],
-  attacking: [
-    { key: 'goalsFor', label: 'Goals Scored', value: null, unit: 'goals' },
-    { key: 'shots', label: 'Shots', value: null, unit: 'shots' },
-    { key: 'shotsOnTarget', label: 'Shots on Target', value: null, unit: 'shots' },
+  special_controls: [
+    { key: 'callForPressure', label: 'Call for Pressure', value: null, unit: 'avg' },
+    { key: 'cursorChange', label: 'Cursor Change', value: null, unit: 'avg' },
+    { key: 'oneTwoPassForwards', label: '1-2 Pass (Forwards)', value: null, unit: 'avg' },
+    { key: 'bringOutGk', label: 'Bring Out the GK', value: null, unit: 'avg' },
   ],
-  defensive: [
-    { key: 'goalsAgainst', label: 'Goals Conceded', value: null, unit: 'goals' },
-    { key: 'tackles', label: 'Tackles', value: null, unit: 'count' },
-    { key: 'interceptions', label: 'Interceptions', value: null, unit: 'count' },
-    { key: 'clearances', label: 'Clearances', value: null, unit: 'count' },
-  ],
-  possession_passing: [
-    { key: 'possessionPct', label: 'Possession', value: null, unit: '%' },
-    { key: 'passAccuracyPct', label: 'Pass Accuracy', value: null, unit: '%' },
+  conceded_goal_type: [
+    { key: 'lowThroughBallPct', label: 'Low Through Ball', value: null, unit: '%' },
+    { key: 'crossPct', label: 'Cross', value: null, unit: '%' },
+    { key: 'lowPassPct', label: 'Low Pass', value: null, unit: '%' },
+    { key: 'setPiecePct', label: 'Set Piece', value: null, unit: '%' },
+    { key: 'reboundPct', label: 'Rebound', value: null, unit: '%' },
   ],
   heatmap_zones: [
-    { key: 'leftAttackPct', label: 'Left Side Attack', value: null, unit: '%' },
-    { key: 'centerAttackPct', label: 'Central Attack', value: null, unit: '%' },
-    { key: 'rightAttackPct', label: 'Right Side Attack', value: null, unit: '%' },
+    { key: 'leftAttackPct', label: 'Left Side', value: null, unit: '%' },
+    { key: 'centerAttackPct', label: 'Center', value: null, unit: '%' },
+    { key: 'rightAttackPct', label: 'Right Side', value: null, unit: '%' },
   ],
   match_record: [
     { key: 'wins', label: 'Wins', value: null, unit: 'matches' },
@@ -96,7 +154,7 @@ const CATEGORY_TEMPLATES: Partial<Record<ScreenshotScreenType, ExtractedScreensh
   ],
 };
 
-function deriveEntriesFromLegacy(shot: BlockScreenshotRecord): ExtractedScreenshotEntry[] {
+function deriveEntriesFromShot(shot: BlockScreenshotRecord): ExtractedScreenshotEntry[] {
   if (shot.entries.length > 0) return shot.entries;
   if (shot.extractedMetrics && Object.keys(shot.extractedMetrics).length > 0) {
     return Object.entries(shot.extractedMetrics)
@@ -122,12 +180,13 @@ function ScreenshotCard({
   onNotify: (message: string) => void;
 }) {
   const [screenType, setScreenType] = useState<ScreenshotScreenType>(shot.screenType);
+  const [screenTitle, setScreenTitle] = useState<string>(shot.screenTitle);
   const [scope, setScope] = useState<ScreenshotScope>(shot.scope ?? 'last_10_matches');
   const [matchNumber, setMatchNumber] = useState<string>(
     shot.matchNumber ? String(shot.matchNumber) : ''
   );
   const [entries, setEntries] = useState<ExtractedScreenshotEntry[]>(() =>
-    deriveEntriesFromLegacy(shot)
+    deriveEntriesFromShot(shot)
   );
   const [saving, setSaving] = useState(false);
   const [extractingOne, setExtractingOne] = useState(false);
@@ -138,11 +197,11 @@ function ScreenshotCard({
 
   const handleCategoryChange = (nextType: ScreenshotScreenType) => {
     setScreenType(nextType);
-    if (entries.length === 0 || entries.every((e) => e.value === null)) {
-      const tpl = CATEGORY_TEMPLATES[nextType];
-      if (tpl) {
-        setEntries(tpl.map((item) => ({ ...item })));
-      }
+    const opt = SCREEN_TYPE_OPTIONS.find((o) => o.value === nextType);
+    if (opt) setScreenTitle(opt.title);
+    const tpl = CATEGORY_TEMPLATES[nextType];
+    if (tpl && (entries.length === 0 || entries.every((e) => e.value === null))) {
+      setEntries(tpl.map((item) => ({ ...item })));
     }
   };
 
@@ -151,7 +210,7 @@ function ScreenshotCard({
     try {
       const res = await extractBlockScreenshots(blockId, shot.id);
       if (res.block) onBlockUpdated(res.block);
-      onNotify(`Re-analyzed Slot #${shot.slotIndex} with AI Vision`);
+      onNotify(`Re-scanned Slot #${shot.slotIndex} with AI Vision`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to extract screenshot');
     } finally {
@@ -168,18 +227,23 @@ function ScreenshotCard({
       .replace(/[^a-z0-9]/gi, '');
     setEntries((prev) => [
       ...prev,
-      { key: key || `metric${prev.length + 1}`, label, value: null, unit: newRowUnit.trim() || undefined },
+      {
+        key: key || `metric${prev.length + 1}`,
+        label,
+        value: null,
+        unit: newRowUnit.trim() || undefined,
+      },
     ]);
     setNewRowLabel('');
   };
 
   const handleSave = async (confirm: boolean) => {
     if (confirm && screenType === 'unknown') {
-      onNotify('Select an eFootball screen category before marking verified');
+      onNotify('Select an eFootball Analysis screen category before marking verified');
       return;
     }
     if (confirm && hasUncertain) {
-      onNotify('Clear or resolve all "Uncertain" flags before confirming');
+      onNotify('Resolve all "Uncertain" rows before confirming verification');
       return;
     }
     setSaving(true);
@@ -188,6 +252,7 @@ function ScreenshotCard({
         scope === 'single_match' && Number(matchNumber) >= 1 ? Number(matchNumber) : null;
       const res = await updateBlockScreenshot(blockId, shot.id, {
         screenType,
+        screenTitle: screenTitle || undefined,
         scope,
         matchNumber: cleanMatchNum,
         entries,
@@ -198,7 +263,7 @@ function ScreenshotCard({
       }
       onNotify(
         confirm
-          ? `Confirmed Slot #${shot.slotIndex} (${shot.screenTitle || screenType})`
+          ? `Confirmed Slot #${shot.slotIndex} (${screenTitle || screenType})`
           : `Saved draft metrics for Slot #${shot.slotIndex}`
       );
     } catch (err) {
@@ -209,6 +274,10 @@ function ScreenshotCard({
   };
 
   const imageUrl = getScreenshotImageUrl(blockId, shot.id);
+  const displayTitle =
+    screenTitle && screenTitle !== 'Pending eFootball Screen Classification'
+      ? screenTitle
+      : SCREEN_TYPE_OPTIONS.find((o) => o.value === screenType)?.title ?? shot.originalFilename;
 
   return (
     <article className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
@@ -218,7 +287,7 @@ function ScreenshotCard({
             Slot #{shot.slotIndex}
           </span>
           <span className="font-headline text-title-sm text-dark-on-surface truncate">
-            {shot.screenTitle || shot.originalFilename}
+            {displayTitle}
           </span>
           <span className="font-mono text-[11px] text-dark-on-surface-variant">
             {shot.originalFilename} · {Math.round(shot.sizeBytes / 1024)} KB
@@ -261,7 +330,6 @@ function ScreenshotCard({
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-gutter-md items-start">
-        {/* Preserved Original Image Preview + Classification */}
         <div className="flex flex-col gap-2">
           <a
             href={imageUrl}
@@ -327,7 +395,6 @@ function ScreenshotCard({
           </div>
         </div>
 
-        {/* Dynamic Extracted Table (Shows ONLY Relevant Category Metrics!) */}
         <div className="flex flex-col gap-2 min-w-0">
           <div className="flex items-center justify-between">
             <span className="font-label text-[11px] text-dark-on-primary-container uppercase">
@@ -341,16 +408,29 @@ function ScreenshotCard({
                 }
                 className="font-mono text-[10px] text-dark-secondary hover:underline"
               >
-                Load {screenType.replace(/_/g, ' ')} template rows
+                Reset to {screenType.replace(/_/g, ' ')} rows
               </button>
             )}
           </div>
 
           {entries.length === 0 ? (
-            <div className="bg-dark-surface-dim border border-dark-outline-variant rounded p-3 font-body text-body-sm text-dark-on-surface-variant">
-              No category metrics extracted yet. Click <strong>Re-Scan AI</strong> with Gemini API
-              active, select a screen category on the left to load its fields, or add custom metric
-              rows below.
+            <div className="bg-dark-surface-dim border border-dark-outline-variant rounded p-3 flex flex-col gap-2">
+              <span className="font-body text-body-sm text-dark-on-surface-variant">
+                Quick-pick the matching eFootball Analysis page to load its exact fields (or click{' '}
+                <strong>Re-Scan AI</strong>):
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_SIX_SCREENS.map((typeKey, idx) => (
+                  <button
+                    key={typeKey}
+                    type="button"
+                    onClick={() => handleCategoryChange(typeKey)}
+                    className="px-2.5 py-1 rounded bg-dark-surface-container border border-dark-outline-variant hover:border-dark-primary font-label text-[11px] text-dark-on-surface"
+                  >
+                    {idx + 1}. {typeKey.replace(/_/g, ' ')}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="overflow-x-auto border border-dark-outline-variant rounded">
@@ -376,7 +456,11 @@ function ScreenshotCard({
                       <td className="py-1 px-2">
                         <input
                           type="text"
-                          value={entry.value === null || entry.value === undefined ? '' : String(entry.value)}
+                          value={
+                            entry.value === null || entry.value === undefined
+                              ? ''
+                              : String(entry.value)
+                          }
                           onChange={(e) => {
                             const raw = e.target.value.trim();
                             const nextVal =
@@ -436,13 +520,12 @@ function ScreenshotCard({
             </div>
           )}
 
-          {/* Add Custom Row */}
           <div className="flex flex-wrap items-center gap-1.5">
             <input
               type="text"
               value={newRowLabel}
               onChange={(e) => setNewRowLabel(e.target.value)}
-              placeholder="Add custom metric (e.g. Through Balls)"
+              placeholder="Add custom metric (optional)"
               className="flex-1 min-w-[160px] bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1 font-body text-[11px] text-dark-on-surface"
             />
             <input
@@ -490,7 +573,7 @@ function ScreenshotCard({
           {shot.clarificationQuestions.length > 0 && (
             <div className="bg-dark-secondary-container/35 border border-[#6E4B14] rounded p-2 flex flex-col gap-0.5">
               <span className="font-label text-[10px] text-dark-on-secondary-container uppercase font-semibold">
-                Review Notes / Unreadable Fields
+                Vision Diagnostics / Review Notes
               </span>
               {shot.clarificationQuestions.map((q, i) => (
                 <span key={i} className="font-body text-[11px] text-dark-on-surface">
@@ -562,7 +645,7 @@ export function ScreenshotWorkbench({
         onBlockUpdated(res.block);
       }
       onNotify(
-        `Uploaded & auto-classified ${files.length} screenshot(s). Review extracted rows below.`
+        `Uploaded & scanned ${files.length} screenshot(s). Review the 6 eFootball Analysis screens below.`
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Screenshot upload failed');
@@ -594,12 +677,12 @@ export function ScreenshotWorkbench({
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex flex-col gap-0.5">
             <span className="font-headline text-title-sm text-dark-on-surface">
-              eFootball Analysis Screenshot Pipeline ({block.screenshots.length}/{maxSlots} uploaded ·{' '}
+              eFootball 6-Screen Analysis Pipeline ({block.screenshots.length}/{maxSlots} uploaded ·{' '}
               {confirmedCount} verified)
             </span>
             <span className="font-body text-body-sm text-dark-on-surface-variant">
-              Upload → Auto-Classify Screen (Dribbling, Special Controls, Goal Type, etc.) → Verify
-              &ldquo;You&rdquo; vs Div. 4–1 values → Feed directly into Tactical Report.
+              Supports all 6 Analysis screens (1. Dribbling, 2. Defending, 3. Shooting, 4. Goal Type,
+              5. Passing, 6. Special Controls) — extracting &ldquo;You&rdquo; vs Div. 4–1 separately.
             </span>
           </div>
 
@@ -608,7 +691,9 @@ export function ScreenshotWorkbench({
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 upload_file
               </span>
-              <span>{uploading ? 'Uploading & Reading AI...' : `Upload Screens (Max ${maxSlots})`}</span>
+              <span>
+                {uploading ? 'Uploading & Scanning...' : `Upload Screens (Max ${maxSlots})`}
+              </span>
               <input
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
@@ -650,7 +735,7 @@ export function ScreenshotWorkbench({
             </select>
           </label>
           <label className="inline-flex items-center gap-1.5">
-            <span>Link to Match # (optional — leave blank for Last 10 Summary):</span>
+            <span>Link to Match # (blank = 10-Match Set):</span>
             <input
               type="number"
               min={1}
@@ -667,8 +752,7 @@ export function ScreenshotWorkbench({
       {block.screenshots.length === 0 ? (
         <div className="bg-dark-surface-dim border border-dashed border-dark-outline-variant rounded-md p-gutter-xl text-center font-body text-body-sm text-dark-on-surface-variant">
           Upload screenshots from eFootball&apos;s Last 10 Matches <strong>Analysis</strong> section
-          (Dribbling, Special Controls, Goal Type, Attacking, Passing, Defensive). PitchLab will
-          automatically detect each screen and extract only its matching metrics.
+          (Dribbling, Defending, Shooting, Goal Type, Passing, Special Controls).
         </div>
       ) : (
         <div className="flex flex-col gap-gutter-sm">
