@@ -1,0 +1,125 @@
+const DEFAULT_GEMINI_FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+] as const;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseErrorMessage(rawText: string, fallbackStatusText: string): string {
+  try {
+    const parsed = JSON.parse(rawText) as { error?: { message?: string } };
+    if (parsed.error?.message) return parsed.error.message;
+  } catch {
+    // ignore non-JSON body
+  }
+  return rawText.trim() || fallbackStatusText;
+}
+
+function extractSuggestedModel(errorMessage: string): string | null {
+  const match = errorMessage.match(/models\/([a-z0-9._-]+)/i);
+  if (!match) return null;
+  const candidate = match[1].trim();
+  // Avoid re-suggesting the deprecated 2.5-flash if it appeared earlier in the sentence
+  const useMatch = errorMessage.match(/use\s+models\/([a-z0-9._-]+)/i);
+  return useMatch ? useMatch[1].trim() : candidate;
+}
+
+export function extractGeminiJson(rawText: string): unknown {
+  const stripped = rawText
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(stripped);
+  } catch {
+    const start = stripped.indexOf('{');
+    const end = stripped.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(stripped.slice(start, end + 1));
+    }
+    throw new Error('Malformed JSON returned by Gemini');
+  }
+}
+
+export async function callGeminiGenerateContent(params: {
+  apiKey: string;
+  preferredModel: string;
+  parts: Array<Record<string, unknown>>;
+  generationConfig?: Record<string, unknown>;
+}): Promise<{ ok: true; text: string; modelUsed: string } | { ok: false; reason: string }> {
+  const { apiKey, preferredModel, parts, generationConfig } = params;
+
+  const queue: string[] = [];
+  const tried = new Set<string>();
+  const enqueue = (model: string | null | undefined) => {
+    const clean = model?.trim();
+    if (clean && !tried.has(clean) && !queue.includes(clean)) {
+      queue.push(clean);
+    }
+  };
+
+  enqueue(preferredModel);
+  for (const fallback of DEFAULT_GEMINI_FALLBACK_MODELS) {
+    enqueue(fallback);
+  }
+
+  let lastReason = 'Gemini API call failed.';
+  const retryDelays = [1200, 2600];
+
+  while (queue.length > 0) {
+    const model = queue.shift()!;
+    tried.add(model);
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: generationConfig ?? { temperature: 0.2 },
+        }),
+      });
+
+      if (response.ok) {
+        const payload = (await response.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) {
+          lastReason = `Gemini (${model}) returned an empty response payload.`;
+          break;
+        }
+        return { ok: true, text, modelUsed: model };
+      }
+
+      const rawErr = await response.text().catch(() => '');
+      const message = parseErrorMessage(rawErr, response.statusText);
+      lastReason = `Gemini Vision HTTP ${response.status} (${model}): ${message.slice(0, 160)}`;
+
+      if (response.status === 404) {
+        const suggested = extractSuggestedModel(message);
+        if (suggested && !tried.has(suggested)) {
+          queue.unshift(suggested);
+        }
+        break; // move to next model in queue
+      }
+
+      if ((response.status === 429 || response.status === 503) && attempt < retryDelays.length) {
+        await sleep(retryDelays[attempt]);
+        continue;
+      }
+
+      // Non-retryable error (e.g. invalid API key 400/403)
+      return { ok: false, reason: lastReason };
+    }
+  }
+
+  return { ok: false, reason: lastReason };
+}

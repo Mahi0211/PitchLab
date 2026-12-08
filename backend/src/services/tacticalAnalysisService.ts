@@ -13,6 +13,7 @@ import type {
   ZoneRecommendation,
 } from '../domain/types.js';
 import { getZoneById } from '../domain/zones.js';
+import { callGeminiGenerateContent, extractGeminiJson } from './geminiClient.js';
 import type { ScreenshotStorageService } from './screenshotStorageService.js';
 
 export interface AnalysisGenerationResult {
@@ -928,35 +929,22 @@ export async function generateTacticalAnalysis(params: {
       });
     }
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      config.geminiModel
-    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
-
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.25,
-        },
-      }),
+    const callResult = await callGeminiGenerateContent({
+      apiKey: config.geminiApiKey,
+      preferredModel: config.geminiModel,
+      parts,
+      generationConfig: {
+        responseMimeType: 'application/json',
+        temperature: 0.25,
+        maxOutputTokens: 4096,
+      },
     });
 
-    if (!response.ok) {
+    if (!callResult.ok) {
       return fallback;
     }
 
-    const payload = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return fallback;
-    }
-
-    const parsed = aiAnalysisResponseSchema.safeParse(JSON.parse(rawText));
+    const parsed = aiAnalysisResponseSchema.safeParse(extractGeminiJson(callResult.text));
     if (!parsed.success) {
       return fallback;
     }

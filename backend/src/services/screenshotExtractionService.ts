@@ -7,6 +7,7 @@ import type {
   ScreenshotScope,
   ScreenshotScreenType,
 } from '../domain/types.js';
+import { callGeminiGenerateContent, extractGeminiJson } from './geminiClient.js';
 import type { ScreenshotStorageService } from './screenshotStorageService.js';
 
 const nullableString = z
@@ -259,74 +260,6 @@ export function detectScreenshotDiscrepancies(
   return discrepancies;
 }
 
-function extractJsonText(rawText: string): unknown {
-  const stripped = rawText
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  try {
-    return JSON.parse(stripped);
-  } catch {
-    const start = stripped.indexOf('{');
-    const end = stripped.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      return JSON.parse(stripped.slice(start, end + 1));
-    }
-    throw new Error('Malformed JSON returned by Gemini');
-  }
-}
-
-async function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function callGeminiVisionWithRetry(
-  endpoint: string,
-  requestBody: Record<string, unknown>
-): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
-  const retryDelays = [1200, 2600];
-
-  for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-    });
-
-    if (response.ok) {
-      const payload = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) {
-        return { ok: false, reason: 'Gemini returned an empty response payload.' };
-      }
-      return { ok: true, text };
-    }
-
-    const errText = await response.text().catch(() => '');
-    let shortDetail = errText;
-    try {
-      const parsedErr = JSON.parse(errText) as { error?: { message?: string } };
-      if (parsedErr.error?.message) shortDetail = parsedErr.error.message;
-    } catch {
-      // keep raw snippet
-    }
-
-    if ((response.status === 429 || response.status === 503) && attempt < retryDelays.length) {
-      await sleep(retryDelays[attempt]);
-      continue;
-    }
-
-    return {
-      ok: false,
-      reason: `Gemini Vision HTTP ${response.status}: ${shortDetail.slice(0, 140) || response.statusText}`,
-    };
-  }
-
-  return { ok: false, reason: 'Gemini Vision request failed after retries.' };
-}
-
 export async function extractScreenshotInsights(params: {
   block: MatchBlockDetail;
   screenshotFile: {
@@ -400,23 +333,16 @@ export async function extractScreenshotInsights(params: {
       '}',
     ].join('\n');
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      config.geminiModel
-    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
-
-    const callResult = await callGeminiVisionWithRetry(endpoint, {
-      contents: [
+    const callResult = await callGeminiGenerateContent({
+      apiKey: config.geminiApiKey,
+      preferredModel: config.geminiModel,
+      parts: [
+        { text: prompt },
         {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType: screenshotFile.mimeType,
-                data: bytes.toString('base64'),
-              },
-            },
-          ],
+          inlineData: {
+            mimeType: screenshotFile.mimeType,
+            data: bytes.toString('base64'),
+          },
         },
       ],
       generationConfig: {
@@ -444,7 +370,7 @@ export async function extractScreenshotInsights(params: {
       };
     }
 
-    const rawJson = extractJsonText(callResult.text);
+    const rawJson = extractGeminiJson(callResult.text);
     const parsed = rawVisionExtractionSchema.safeParse(rawJson);
     if (!parsed.success) {
       const issueMsg = parsed.error.issues

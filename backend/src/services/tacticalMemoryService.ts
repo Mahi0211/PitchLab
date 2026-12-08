@@ -4,6 +4,7 @@ import type {
   TacticalMemoryCitation,
   TacticalMemoryQueryResult,
 } from '../domain/types.js';
+import { callGeminiGenerateContent } from './geminiClient.js';
 
 export async function queryTacticalMemory(params: {
   question: string;
@@ -87,24 +88,15 @@ export async function queryTacticalMemory(params: {
         'Provide a concise, analytical Markdown-free plain text answer (3-6 sentences).',
       ].join('\n');
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        config.geminiModel
-      )}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`;
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2 },
-        }),
+      const callResult = await callGeminiGenerateContent({
+        apiKey: config.geminiApiKey,
+        preferredModel: config.geminiModel,
+        parts: [{ text: prompt }],
+        generationConfig: { temperature: 0.2 },
       });
 
-      if (response.ok) {
-        const payload = (await response.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const answer = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (callResult.ok) {
+        const answer = callResult.text.trim();
         if (answer) {
           return {
             provider: 'gemini',

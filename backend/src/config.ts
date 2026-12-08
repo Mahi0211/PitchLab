@@ -37,6 +37,6 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
       (process.env.UPLOAD_DIR || path.resolve(process.cwd(), 'data', 'uploads')),
     geminiApiKey: overrides.geminiApiKey ?? (process.env.GEMINI_API_KEY?.trim() || ''),
     geminiModel:
-      overrides.geminiModel ?? (process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash'),
+      overrides.geminiModel ?? (process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'),
   };
 }

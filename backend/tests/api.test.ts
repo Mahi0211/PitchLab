@@ -6,6 +6,7 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import type { PlayerSlot, TeamTacticsConfig } from '../src/domain/types.js';
 import { buildApp } from '../src/app.js';
+import { callGeminiGenerateContent } from '../src/services/geminiClient.js';
 
 const SAMPLE_PLAYERS: PlayerSlot[] = [
   { id: 1, code: 'GK', role: 'Goalkeeper', cat: 'GK', x: 50, y: 84, skills: ['Offensive Goalkeeper'], instructions: [] },
@@ -482,5 +483,47 @@ describe('PitchLab Node.js API', () => {
       url: `/api/blocks/${block1Id}`,
     });
     assert.equal(delBlockRes.statusCode, 200);
+  });
+
+  it('automatically falls back to suggested Gemini model when primary returns HTTP 404', async () => {
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      if (url.includes('gemini-2.5-flash:')) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite',
+            },
+          }),
+          { status: 404, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const res = await callGeminiGenerateContent({
+        apiKey: 'test-key',
+        preferredModel: 'gemini-2.5-flash',
+        parts: [{ text: 'ping' }],
+      });
+      assert.equal(res.ok, true);
+      if (res.ok) {
+        assert.equal(res.modelUsed, 'gemini-3.5-flash-lite');
+      }
+      assert.equal(requestedUrls.length, 2);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
