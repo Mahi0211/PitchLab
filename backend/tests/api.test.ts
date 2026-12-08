@@ -175,19 +175,65 @@ describe('PitchLab Node.js API', () => {
       url: `/api/blocks/${block1Id}/matches`,
       payload: {
         opponent: 'Test FC',
+        opponentFormation: '4-2-1-3',
+        opponentApproach: 'Quick Counter',
         result: 'L',
         goalsFor: 1,
         goalsAgainst: 2,
         possessionPct: 48,
+        totalPasses: 118,
+        passAccuracyPct: 81,
+        tackles: 7,
+        interceptions: 9,
         avgRating: 6.4,
-        scoredGoals: [{ minute: 22, zoneId: 20, method: 'Cross' }],
-        concededGoals: [
-          { minute: 51, zoneId: 7, method: 'Through Ball' },
-          { minute: 79, zoneId: 7, method: 'Counter' },
+        playerRatings: [
+          {
+            slotId: 10,
+            code: 'CF',
+            rating: 7.0,
+            goals: 1,
+            assists: 0,
+            keyPasses: 2,
+            performanceTag: 'standout',
+            observation: 'Sharp runs behind CBs',
+          },
         ],
+        scoredGoals: [
+          {
+            minute: 22,
+            zoneId: 20,
+            originZoneId: 14,
+            buildUpPattern: 'through_ball',
+            scorerCode: 'CF',
+            method: 'Cross',
+          },
+        ],
+        concededGoals: [
+          { minute: 51, zoneId: 7, concedeCause: 'transition', method: 'Through Ball' },
+          { minute: 79, zoneId: 7, concedeCause: 'counterattack', method: 'Counter' },
+        ],
+        notes: 'Midfield bypassed twice on late counters',
       },
     });
     assert.equal(b1MatchRes.statusCode, 201);
+    assert.ok(b1MatchRes.json().match.completenessScore >= 70);
+
+    // 10/10 gate rejects final report when < 10 matches, unless preliminary=true
+    const gatedAnalyzeRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${block1Id}/analyze`,
+      payload: {},
+    });
+    assert.equal(gatedAnalyzeRes.statusCode, 409);
+
+    const prelimRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${block1Id}/analyze`,
+      payload: { preliminary: true },
+    });
+    assert.equal(prelimRes.statusCode, 201);
+    assert.equal(prelimRes.json().analysis.isPreliminary, true);
+    assert.ok(prelimRes.json().analysis.structuredReport);
 
     const block2Res = await app.inject({
       method: 'POST',
@@ -282,6 +328,79 @@ describe('PitchLab Node.js API', () => {
     assert.equal(detail.summary.matchesPlayed, 10);
     assert.equal(detail.summary.trendSeries.length, 10);
     assert.equal(detail.screenshots.length, 6);
+    assert.equal(detail.screenshotCount, 6);
     assert.ok(detail.latestAnalysis);
+    assert.equal(detail.latestAnalysis.isPreliminary, false);
+    assert.ok(detail.latestAnalysis.structuredReport.sections.executiveSummary);
+    assert.ok(detail.latestAnalysis.structuredReport.recommendations.length >= 1);
+
+    // Screenshot extraction + discrepancy detection + confirmation (Phase 3)
+    const extractRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${block2Id}/screenshots/extract`,
+      payload: {},
+    });
+    assert.equal(extractRes.statusCode, 200);
+    assert.equal(extractRes.json().extractedCount, 6);
+    const firstShot = extractRes.json().screenshots[0];
+    assert.equal(firstShot.screenType, 'match_record');
+
+    const conflictPatchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${block2Id}/screenshots/${firstShot.id}`,
+      payload: {
+        extractedMetrics: { goalsFor: 99 },
+      },
+    });
+    assert.equal(conflictPatchRes.statusCode, 200);
+    assert.ok(conflictPatchRes.json().screenshot.discrepancies.length >= 1);
+
+    const resolvedPatchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${block2Id}/screenshots/${firstShot.id}`,
+      payload: {
+        extractedMetrics: { goalsFor: detail.summary.goalsFor },
+        userConfirmed: true,
+      },
+    });
+    assert.equal(resolvedPatchRes.statusCode, 200);
+    assert.equal(resolvedPatchRes.json().screenshot.discrepancies.length, 0);
+    assert.equal(resolvedPatchRes.json().screenshot.userConfirmed, true);
+
+    // Any-2 Experiment comparison & Tactical Memory (Phase 4)
+    const compareRes = await app.inject({
+      method: 'GET',
+      url: `/api/compare?blockA=${block1Id}&blockB=${block2Id}`,
+    });
+    assert.equal(compareRes.statusCode, 200);
+    const comparison = compareRes.json().comparison;
+    assert.equal(comparison.zoneHeatmapDiff.length, 20);
+    assert.equal(comparison.radarSeries.length, 6);
+    assert.equal(comparison.deltas.winRateDelta, 70);
+
+    const memoryRes = await app.inject({
+      method: 'POST',
+      url: '/api/memory/query',
+      payload: { question: 'Which formation has produced the best attacking output?' },
+    });
+    assert.equal(memoryRes.statusCode, 200);
+    assert.ok(memoryRes.json().answer.includes('Block 2'));
+    assert.ok(memoryRes.json().citations.length >= 2);
+
+    // Match delete reopens block to active; block delete cleans up cleanly
+    const firstMatchId = detail.matches[0].id;
+    const delMatchRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/blocks/${block2Id}/matches/${firstMatchId}`,
+    });
+    assert.equal(delMatchRes.statusCode, 200);
+    assert.equal(delMatchRes.json().block.status, 'active');
+    assert.equal(delMatchRes.json().block.matches.length, 9);
+
+    const delBlockRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/blocks/${block1Id}`,
+    });
+    assert.equal(delBlockRes.statusCode, 200);
   });
 });

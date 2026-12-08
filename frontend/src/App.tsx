@@ -391,38 +391,45 @@ export function App() {
     [customFormations, loadFormation, players, showToast, teamTactics]
   );
 
+  const handleCloneTargetFormation = useCallback(
+    async (targetId: string) => {
+      try {
+        const cloned = await cloneCustomFormation(targetId);
+        const nextCustom: FormationMap = {
+          ...customFormations,
+          [cloned.id]: {
+            name: cloned.name,
+            players: cloned.players,
+            teamTactics: cloned.teamTactics,
+            version: cloned.version,
+            parentFormationId: cloned.parentFormationId,
+            notes: cloned.notes,
+          },
+        };
+        persistCustomFormations(nextCustom);
+        setCustomFormations(nextCustom);
+        loadFormation(cloned.id, nextCustom);
+        setActiveTab('lab');
+        showToast(`Cloned "${cloned.name}" v${cloned.version} into Formation Lab`);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          showToast(err.message);
+          return;
+        }
+        showToast('Connect backend API to clone formation versions');
+      }
+    },
+    [customFormations, loadFormation, showToast]
+  );
+
   const handleCloneVersion = useCallback(async () => {
     if (!isCustomSelected) {
       setIsSaveModalOpen(true);
       showToast('Save this formation before creating a new version');
       return;
     }
-
-    try {
-      const cloned = await cloneCustomFormation(currentFormationKey);
-      const nextCustom: FormationMap = {
-        ...customFormations,
-        [cloned.id]: {
-          name: cloned.name,
-          players: cloned.players,
-          teamTactics: cloned.teamTactics,
-          version: cloned.version,
-          parentFormationId: cloned.parentFormationId,
-          notes: cloned.notes,
-        },
-      };
-      persistCustomFormations(nextCustom);
-      setCustomFormations(nextCustom);
-      loadFormation(cloned.id, nextCustom);
-      showToast(`Cloned "${cloned.name}" v${cloned.version}`);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        showToast(err.message);
-        return;
-      }
-      showToast('Connect backend API to clone formation versions');
-    }
-  }, [currentFormationKey, customFormations, isCustomSelected, loadFormation, showToast]);
+    await handleCloneTargetFormation(currentFormationKey);
+  }, [currentFormationKey, handleCloneTargetFormation, isCustomSelected, showToast]);
 
   const handleConfirmStartExperiment = useCallback(
     async ({ name, notes }: { name: string; notes: string }) => {
@@ -539,11 +546,26 @@ export function App() {
           blocks={blocks}
           onOpenStartModal={() => setIsStartExperimentModalOpen(true)}
           onGoToLab={() => setActiveTab('lab')}
+          onBlockUpdated={(updated) =>
+            setBlocks((prev) =>
+              prev.map((b) =>
+                b.id === updated.id
+                  ? { ...updated, screenshotCount: updated.screenshots.length }
+                  : b
+              )
+            )
+          }
+          onBlockDeleted={(blockId) =>
+            setBlocks((prev) => prev.filter((b) => b.id !== blockId))
+          }
+          onCloneLinkedFormation={(formationId) => void handleCloneTargetFormation(formationId)}
+          onNotify={showToast}
         />
       )}
 
       {activeTab === 'analytics' && (
         <CompareDiffView
+          blocks={blocks}
           customFormations={customFormations}
           onGoToLab={() => setActiveTab('lab')}
         />

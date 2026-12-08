@@ -6,6 +6,7 @@ import { loadConfig, type ServerConfig } from './config.js';
 import { createDatabase } from './db/database.js';
 import { BlockRepository } from './repositories/blockRepo.js';
 import { FormationRepository } from './repositories/formationRepo.js';
+import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerBlockRoutes } from './routes/blocks.js';
 import { registerFormationRoutes } from './routes/formations.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -36,7 +37,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
 
   await app.register(cors, {
     origin: resolveCorsOrigin(config.corsOrigin),
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
   await app.register(multipart, {
@@ -49,6 +50,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
   registerHealthRoutes(app, db, storageService, config);
   registerFormationRoutes(app, formationRepo);
   registerBlockRoutes(app, blockRepo, storageService, config);
+  registerAnalyticsRoutes(app, blockRepo, formationRepo, config);
 
   app.addHook('onClose', async () => {
     await db.close();

@@ -156,6 +156,8 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
       match_number INTEGER NOT NULL,
       opponent TEXT NOT NULL,
+      opponent_formation TEXT NOT NULL DEFAULT '',
+      opponent_approach TEXT NOT NULL DEFAULT '',
       result TEXT NOT NULL,
       goals_for INTEGER NOT NULL,
       goals_against INTEGER NOT NULL,
@@ -164,12 +166,20 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       shots_on_target INTEGER,
       xg_for DOUBLE PRECISION,
       xg_against DOUBLE PRECISION,
+      total_passes INTEGER,
       pass_accuracy_pct DOUBLE PRECISION,
+      tackles INTEGER,
+      interceptions INTEGER,
+      clearances INTEGER,
+      corners INTEGER,
+      fouls INTEGER,
       avg_rating DOUBLE PRECISION,
       player_ratings_json TEXT NOT NULL DEFAULT '[]',
       scored_goals_json TEXT NOT NULL DEFAULT '[]',
       conceded_goals_json TEXT NOT NULL DEFAULT '[]',
       notes TEXT NOT NULL DEFAULT '',
+      completeness_score INTEGER NOT NULL DEFAULT 0,
+      missing_fields_json TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL,
       UNIQUE (block_id, match_number)
     )
@@ -184,7 +194,13 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       mime_type TEXT NOT NULL,
       storage_path TEXT NOT NULL,
       size_bytes INTEGER NOT NULL,
+      screen_type TEXT NOT NULL DEFAULT 'unknown',
+      confidence TEXT,
       extracted_metrics_json TEXT,
+      discrepancies_json TEXT NOT NULL DEFAULT '[]',
+      clarification_questions_json TEXT NOT NULL DEFAULT '[]',
+      user_confirmed INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT,
       created_at TEXT NOT NULL,
       UNIQUE (block_id, slot_index)
     )
@@ -196,10 +212,12 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
       previous_block_id TEXT REFERENCES match_blocks(id) ON DELETE SET NULL,
       provider TEXT NOT NULL,
+      is_preliminary INTEGER NOT NULL DEFAULT 0,
       summary TEXT NOT NULL,
       strengths_json TEXT NOT NULL,
       weaknesses_json TEXT NOT NULL,
       zone_recommendations_json TEXT NOT NULL,
+      structured_report_json TEXT,
       comparison_metrics_json TEXT,
       created_at TEXT NOT NULL
     )
@@ -219,6 +237,29 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'formations', 'notes', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'formations', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
   await ensureColumn(db, 'match_blocks', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(db, 'matches', 'opponent_formation', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'matches', 'opponent_approach', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'matches', 'total_passes', 'INTEGER');
+  await ensureColumn(db, 'matches', 'tackles', 'INTEGER');
+  await ensureColumn(db, 'matches', 'interceptions', 'INTEGER');
+  await ensureColumn(db, 'matches', 'clearances', 'INTEGER');
+  await ensureColumn(db, 'matches', 'corners', 'INTEGER');
+  await ensureColumn(db, 'matches', 'fouls', 'INTEGER');
+  await ensureColumn(db, 'matches', 'completeness_score', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'matches', 'missing_fields_json', "TEXT NOT NULL DEFAULT '[]'");
+  await ensureColumn(db, 'block_screenshots', 'screen_type', "TEXT NOT NULL DEFAULT 'unknown'");
+  await ensureColumn(db, 'block_screenshots', 'confidence', 'TEXT');
+  await ensureColumn(db, 'block_screenshots', 'discrepancies_json', "TEXT NOT NULL DEFAULT '[]'");
+  await ensureColumn(
+    db,
+    'block_screenshots',
+    'clarification_questions_json',
+    "TEXT NOT NULL DEFAULT '[]'"
+  );
+  await ensureColumn(db, 'block_screenshots', 'user_confirmed', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'block_screenshots', 'updated_at', 'TEXT');
+  await ensureColumn(db, 'tactical_analyses', 'is_preliminary', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'tactical_analyses', 'structured_report_json', 'TEXT');
 }
 
 export async function createDatabase(config: ServerConfig): Promise<SqlDatabase> {

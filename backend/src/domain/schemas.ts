@@ -65,8 +65,35 @@ export const cloneFormationSchema = z.object({
 export const goalEventSchema = z.object({
   minute: z.number().int().min(1).max(125).optional(),
   zoneId: z.number().int().min(1).max(20),
+  originZoneId: z.number().int().min(1).max(20).optional(),
+  involvedZoneIds: z.array(z.number().int().min(1).max(20)).max(8).optional(),
   method: z.string().trim().min(1).max(60),
   scorerRole: z.string().trim().min(1).max(16).optional(),
+  scorerCode: z.string().trim().min(1).max(16).optional(),
+  assistCode: z.string().trim().min(1).max(16).optional(),
+  buildUpPattern: z
+    .enum([
+      'counterattack',
+      'positional',
+      'through_ball',
+      'crossing',
+      'combination',
+      'set_piece',
+      'individual',
+    ])
+    .optional(),
+  involvedPlayerCodes: z.array(z.string().trim().min(1).max(16)).max(6).optional(),
+  concedeCause: z
+    .enum([
+      'defensive_error',
+      'positional_mistake',
+      'counterattack',
+      'transition',
+      'marking_failure',
+      'possession_loss',
+      'set_piece',
+    ])
+    .optional(),
   notes: z.string().trim().max(240).optional(),
 });
 
@@ -74,6 +101,12 @@ export const playerRatingSchema = z.object({
   slotId: z.number().int().min(1).max(11),
   code: z.string().trim().min(1).max(8),
   rating: z.number().min(1).max(10),
+  goals: z.number().int().min(0).max(15).optional(),
+  assists: z.number().int().min(0).max(15).optional(),
+  keyPasses: z.number().int().min(0).max(30).optional(),
+  defensiveContributions: z.number().int().min(0).max(50).optional(),
+  performanceTag: z.enum(['standout', 'neutral', 'underperformed']).optional(),
+  observation: z.string().trim().max(200).optional(),
 });
 
 export const createBlockSchema = z.object({
@@ -88,6 +121,8 @@ export const createBlockSchema = z.object({
 
 export const createMatchLogSchema = z.object({
   opponent: z.string().trim().min(1).max(64),
+  opponentFormation: z.string().trim().max(48).optional(),
+  opponentApproach: z.string().trim().max(64).optional(),
   result: z.enum(['W', 'D', 'L']),
   goalsFor: z.number().int().min(0).max(30),
   goalsAgainst: z.number().int().min(0).max(30),
@@ -96,7 +131,13 @@ export const createMatchLogSchema = z.object({
   shotsOnTarget: z.number().int().min(0).max(60).optional(),
   xgFor: z.number().min(0).max(20).optional(),
   xgAgainst: z.number().min(0).max(20).optional(),
+  totalPasses: z.number().int().min(0).max(500).optional(),
   passAccuracyPct: z.number().min(0).max(100).optional(),
+  tackles: z.number().int().min(0).max(100).optional(),
+  interceptions: z.number().int().min(0).max(100).optional(),
+  clearances: z.number().int().min(0).max(100).optional(),
+  corners: z.number().int().min(0).max(40).optional(),
+  fouls: z.number().int().min(0).max(40).optional(),
   avgRating: z.number().min(1).max(10).optional(),
   playerRatings: z.array(playerRatingSchema).max(11).optional(),
   scoredGoals: z.array(goalEventSchema).max(30).optional(),
@@ -107,6 +148,30 @@ export const createMatchLogSchema = z.object({
 export const analyzeBlockSchema = z.object({
   previousBlockId: z.string().trim().min(1).optional(),
   focus: z.string().trim().max(240).optional(),
+  preliminary: z.boolean().optional(),
+});
+
+export const screenshotScreenTypeSchema = z.enum([
+  'match_record',
+  'attacking',
+  'possession_passing',
+  'defensive',
+  'heatmap_zones',
+  'player_ratings',
+  'unknown',
+]);
+
+export const updateScreenshotSchema = z.object({
+  screenType: screenshotScreenTypeSchema.optional(),
+  confidence: z.enum(['high', 'medium', 'low']).optional(),
+  extractedMetrics: z.record(z.unknown()).optional(),
+  discrepancies: z.array(z.string().trim().max(240)).max(12).optional(),
+  clarificationQuestions: z.array(z.string().trim().max(240)).max(12).optional(),
+  userConfirmed: z.boolean().optional(),
+});
+
+export const memoryQuerySchema = z.object({
+  question: z.string().trim().min(2).max(400),
 });
 
 export const aiZoneRecommendationSchema = z.object({
@@ -118,9 +183,52 @@ export const aiZoneRecommendationSchema = z.object({
   recommendedRoles: z.array(z.string().trim().min(1)).min(1).max(4),
 });
 
+export const sixPartRecommendationSchema = z.object({
+  priority: z.enum(['high', 'medium', 'low']),
+  title: z.string().trim().min(1),
+  whatToChange: z.string().trim().min(1),
+  whyNeeded: z.string().trim().min(1),
+  supportingEvidence: z.string().trim().min(1),
+  affectedPlayersAndZones: z.string().trim().min(1),
+  expectedUpside: z.string().trim().min(1),
+  potentialTradeOff: z.string().trim().min(1),
+  targetZoneId: z.number().int().min(1).max(20),
+  targetZoneName: z.string().trim().min(1),
+  recommendedRoles: z.array(z.string().trim().min(1)).min(1).max(4),
+  addInstruction: z.string().trim().optional(),
+});
+
+export const clubTacticalReportSchema = z.object({
+  isPreliminary: z.boolean(),
+  evidence: z.object({
+    confirmedStats: z.array(z.string()),
+    userObservations: z.array(z.string()),
+    aiInferences: z.array(z.string()),
+    missingDataWarnings: z.array(z.string()),
+  }),
+  sections: z.object({
+    executiveSummary: z.string().trim().min(1),
+    formationOverview: z.string().trim().min(1),
+    tenMatchResultsAnalysis: z.string().trim().min(1),
+    attackingPerformance: z.string().trim().min(1),
+    defensivePerformance: z.string().trim().min(1),
+    positionalPlay20ZoneAnalysis: z.string().trim().min(1),
+    playerPerformanceReview: z.string().trim().min(1),
+    goalsScoredAndConcededAnalysis: z.string().trim().min(1),
+    experimentComparisonSummary: z.string().trim().min(1),
+    strengths: z.array(z.string().trim().min(1)).min(1).max(8),
+    weaknesses: z.array(z.string().trim().min(1)).min(1).max(8),
+    keyTacticalProblems: z.array(z.string().trim().min(1)).min(1).max(8),
+    suggestedNextExperiment: z.string().trim().min(1),
+    overallVerdict: z.string().trim().min(1),
+  }),
+  recommendations: z.array(sixPartRecommendationSchema).min(1).max(6),
+});
+
 export const aiAnalysisResponseSchema = z.object({
   summary: z.string().trim().min(1),
   strengths: z.array(z.string().trim().min(1)).min(1).max(6),
   weaknesses: z.array(z.string().trim().min(1)).min(1).max(6),
   zoneRecommendations: z.array(aiZoneRecommendationSchema).min(1).max(5),
+  structuredReport: clubTacticalReportSchema.optional(),
 });

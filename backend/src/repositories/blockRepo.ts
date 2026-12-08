@@ -8,6 +8,7 @@ import {
 import type {
   BlockComparisonDeltas,
   BlockScreenshotRecord,
+  ClubTacticalReport,
   GoalEvent,
   MatchBlockDetail,
   MatchBlockSummary,
@@ -17,6 +18,7 @@ import type {
   MatchTrendPoint,
   PlayerRatingEntry,
   PlayerSlot,
+  ScreenshotScreenType,
   TacticalAnalysisReport,
   TacticalBreakdown,
   TeamTacticsConfig,
@@ -45,6 +47,8 @@ interface MatchRow {
   block_id: string;
   match_number: number;
   opponent: string;
+  opponent_formation: string;
+  opponent_approach: string;
   result: MatchResult;
   goals_for: number;
   goals_against: number;
@@ -53,12 +57,20 @@ interface MatchRow {
   shots_on_target: number | null;
   xg_for: number | null;
   xg_against: number | null;
+  total_passes: number | null;
   pass_accuracy_pct: number | null;
+  tackles: number | null;
+  interceptions: number | null;
+  clearances: number | null;
+  corners: number | null;
+  fouls: number | null;
   avg_rating: number | null;
   player_ratings_json: string;
   scored_goals_json: string;
   conceded_goals_json: string;
   notes: string;
+  completeness_score: number;
+  missing_fields_json: string;
   created_at: string;
 }
 
@@ -70,7 +82,13 @@ interface ScreenshotRow {
   mime_type: string;
   storage_path: string;
   size_bytes: number;
+  screen_type: ScreenshotScreenType;
+  confidence: 'high' | 'medium' | 'low' | null;
   extracted_metrics_json: string | null;
+  discrepancies_json: string;
+  clarification_questions_json: string;
+  user_confirmed: number;
+  updated_at: string | null;
   created_at: string;
 }
 
@@ -79,10 +97,12 @@ interface AnalysisRow {
   block_id: string;
   previous_block_id: string | null;
   provider: 'gemini' | 'heuristic';
+  is_preliminary: number;
   summary: string;
   strengths_json: string;
   weaknesses_json: string;
   zone_recommendations_json: string;
+  structured_report_json: string | null;
   comparison_metrics_json: string | null;
   created_at: string;
 }
@@ -92,12 +112,74 @@ function roundTo(value: number, decimals: number): number {
   return Math.round(value * factor) / factor;
 }
 
+function averageOrNull(values: Array<number | null | undefined>, decimals = 1): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const val of values) {
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      sum += val;
+      count += 1;
+    }
+  }
+  return count > 0 ? roundTo(sum / count, decimals) : null;
+}
+
+export function computeMatchCompleteness(input: MatchLogInput): {
+  completenessScore: number;
+  missingFields: string[];
+} {
+  const missingFields: string[] = [];
+  let points = 3; // Core opponent + result + scoreline always present
+
+  const checks: Array<[boolean, string]> = [
+    [Boolean(input.opponentFormation?.trim()), 'opponentFormation'],
+    [typeof input.possessionPct === 'number', 'possessionPct'],
+    [typeof input.shots === 'number', 'shots'],
+    [typeof input.shotsOnTarget === 'number', 'shotsOnTarget'],
+    [typeof input.passAccuracyPct === 'number' || typeof input.totalPasses === 'number', 'passingStats'],
+    [
+      typeof input.tackles === 'number' ||
+        typeof input.interceptions === 'number' ||
+        typeof input.clearances === 'number',
+      'defensiveActions',
+    ],
+    [
+      typeof input.avgRating === 'number' || (input.playerRatings?.length ?? 0) > 0,
+      'playerRatings',
+    ],
+    [
+      input.goalsFor === 0 || (input.scoredGoals?.length ?? 0) > 0,
+      'scoredGoalZones',
+    ],
+    [
+      input.goalsAgainst === 0 || (input.concededGoals?.length ?? 0) > 0,
+      'concededGoalZones',
+    ],
+  ];
+
+  const totalChecks = 3 + checks.length;
+  for (const [present, label] of checks) {
+    if (present) {
+      points += 1;
+    } else {
+      missingFields.push(label);
+    }
+  }
+
+  return {
+    completenessScore: Math.round((points / totalChecks) * 100),
+    missingFields,
+  };
+}
+
 function mapMatchRow(row: MatchRow): MatchLogRecord {
   return {
     id: row.id,
     blockId: row.block_id,
     matchNumber: Number(row.match_number),
     opponent: row.opponent,
+    opponentFormation: row.opponent_formation ?? '',
+    opponentApproach: row.opponent_approach ?? '',
     result: row.result,
     goalsFor: Number(row.goals_for),
     goalsAgainst: Number(row.goals_against),
@@ -106,12 +188,20 @@ function mapMatchRow(row: MatchRow): MatchLogRecord {
     shotsOnTarget: row.shots_on_target ?? undefined,
     xgFor: row.xg_for ?? undefined,
     xgAgainst: row.xg_against ?? undefined,
+    totalPasses: row.total_passes ?? undefined,
     passAccuracyPct: row.pass_accuracy_pct ?? undefined,
+    tackles: row.tackles ?? undefined,
+    interceptions: row.interceptions ?? undefined,
+    clearances: row.clearances ?? undefined,
+    corners: row.corners ?? undefined,
+    fouls: row.fouls ?? undefined,
     avgRating: row.avg_rating ?? undefined,
-    playerRatings: JSON.parse(row.player_ratings_json) as PlayerRatingEntry[],
-    scoredGoals: JSON.parse(row.scored_goals_json) as GoalEvent[],
-    concededGoals: JSON.parse(row.conceded_goals_json) as GoalEvent[],
-    notes: row.notes,
+    playerRatings: JSON.parse(row.player_ratings_json || '[]') as PlayerRatingEntry[],
+    scoredGoals: JSON.parse(row.scored_goals_json || '[]') as GoalEvent[],
+    concededGoals: JSON.parse(row.conceded_goals_json || '[]') as GoalEvent[],
+    notes: row.notes ?? '',
+    completenessScore: Number(row.completeness_score ?? 0),
+    missingFields: JSON.parse(row.missing_fields_json || '[]') as string[],
     createdAt: row.created_at,
   };
 }
@@ -124,9 +214,15 @@ function mapScreenshotRow(row: ScreenshotRow): BlockScreenshotRecord {
     originalFilename: row.original_filename,
     mimeType: row.mime_type,
     sizeBytes: Number(row.size_bytes),
+    screenType: (row.screen_type || 'unknown') as ScreenshotScreenType,
+    confidence: row.confidence ?? null,
     extractedMetrics: row.extracted_metrics_json
       ? (JSON.parse(row.extracted_metrics_json) as Record<string, unknown>)
       : null,
+    discrepancies: JSON.parse(row.discrepancies_json || '[]') as string[],
+    clarificationQuestions: JSON.parse(row.clarification_questions_json || '[]') as string[],
+    userConfirmed: Boolean(row.user_confirmed),
+    updatedAt: row.updated_at ?? null,
     createdAt: row.created_at,
   };
 }
@@ -137,10 +233,14 @@ function mapAnalysisRow(row: AnalysisRow): TacticalAnalysisReport {
     blockId: row.block_id,
     previousBlockId: row.previous_block_id,
     provider: row.provider,
+    isPreliminary: Boolean(row.is_preliminary),
     summary: row.summary,
     strengths: JSON.parse(row.strengths_json) as string[],
     weaknesses: JSON.parse(row.weaknesses_json) as string[],
     zoneRecommendations: JSON.parse(row.zone_recommendations_json) as ZoneRecommendation[],
+    structuredReport: row.structured_report_json
+      ? (JSON.parse(row.structured_report_json) as ClubTacticalReport)
+      : null,
     comparison: row.comparison_metrics_json
       ? (JSON.parse(row.comparison_metrics_json) as BlockComparisonDeltas)
       : null,
@@ -168,10 +268,8 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
   let losses = 0;
   let goalsFor = 0;
   let goalsAgainst = 0;
-  let possSum = 0;
-  let possCount = 0;
-  let ratingSum = 0;
-  let ratingCount = 0;
+  let totalShotsWithData = 0;
+  let totalGoalsInShotMatches = 0;
   const allScored: GoalEvent[] = [];
   const allConceded: GoalEvent[] = [];
 
@@ -183,9 +281,9 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
     goalsFor += match.goalsFor;
     goalsAgainst += match.goalsAgainst;
 
-    if (typeof match.possessionPct === 'number') {
-      possSum += match.possessionPct;
-      possCount += 1;
+    if (typeof match.shots === 'number' && match.shots > 0) {
+      totalShotsWithData += match.shots;
+      totalGoalsInShotMatches += match.goalsFor;
     }
 
     const derivedRating =
@@ -195,11 +293,6 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
           ? match.playerRatings.reduce((acc, r) => acc + r.rating, 0) /
             match.playerRatings.length
           : null;
-
-    if (derivedRating !== null) {
-      ratingSum += derivedRating;
-      ratingCount += 1;
-    }
 
     allScored.push(...match.scoredGoals);
     allConceded.push(...match.concededGoals);
@@ -214,6 +307,15 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
       goalsAgainst: match.goalsAgainst,
       possessionPct: match.possessionPct ?? null,
       avgRating: derivedRating !== null ? roundTo(derivedRating, 2) : null,
+      shots: match.shots ?? null,
+      shotsOnTarget: match.shotsOnTarget ?? null,
+      passAccuracyPct: match.passAccuracyPct ?? null,
+      totalPasses: match.totalPasses ?? null,
+      tackles: match.tackles ?? null,
+      interceptions: match.interceptions ?? null,
+      clearances: match.clearances ?? null,
+      xgFor: match.xgFor ?? null,
+      xgAgainst: match.xgAgainst ?? null,
     };
   });
 
@@ -227,8 +329,27 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
     goalsFor,
     goalsAgainst,
     goalDifference: goalsFor - goalsAgainst,
-    avgPossessionPct: possCount > 0 ? roundTo(possSum / possCount, 1) : null,
-    avgRating: ratingCount > 0 ? roundTo(ratingSum / ratingCount, 2) : null,
+    avgPossessionPct: averageOrNull(matches.map((m) => m.possessionPct), 1),
+    avgRating: averageOrNull(trendSeries.map((t) => t.avgRating), 2),
+    avgShots: averageOrNull(matches.map((m) => m.shots), 1),
+    avgShotsOnTarget: averageOrNull(matches.map((m) => m.shotsOnTarget), 1),
+    shotConversionPct:
+      totalShotsWithData > 0
+        ? roundTo((totalGoalsInShotMatches / totalShotsWithData) * 100, 1)
+        : null,
+    avgPassAccuracyPct: averageOrNull(matches.map((m) => m.passAccuracyPct), 1),
+    avgTotalPasses: averageOrNull(matches.map((m) => m.totalPasses), 0),
+    avgTackles: averageOrNull(matches.map((m) => m.tackles), 1),
+    avgInterceptions: averageOrNull(matches.map((m) => m.interceptions), 1),
+    avgClearances: averageOrNull(matches.map((m) => m.clearances), 1),
+    avgCorners: averageOrNull(matches.map((m) => m.corners), 1),
+    avgFouls: averageOrNull(matches.map((m) => m.fouls), 1),
+    avgCompletenessPct:
+      matchesPlayed > 0
+        ? Math.round(
+            matches.reduce((sum, m) => sum + (m.completenessScore || 0), 0) / matchesPlayed
+          )
+        : 0,
     trendSeries,
     topScoredZones: countZoneFrequencies(allScored),
     topConcededZones: countZoneFrequencies(allConceded),
@@ -434,6 +555,7 @@ export class BlockRepository {
       summary,
       matches,
       screenshots,
+      screenshotCount: screenshots.length,
       latestAnalysis: latestAnalysisRow ? mapAnalysisRow(latestAnalysisRow) : null,
       previousComparison,
       createdAt: row.created_at,
@@ -482,19 +604,31 @@ export class BlockRepository {
               2
             )
           : null;
+    const { completenessScore, missingFields } = computeMatchCompleteness(input);
 
     await this.db.execute(
       `INSERT INTO matches (
-        id, block_id, match_number, opponent, result, goals_for, goals_against,
-        possession_pct, shots, shots_on_target, xg_for, xg_against, pass_accuracy_pct,
+        id, block_id, match_number, opponent, opponent_formation, opponent_approach,
+        result, goals_for, goals_against,
+        possession_pct, shots, shots_on_target, xg_for, xg_against,
+        total_passes, pass_accuracy_pct, tackles, interceptions, clearances, corners, fouls,
         avg_rating, player_ratings_json, scored_goals_json, conceded_goals_json,
-        notes, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+        notes, completeness_score, missing_fields_json, created_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6,
+        $7, $8, $9,
+        $10, $11, $12, $13, $14,
+        $15, $16, $17, $18, $19, $20, $21,
+        $22, $23, $24, $25,
+        $26, $27, $28, $29
+      )`,
       [
         matchId,
         blockId,
         matchNumber,
         input.opponent,
+        input.opponentFormation ?? '',
+        input.opponentApproach ?? '',
         input.result,
         input.goalsFor,
         input.goalsAgainst,
@@ -503,12 +637,20 @@ export class BlockRepository {
         input.shotsOnTarget ?? null,
         input.xgFor ?? null,
         input.xgAgainst ?? null,
+        input.totalPasses ?? null,
         input.passAccuracyPct ?? null,
+        input.tackles ?? null,
+        input.interceptions ?? null,
+        input.clearances ?? null,
+        input.corners ?? null,
+        input.fouls ?? null,
         avgRating,
         JSON.stringify(playerRatings),
         JSON.stringify(input.scoredGoals ?? []),
         JSON.stringify(input.concededGoals ?? []),
         input.notes ?? '',
+        completenessScore,
+        JSON.stringify(missingFields),
         now,
       ]
     );
@@ -530,6 +672,41 @@ export class BlockRepository {
       match: mapMatchRow(inserted!),
       blockCompleted,
     };
+  }
+
+  async deleteMatch(blockId: string, matchId: string): Promise<boolean> {
+    const res = await this.db.execute(
+      'DELETE FROM matches WHERE id = $1 AND block_id = $2',
+      [matchId, blockId]
+    );
+    if (res.changes === 0) return false;
+
+    const remaining = await this.getMatchesForBlock(blockId);
+    for (let i = 0; i < remaining.length; i += 1) {
+      if (remaining[i].matchNumber !== i + 1) {
+        await this.db.execute('UPDATE matches SET match_number = $1 WHERE id = $2', [
+          i + 1,
+          remaining[i].id,
+        ]);
+      }
+    }
+
+    const block = await this.db.queryOne<{ target_matches: number }>(
+      'SELECT target_matches FROM match_blocks WHERE id = $1',
+      [blockId]
+    );
+    if (block && remaining.length < Number(block.target_matches)) {
+      await this.db.execute(
+        "UPDATE match_blocks SET status = 'active', completed_at = NULL WHERE id = $1",
+        [blockId]
+      );
+    }
+    return true;
+  }
+
+  async deleteBlock(blockId: string): Promise<boolean> {
+    const res = await this.db.execute('DELETE FROM match_blocks WHERE id = $1', [blockId]);
+    return res.changes > 0;
   }
 
   async upsertScreenshot(
@@ -567,8 +744,9 @@ export class BlockRepository {
     await this.db.execute(
       `INSERT INTO block_screenshots (
         id, block_id, slot_index, original_filename, mime_type,
-        storage_path, size_bytes, extracted_metrics_json, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $8)`,
+        storage_path, size_bytes, screen_type, confidence, extracted_metrics_json,
+        discrepancies_json, clarification_questions_json, user_confirmed, updated_at, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'unknown', NULL, NULL, '[]', '[]', 0, $8, $9)`,
       [
         id,
         blockId,
@@ -577,6 +755,7 @@ export class BlockRepository {
         input.mimeType,
         input.storagePath,
         input.sizeBytes,
+        now,
         now,
       ]
     );
@@ -591,24 +770,103 @@ export class BlockRepository {
     };
   }
 
+  async updateScreenshot(
+    blockId: string,
+    screenshotId: string,
+    patch: {
+      screenType?: ScreenshotScreenType;
+      confidence?: 'high' | 'medium' | 'low';
+      extractedMetrics?: Record<string, unknown>;
+      discrepancies?: string[];
+      clarificationQuestions?: string[];
+      userConfirmed?: boolean;
+    }
+  ): Promise<BlockScreenshotRecord | null> {
+    const existing = await this.db.queryOne<ScreenshotRow>(
+      'SELECT * FROM block_screenshots WHERE id = $1 AND block_id = $2',
+      [screenshotId, blockId]
+    );
+    if (!existing) return null;
+
+    const now = new Date().toISOString();
+    const screenType = patch.screenType ?? existing.screen_type ?? 'unknown';
+    const confidence = patch.confidence ?? existing.confidence ?? null;
+    const extractedMetricsJson =
+      patch.extractedMetrics !== undefined
+        ? JSON.stringify(patch.extractedMetrics)
+        : existing.extracted_metrics_json;
+    const discrepanciesJson =
+      patch.discrepancies !== undefined
+        ? JSON.stringify(patch.discrepancies)
+        : existing.discrepancies_json || '[]';
+    const clarificationQuestionsJson =
+      patch.clarificationQuestions !== undefined
+        ? JSON.stringify(patch.clarificationQuestions)
+        : existing.clarification_questions_json || '[]';
+    const userConfirmed =
+      patch.userConfirmed !== undefined ? (patch.userConfirmed ? 1 : 0) : existing.user_confirmed;
+
+    await this.db.execute(
+      `UPDATE block_screenshots
+       SET screen_type = $1,
+           confidence = $2,
+           extracted_metrics_json = $3,
+           discrepancies_json = $4,
+           clarification_questions_json = $5,
+           user_confirmed = $6,
+           updated_at = $7
+       WHERE id = $8 AND block_id = $9`,
+      [
+        screenType,
+        confidence,
+        extractedMetricsJson,
+        discrepanciesJson,
+        clarificationQuestionsJson,
+        userConfirmed,
+        now,
+        screenshotId,
+        blockId,
+      ]
+    );
+
+    const updated = await this.db.queryOne<ScreenshotRow>(
+      'SELECT * FROM block_screenshots WHERE id = $1',
+      [screenshotId]
+    );
+    return updated ? mapScreenshotRow(updated) : null;
+  }
+
   async getScreenshotStorageFiles(
     blockId: string
-  ): Promise<Array<{ slotIndex: number; storagePath: string; mimeType: string; originalFilename: string }>> {
+  ): Promise<
+    Array<{
+      id: string;
+      slotIndex: number;
+      storagePath: string;
+      mimeType: string;
+      originalFilename: string;
+      userConfirmed: boolean;
+    }>
+  > {
     const rows = await this.db.queryAll<{
+      id: string;
       slot_index: number;
       storage_path: string;
       mime_type: string;
       original_filename: string;
+      user_confirmed: number;
     }>(
-      'SELECT slot_index, storage_path, mime_type, original_filename FROM block_screenshots WHERE block_id = $1 ORDER BY slot_index ASC',
+      'SELECT id, slot_index, storage_path, mime_type, original_filename, user_confirmed FROM block_screenshots WHERE block_id = $1 ORDER BY slot_index ASC',
       [blockId]
     );
 
     return rows.map((row) => ({
+      id: row.id,
       slotIndex: Number(row.slot_index),
       storagePath: row.storage_path,
       mimeType: row.mime_type,
       originalFilename: row.original_filename,
+      userConfirmed: Boolean(row.user_confirmed),
     }));
   }
 
@@ -616,10 +874,12 @@ export class BlockRepository {
     blockId: string;
     previousBlockId: string | null;
     provider: 'gemini' | 'heuristic';
+    isPreliminary: boolean;
     summary: string;
     strengths: string[];
     weaknesses: string[];
     zoneRecommendations: ZoneRecommendation[];
+    structuredReport: ClubTacticalReport | null;
     comparison: BlockComparisonDeltas | null;
   }): Promise<TacticalAnalysisReport> {
     const id = `analysis-${crypto.randomUUID().slice(0, 8)}`;
@@ -627,19 +887,21 @@ export class BlockRepository {
 
     await this.db.execute(
       `INSERT INTO tactical_analyses (
-        id, block_id, previous_block_id, provider, summary,
+        id, block_id, previous_block_id, provider, is_preliminary, summary,
         strengths_json, weaknesses_json, zone_recommendations_json,
-        comparison_metrics_json, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        structured_report_json, comparison_metrics_json, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         id,
         input.blockId,
         input.previousBlockId,
         input.provider,
+        input.isPreliminary ? 1 : 0,
         input.summary,
         JSON.stringify(input.strengths),
         JSON.stringify(input.weaknesses),
         JSON.stringify(input.zoneRecommendations),
+        input.structuredReport ? JSON.stringify(input.structuredReport) : null,
         input.comparison ? JSON.stringify(input.comparison) : null,
         now,
       ]

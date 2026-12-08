@@ -4,8 +4,13 @@ import {
   analyzeBlockSchema,
   createBlockSchema,
   createMatchLogSchema,
+  updateScreenshotSchema,
 } from '../domain/schemas.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
+import {
+  detectScreenshotDiscrepancies,
+  extractScreenshotInsights,
+} from '../services/screenshotExtractionService.js';
 import type { ScreenshotStorageService } from '../services/screenshotStorageService.js';
 import { generateTacticalAnalysis } from '../services/tacticalAnalysisService.js';
 
@@ -56,6 +61,18 @@ export function registerBlockRoutes(
     return { block };
   });
 
+  app.delete<{ Params: { id: string } }>('/api/blocks/:id', async (request, reply) => {
+    const files = await blockRepo.getScreenshotStorageFiles(request.params.id);
+    const deleted = await blockRepo.deleteBlock(request.params.id);
+    if (!deleted) {
+      return reply.code(404).send({ error: 'Match block not found' });
+    }
+    for (const f of files) {
+      await storageService.deleteScreenshot(f.storagePath).catch(() => undefined);
+    }
+    return { deleted: true, id: request.params.id };
+  });
+
   app.post<{ Params: { id: string } }>('/api/blocks/:id/matches', async (request, reply) => {
     const parsed = createMatchLogSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -77,6 +94,18 @@ export function registerBlockRoutes(
       block,
     });
   });
+
+  app.delete<{ Params: { id: string; matchId: string } }>(
+    '/api/blocks/:id/matches/:matchId',
+    async (request, reply) => {
+      const deleted = await blockRepo.deleteMatch(request.params.id, request.params.matchId);
+      if (!deleted) {
+        return reply.code(404).send({ error: 'Match log not found' });
+      }
+      const block = await blockRepo.getBlockDetail(request.params.id);
+      return { deleted: true, block };
+    }
+  );
 
   app.post<{ Params: { id: string } }>(
     '/api/blocks/:id/screenshots',
@@ -145,7 +174,92 @@ export function registerBlockRoutes(
       return reply.code(201).send({
         uploaded,
         screenshots: block?.screenshots ?? uploaded,
+        block,
       });
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { screenshotId?: string } | undefined }>(
+    '/api/blocks/:id/screenshots/extract',
+    async (request, reply) => {
+      const block = await blockRepo.getBlockDetail(request.params.id);
+      if (!block) {
+        return reply.code(404).send({ error: 'Match block not found' });
+      }
+
+      const files = await blockRepo.getScreenshotStorageFiles(block.id);
+      const targetId =
+        request.body && typeof request.body === 'object' && 'screenshotId' in request.body
+          ? request.body.screenshotId
+          : undefined;
+      const toProcess = targetId ? files.filter((f) => f.id === targetId) : files;
+
+      if (toProcess.length === 0) {
+        return reply.code(400).send({ error: 'No uploaded screenshots available to extract' });
+      }
+
+      for (const file of toProcess) {
+        const extracted = await extractScreenshotInsights({
+          block,
+          screenshotFile: file,
+          storageService,
+          config,
+        });
+        await blockRepo.updateScreenshot(block.id, file.id, {
+          screenType: extracted.screenType,
+          confidence: extracted.confidence,
+          extractedMetrics: extracted.extractedMetrics,
+          discrepancies: extracted.discrepancies,
+          clarificationQuestions: extracted.clarificationQuestions,
+          userConfirmed: false,
+        });
+      }
+
+      const updatedBlock = await blockRepo.getBlockDetail(block.id);
+      return {
+        extractedCount: toProcess.length,
+        screenshots: updatedBlock?.screenshots ?? [],
+        block: updatedBlock,
+      };
+    }
+  );
+
+  app.patch<{ Params: { id: string; screenshotId: string } }>(
+    '/api/blocks/:id/screenshots/:screenshotId',
+    async (request, reply) => {
+      const parsed = updateScreenshotSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'Invalid screenshot update payload',
+          details: parsed.error.flatten(),
+        });
+      }
+
+      const block = await blockRepo.getBlockDetail(request.params.id);
+      if (!block) {
+        return reply.code(404).send({ error: 'Match block not found' });
+      }
+
+      const recomputedDiscrepancies =
+        parsed.data.extractedMetrics !== undefined && parsed.data.discrepancies === undefined
+          ? detectScreenshotDiscrepancies(block, parsed.data.extractedMetrics)
+          : parsed.data.discrepancies;
+
+      const updated = await blockRepo.updateScreenshot(
+        request.params.id,
+        request.params.screenshotId,
+        {
+          ...parsed.data,
+          discrepancies: recomputedDiscrepancies,
+        }
+      );
+
+      if (!updated) {
+        return reply.code(404).send({ error: 'Screenshot not found' });
+      }
+
+      const updatedBlock = await blockRepo.getBlockDetail(request.params.id);
+      return { screenshot: updated, block: updatedBlock };
     }
   );
 
@@ -163,6 +277,15 @@ export function registerBlockRoutes(
       return reply.code(404).send({ error: 'Match block not found' });
     }
 
+    const isPreliminary = Boolean(parsed.data.preliminary);
+    if (block.summary.matchesPlayed < block.targetMatches && !isPreliminary) {
+      return reply.code(409).send({
+        error: `Final Club Tactical Report unlocks at ${block.targetMatches}/${block.targetMatches} matches (currently ${block.summary.matchesPlayed}/${block.targetMatches}). Use preliminary preview or finish logging matches.`,
+        matchesPlayed: block.summary.matchesPlayed,
+        targetMatches: block.targetMatches,
+      });
+    }
+
     const screenshotFiles = await blockRepo.getScreenshotStorageFiles(block.id);
     const analysisResult = await generateTacticalAnalysis({
       block,
@@ -170,16 +293,19 @@ export function registerBlockRoutes(
       storageService,
       config,
       focus: parsed.data.focus,
+      preliminary: isPreliminary,
     });
 
     const saved = await blockRepo.saveAnalysis({
       blockId: block.id,
       previousBlockId: block.previousComparison?.previousBlockId ?? null,
       provider: analysisResult.provider,
+      isPreliminary: analysisResult.isPreliminary,
       summary: analysisResult.summary,
       strengths: analysisResult.strengths,
       weaknesses: analysisResult.weaknesses,
       zoneRecommendations: analysisResult.zoneRecommendations,
+      structuredReport: analysisResult.structuredReport,
       comparison: block.previousComparison,
     });
 

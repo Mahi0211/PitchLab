@@ -1,22 +1,47 @@
 import { useEffect, useState } from 'react';
-import { fetchBlockDetail } from '../api/blocksApi';
-import type { MatchBlockDetail, MatchBlockListItem } from '../types/formation';
+import {
+  deleteMatchBlock,
+  deleteMatchInBlock,
+  fetchBlockDetail,
+  logMatchInBlock,
+} from '../api/blocksApi';
+import type {
+  MatchBlockDetail,
+  MatchBlockListItem,
+  MatchLogInput,
+} from '../types/formation';
+import { ClubReportPanel } from './experiments/ClubReportPanel';
+import { PostMatchModal } from './experiments/PostMatchModal';
+import { ScreenshotWorkbench } from './experiments/ScreenshotWorkbench';
 import { SquadSummaryStrip } from './SquadSummaryStrip';
+
+type ExperimentSubTab = 'matches' | 'screenshots' | 'report' | 'tactics';
 
 interface ExperimentsViewProps {
   blocks: MatchBlockListItem[];
   onOpenStartModal: () => void;
   onGoToLab: () => void;
+  onBlockUpdated: (block: MatchBlockDetail) => void;
+  onBlockDeleted: (blockId: string) => void;
+  onCloneLinkedFormation: (formationId: string) => void;
+  onNotify: (message: string) => void;
 }
 
 export function ExperimentsView({
   blocks,
   onOpenStartModal,
   onGoToLab,
+  onBlockUpdated,
+  onBlockDeleted,
+  onCloneLinkedFormation,
+  onNotify,
 }: ExperimentsViewProps) {
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(blocks[0]?.id ?? null);
   const [detail, setDetail] = useState<MatchBlockDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [subTab, setSubTab] = useState<ExperimentSubTab>('matches');
+  const [isLogModalOpen, setIsLogModalOpen] = useState(false);
+  const [submittingMatch, setSubmittingMatch] = useState(false);
 
   useEffect(() => {
     if (!selectedBlockId && blocks.length > 0) {
@@ -47,6 +72,57 @@ export function ExperimentsView({
       active = false;
     };
   }, [selectedBlockId]);
+
+  const syncBlock = (next: MatchBlockDetail) => {
+    setDetail(next);
+    onBlockUpdated(next);
+  };
+
+  const handleLogMatch = async (payload: MatchLogInput) => {
+    if (!detail) return;
+    setSubmittingMatch(true);
+    try {
+      const res = await logMatchInBlock(detail.id, payload);
+      syncBlock(res.block);
+      setIsLogModalOpen(false);
+      onNotify(
+        res.blockCompleted
+          ? `10/10 Matches Complete! Club Tactical Report unlocked for "${detail.name}".`
+          : `Logged Match #${res.match.matchNumber} vs ${res.match.opponent}`
+      );
+      if (res.blockCompleted) {
+        setSubTab('report');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to save match log');
+    } finally {
+      setSubmittingMatch(false);
+    }
+  };
+
+  const handleDeleteMatch = async (matchId: string, matchNum: number) => {
+    if (!detail) return;
+    try {
+      const res = await deleteMatchInBlock(detail.id, matchId);
+      syncBlock(res.block);
+      onNotify(`Removed Match #${matchNum}`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to remove match');
+    }
+  };
+
+  const handleDeleteExperiment = async () => {
+    if (!detail) return;
+    const deletedName = detail.name;
+    const idToRemove = detail.id;
+    try {
+      await deleteMatchBlock(idToRemove);
+      onBlockDeleted(idToRemove);
+      onNotify(`Deleted experiment "${deletedName}"`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to delete experiment');
+    }
+  };
 
   if (blocks.length === 0) {
     return (
@@ -85,8 +161,10 @@ export function ExperimentsView({
     );
   }
 
+  const isCompleted = Boolean(detail && detail.summary.matchesPlayed >= detail.targetMatches);
+
   return (
-    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-gutter-md items-start">
+    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)] gap-gutter-md items-start">
       {/* Left List of Experiments */}
       <aside className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
         <div className="flex items-center justify-between gap-gutter-sm">
@@ -108,7 +186,7 @@ export function ExperimentsView({
         <div className="flex flex-col gap-gutter-sm">
           {blocks.map((block) => {
             const isSelected = block.id === selectedBlockId;
-            const isComplete = block.status === 'completed';
+            const blockDone = block.status === 'completed';
             return (
               <button
                 key={block.id}
@@ -126,7 +204,7 @@ export function ExperimentsView({
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full font-mono text-[10px] tabular-nums shrink-0 ${
-                      isComplete
+                      blockDone
                         ? 'bg-dark-primary text-dark-on-primary font-semibold'
                         : 'bg-dark-secondary-container text-dark-on-secondary-container'
                     }`}
@@ -152,7 +230,7 @@ export function ExperimentsView({
       </aside>
 
       {/* Right Experiment Detail */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-lg">
+      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md min-w-0">
         {loadingDetail || !detail ? (
           <div className="py-12 text-center font-body text-body-md text-dark-on-surface-variant">
             Loading experiment details...
@@ -161,148 +239,320 @@ export function ExperimentsView({
           <>
             <header className="flex flex-wrap items-start justify-between gap-gutter-md border-b border-dark-outline-variant pb-gutter-md">
               <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-gutter-sm">
+                <div className="flex flex-wrap items-center gap-gutter-sm">
                   <h2 className="font-headline text-headline-md text-dark-on-surface">
                     {detail.name}
                   </h2>
                   <span
                     className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${
-                      detail.status === 'completed'
+                      isCompleted
                         ? 'bg-dark-primary text-dark-on-primary font-semibold'
                         : 'bg-dark-secondary-container text-dark-on-secondary-container'
                     }`}
                   >
-                    {detail.status === 'completed' ? 'Completed (10/10)' : 'In Progress'}
+                    {isCompleted ? 'Completed (10/10)' : 'In Progress'}
                   </span>
                 </div>
                 <span className="font-mono text-mono-sm text-dark-on-primary-container">
                   Locked Formation: {detail.formationName} · {detail.teamTactics.teamPlaystyle}
                 </span>
                 {detail.notes && (
-                  <p className="font-body text-body-sm text-dark-on-surface-variant pt-1">
+                  <p className="font-body text-body-sm text-dark-on-surface-variant pt-0.5">
                     {detail.notes}
                   </p>
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-gutter-sm font-mono text-mono-sm">
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2">
+              <div className="flex flex-wrap items-center gap-gutter-sm font-mono text-mono-sm">
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-1.5">
                   <div className="text-[10px] text-dark-on-surface-variant uppercase">Progress</div>
                   <div className="text-title-sm text-dark-on-surface tabular-nums">
                     {detail.summary.matchesPlayed}/{detail.targetMatches}
                   </div>
                 </div>
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2">
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-1.5">
                   <div className="text-[10px] text-dark-on-surface-variant uppercase">Points</div>
                   <div className="text-title-sm text-dark-primary tabular-nums">
                     {detail.summary.wins * 3 + detail.summary.draws} pts
                   </div>
                 </div>
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2">
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-1.5">
                   <div className="text-[10px] text-dark-on-surface-variant uppercase">GF / GA</div>
                   <div className="text-title-sm text-dark-on-surface tabular-nums">
                     {detail.summary.goalsFor} / {detail.summary.goalsAgainst}
                   </div>
                 </div>
+                {!isCompleted && (
+                  <button
+                    type="button"
+                    onClick={() => setIsLogModalOpen(true)}
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      add_circle
+                    </span>
+                    <span>Log Match {detail.summary.matchesPlayed + 1}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDeleteExperiment}
+                  title="Delete experiment"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-error"
+                >
+                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                    delete
+                  </span>
+                </button>
               </div>
             </header>
 
             {/* 10-Match Progress Slots */}
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-                10-Match Evaluation Tracker
-              </span>
-              <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
-                {Array.from({ length: detail.targetMatches }, (_, idx) => {
-                  const matchNum = idx + 1;
-                  const match = detail.summary.trendSeries[idx];
-                  return (
-                    <div
-                      key={matchNum}
-                      className={`rounded border p-2 flex flex-col items-center justify-center gap-0.5 ${
-                        match
-                          ? match.result === 'W'
-                            ? 'bg-[#12291E] border-dark-primary text-dark-primary'
-                            : match.result === 'D'
-                              ? 'bg-dark-secondary-container border-[#6E4B14] text-dark-on-secondary-container'
-                              : 'bg-dark-tertiary-container/40 border-dark-tertiary-container text-dark-tertiary'
-                          : 'bg-dark-surface-dim border-dark-outline-variant text-dark-outline'
-                      }`}
-                    >
-                      <span className="font-mono text-[10px]">M{matchNum}</span>
-                      <span className="font-headline text-title-sm font-bold tabular-nums">
-                        {match ? match.result : '—'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+              {Array.from({ length: detail.targetMatches }, (_, idx) => {
+                const matchNum = idx + 1;
+                const match = detail.matches[idx];
+                return (
+                  <div
+                    key={matchNum}
+                    className={`rounded border p-2 flex flex-col items-center justify-center gap-0.5 ${
+                      match
+                        ? match.result === 'W'
+                          ? 'bg-[#12291E] border-dark-primary text-dark-primary'
+                          : match.result === 'D'
+                            ? 'bg-dark-secondary-container border-[#6E4B14] text-dark-on-secondary-container'
+                            : 'bg-dark-tertiary-container/40 border-dark-tertiary-container text-dark-tertiary'
+                        : 'bg-dark-surface-dim border-dark-outline-variant text-dark-outline'
+                    }`}
+                  >
+                    <span className="font-mono text-[10px]">M{matchNum}</span>
+                    <span className="font-headline text-title-sm font-bold tabular-nums">
+                      {match ? `${match.goalsFor}-${match.goalsAgainst}` : '—'}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Locked Tactical Snapshot */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md">
-              <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm">
-                <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-                  Locked Team Tactics Snapshot
-                </span>
-                <div className="grid grid-cols-2 gap-y-2 gap-x-4 font-body text-body-sm">
-                  <div>
-                    <span className="text-dark-on-surface-variant">Playstyle: </span>
-                    <span className="text-dark-on-surface font-semibold">
-                      {detail.teamTactics.teamPlaystyle}
+            {/* Experiment Workspace Sub-Tabs */}
+            <nav
+              aria-label="Experiment workbench sections"
+              className="flex flex-wrap gap-1.5 border-b border-dark-outline-variant pb-gutter-sm"
+            >
+              {(
+                [
+                  { id: 'matches', label: `Matches (${detail.matches.length}/${detail.targetMatches})` },
+                  { id: 'screenshots', label: `6-Screenshot Review (${detail.screenshots.length}/6)` },
+                  { id: 'report', label: isCompleted ? '10/10 Tactical Report' : 'Report & Preview' },
+                  { id: 'tactics', label: 'Locked Tactics' },
+                ] as const
+              ).map((tabItem) => {
+                const active = subTab === tabItem.id;
+                return (
+                  <button
+                    key={tabItem.id}
+                    type="button"
+                    onClick={() => setSubTab(tabItem.id)}
+                    className={`px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${
+                      active
+                        ? 'bg-dark-primary text-dark-on-primary font-semibold'
+                        : 'bg-dark-surface-container text-dark-on-surface-variant hover:text-dark-on-surface'
+                    }`}
+                  >
+                    {tabItem.label}
+                  </button>
+                );
+              })}
+            </nav>
+
+            {subTab === 'matches' && (
+              <div className="flex flex-col gap-gutter-sm">
+                {detail.matches.length === 0 ? (
+                  <div className="bg-dark-surface-dim border border-dark-outline-variant rounded p-gutter-lg text-center flex flex-col items-center gap-2">
+                    <span className="font-headline text-title-sm text-dark-on-surface">
+                      No Matches Logged Yet
                     </span>
-                  </div>
-                  <div>
-                    <span className="text-dark-on-surface-variant">Build-Up: </span>
-                    <span className="text-dark-on-surface">{detail.teamTactics.buildUpApproach}</span>
-                  </div>
-                  <div>
-                    <span className="text-dark-on-surface-variant">Attacking: </span>
-                    <span className="text-dark-on-surface">
-                      {detail.teamTactics.attackingApproach}
+                    <span className="font-body text-body-sm text-dark-on-surface-variant">
+                      Log your eFootball matches one by one with scorelines, optional stats, 20-zone
+                      goals, and written observations.
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsLogModalOpen(true)}
+                      className="mt-1 px-4 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+                    >
+                      Log Match 1/{detail.targetMatches}
+                    </button>
                   </div>
-                  <div>
-                    <span className="text-dark-on-surface-variant">Defensive: </span>
-                    <span className="text-dark-on-surface">
-                      {detail.teamTactics.defensiveApproach}
-                    </span>
+                ) : (
+                  detail.matches.map((m) => (
+                    <article
+                      key={m.id}
+                      className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
+                              m.result === 'W'
+                                ? 'bg-[#12291E] text-dark-primary'
+                                : m.result === 'D'
+                                  ? 'bg-dark-secondary-container text-dark-on-secondary-container'
+                                  : 'bg-dark-tertiary-container/40 text-dark-tertiary'
+                            }`}
+                          >
+                            M{m.matchNumber} · {m.result} {m.goalsFor}-{m.goalsAgainst}
+                          </span>
+                          <span className="font-headline text-title-sm text-dark-on-surface">
+                            vs {m.opponent}
+                          </span>
+                          {m.opponentFormation && (
+                            <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                              ({m.opponentFormation})
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 font-mono text-[11px] text-dark-on-surface-variant">
+                          <span>{m.completenessScore}% data</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMatch(m.id, m.matchNumber)}
+                            aria-label={`Delete match ${m.matchNumber}`}
+                            className="text-dark-on-surface-variant hover:text-dark-error"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 font-mono text-[11px] text-dark-on-primary-container">
+                        {typeof m.possessionPct === 'number' && <span>Poss: {m.possessionPct}%</span>}
+                        {typeof m.shots === 'number' && (
+                          <span>
+                            Shots: {m.shots} ({m.shotsOnTarget ?? '?'} SOT)
+                          </span>
+                        )}
+                        {typeof m.passAccuracyPct === 'number' && (
+                          <span>Pass Acc: {m.passAccuracyPct}%</span>
+                        )}
+                        {typeof m.tackles === 'number' && <span>Tackles: {m.tackles}</span>}
+                        {typeof m.avgRating === 'number' && <span>Rating: {m.avgRating}</span>}
+                        {m.scoredGoals.length > 0 && (
+                          <span>
+                            Scored Zones: {m.scoredGoals.map((g) => `Z${g.zoneId}`).join(', ')}
+                          </span>
+                        )}
+                        {m.concededGoals.length > 0 && (
+                          <span className="text-dark-tertiary">
+                            Conceded Zones: {m.concededGoals.map((g) => `Z${g.zoneId}`).join(', ')}
+                          </span>
+                        )}
+                      </div>
+
+                      {m.notes && (
+                        <p className="font-body text-body-sm text-dark-on-surface-variant">
+                          “{m.notes}”
+                        </p>
+                      )}
+                    </article>
+                  ))
+                )}
+              </div>
+            )}
+
+            {subTab === 'screenshots' && (
+              <ScreenshotWorkbench
+                block={detail}
+                onBlockUpdated={syncBlock}
+                onNotify={onNotify}
+              />
+            )}
+
+            {subTab === 'report' && (
+              <ClubReportPanel
+                block={detail}
+                allBlocks={blocks}
+                onBlockUpdated={syncBlock}
+                onCloneLinkedFormation={onCloneLinkedFormation}
+                onNotify={onNotify}
+              />
+            )}
+
+            {subTab === 'tactics' && (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md">
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm">
+                  <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                    Locked Team Tactics Snapshot
+                  </span>
+                  <div className="grid grid-cols-2 gap-y-2 gap-x-4 font-body text-body-sm">
+                    <div>
+                      <span className="text-dark-on-surface-variant">Playstyle: </span>
+                      <span className="text-dark-on-surface font-semibold">
+                        {detail.teamTactics.teamPlaystyle}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-dark-on-surface-variant">Build-Up: </span>
+                      <span className="text-dark-on-surface">{detail.teamTactics.buildUpApproach}</span>
+                    </div>
+                    <div>
+                      <span className="text-dark-on-surface-variant">Attacking: </span>
+                      <span className="text-dark-on-surface">
+                        {detail.teamTactics.attackingApproach}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-dark-on-surface-variant">Defensive: </span>
+                      <span className="text-dark-on-surface">
+                        {detail.teamTactics.defensiveApproach}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-dark-on-surface-variant">Passing / Tempo: </span>
+                      <span className="text-dark-on-surface">
+                        {detail.teamTactics.passingStyle} · {detail.teamTactics.tempo}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-dark-on-surface-variant">Sliders: </span>
+                      <span className="font-mono text-dark-on-primary-container">
+                        P{detail.teamTactics.pressingIntensity} · L{detail.teamTactics.defensiveLine} · W
+                        {detail.teamTactics.width}
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-dark-on-surface-variant">Passing / Tempo: </span>
-                    <span className="text-dark-on-surface">
-                      {detail.teamTactics.passingStyle} · {detail.teamTactics.tempo}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-dark-on-surface-variant">Sliders: </span>
-                    <span className="font-mono text-dark-on-primary-container">
-                      P{detail.teamTactics.pressingIntensity} · L{detail.teamTactics.defensiveLine} · W
-                      {detail.teamTactics.width}
-                    </span>
+                </div>
+
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm">
+                  <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                    Locked Squad Shape &amp; Player Instructions
+                  </span>
+                  <SquadSummaryStrip breakdown={detail.tacticalBreakdown} />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {detail.players.map((p) => (
+                      <span
+                        key={p.id}
+                        className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface"
+                      >
+                        {p.code}@Z{p.zoneId ?? '?'}
+                        {(p.instructions ?? []).length > 0
+                          ? ` [${(p.instructions ?? []).join(', ')}]`
+                          : ''}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>
+            )}
 
-              <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm">
-                <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-                  Locked Squad Shape
-                </span>
-                <SquadSummaryStrip breakdown={detail.tacticalBreakdown} />
-              </div>
-            </div>
-
-            <div className="bg-dark-surface-dim border border-dark-outline-variant rounded p-gutter-md flex items-center justify-between gap-gutter-md">
-              <div className="flex flex-col gap-0.5">
-                <span className="font-headline text-title-sm text-dark-on-surface">
-                  Next: Phase 2 Post-Match Logger &amp; Phase 3 Screenshot OCR
-                </span>
-                <span className="font-body text-body-sm text-dark-on-surface-variant">
-                  This experiment is locked in PostgreSQL/SQLite. Next we&apos;ll add the match-by-match
-                  stats, goal-zone logger, and 6-screenshot OCR verification workbench right here.
-                </span>
-              </div>
-            </div>
+            <PostMatchModal
+              isOpen={isLogModalOpen}
+              block={detail}
+              submitting={submittingMatch}
+              onClose={() => setIsLogModalOpen(false)}
+              onSubmitMatch={handleLogMatch}
+            />
           </>
         )}
       </section>

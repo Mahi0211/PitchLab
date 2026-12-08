@@ -169,11 +169,47 @@ export interface FormationDiffSummary {
 
 export type MatchResult = 'W' | 'D' | 'L';
 
+export type BuildUpPattern =
+  | 'counterattack'
+  | 'positional'
+  | 'through_ball'
+  | 'crossing'
+  | 'combination'
+  | 'set_piece'
+  | 'individual';
+
+export type ConcedeCause =
+  | 'defensive_error'
+  | 'positional_mistake'
+  | 'counterattack'
+  | 'transition'
+  | 'marking_failure'
+  | 'possession_loss'
+  | 'set_piece';
+
+export type PlayerPerformanceTag = 'standout' | 'neutral' | 'underperformed';
+
+export type ScreenshotScreenType =
+  | 'match_record'
+  | 'attacking'
+  | 'possession_passing'
+  | 'defensive'
+  | 'heatmap_zones'
+  | 'player_ratings'
+  | 'unknown';
+
 export interface GoalEvent {
   minute?: number;
   zoneId: number;
+  originZoneId?: number;
+  involvedZoneIds?: number[];
   method: string;
   scorerRole?: string;
+  scorerCode?: string;
+  assistCode?: string;
+  buildUpPattern?: BuildUpPattern;
+  involvedPlayerCodes?: string[];
+  concedeCause?: ConcedeCause;
   notes?: string;
 }
 
@@ -181,10 +217,18 @@ export interface PlayerRatingEntry {
   slotId: number;
   code: string;
   rating: number;
+  goals?: number;
+  assists?: number;
+  keyPasses?: number;
+  defensiveContributions?: number;
+  performanceTag?: PlayerPerformanceTag;
+  observation?: string;
 }
 
 export interface MatchLogInput {
   opponent: string;
+  opponentFormation?: string;
+  opponentApproach?: string;
   result: MatchResult;
   goalsFor: number;
   goalsAgainst: number;
@@ -193,7 +237,13 @@ export interface MatchLogInput {
   shotsOnTarget?: number;
   xgFor?: number;
   xgAgainst?: number;
+  totalPasses?: number;
   passAccuracyPct?: number;
+  tackles?: number;
+  interceptions?: number;
+  clearances?: number;
+  corners?: number;
+  fouls?: number;
   avgRating?: number;
   playerRatings?: PlayerRatingEntry[];
   scoredGoals?: GoalEvent[];
@@ -208,7 +258,11 @@ export interface MatchLogRecord extends MatchLogInput {
   playerRatings: PlayerRatingEntry[];
   scoredGoals: GoalEvent[];
   concededGoals: GoalEvent[];
+  opponentFormation: string;
+  opponentApproach: string;
   notes: string;
+  completenessScore: number;
+  missingFields: string[];
   createdAt: string;
 }
 
@@ -220,6 +274,15 @@ export interface MatchTrendPoint {
   goalsAgainst: number;
   possessionPct: number | null;
   avgRating: number | null;
+  shots: number | null;
+  shotsOnTarget: number | null;
+  passAccuracyPct: number | null;
+  totalPasses: number | null;
+  tackles: number | null;
+  interceptions: number | null;
+  clearances: number | null;
+  xgFor: number | null;
+  xgAgainst: number | null;
 }
 
 export interface ZoneFrequency {
@@ -239,6 +302,17 @@ export interface MatchBlockSummary {
   goalDifference: number;
   avgPossessionPct: number | null;
   avgRating: number | null;
+  avgShots: number | null;
+  avgShotsOnTarget: number | null;
+  shotConversionPct: number | null;
+  avgPassAccuracyPct: number | null;
+  avgTotalPasses: number | null;
+  avgTackles: number | null;
+  avgInterceptions: number | null;
+  avgClearances: number | null;
+  avgCorners: number | null;
+  avgFouls: number | null;
+  avgCompletenessPct: number;
   trendSeries: MatchTrendPoint[];
   topScoredZones: ZoneFrequency[];
   topConcededZones: ZoneFrequency[];
@@ -251,7 +325,13 @@ export interface BlockScreenshotRecord {
   originalFilename: string;
   mimeType: string;
   sizeBytes: number;
+  screenType: ScreenshotScreenType;
+  confidence: 'high' | 'medium' | 'low' | null;
   extractedMetrics: Record<string, unknown> | null;
+  discrepancies: string[];
+  clarificationQuestions: string[];
+  userConfirmed: boolean;
+  updatedAt: string | null;
   createdAt: string;
 }
 
@@ -275,17 +355,114 @@ export interface ZoneRecommendation {
   recommendedRoles: string[];
 }
 
+export interface SixPartRecommendation {
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  whatToChange: string;
+  whyNeeded: string;
+  supportingEvidence: string;
+  affectedPlayersAndZones: string;
+  expectedUpside: string;
+  potentialTradeOff: string;
+  targetZoneId: number;
+  targetZoneName: string;
+  recommendedRoles: string[];
+  addInstruction?: string;
+}
+
+export interface ReportEvidenceProvenance {
+  confirmedStats: string[];
+  userObservations: string[];
+  aiInferences: string[];
+  missingDataWarnings: string[];
+}
+
+export interface ClubTacticalReport {
+  isPreliminary: boolean;
+  evidence: ReportEvidenceProvenance;
+  sections: {
+    executiveSummary: string;
+    formationOverview: string;
+    tenMatchResultsAnalysis: string;
+    attackingPerformance: string;
+    defensivePerformance: string;
+    positionalPlay20ZoneAnalysis: string;
+    playerPerformanceReview: string;
+    goalsScoredAndConcededAnalysis: string;
+    experimentComparisonSummary: string;
+    strengths: string[];
+    weaknesses: string[];
+    keyTacticalProblems: string[];
+    suggestedNextExperiment: string;
+    overallVerdict: string;
+  };
+  recommendations: SixPartRecommendation[];
+}
+
 export interface TacticalAnalysisReport {
   id: string;
   blockId: string;
   previousBlockId: string | null;
   provider: 'gemini' | 'heuristic';
+  isPreliminary: boolean;
   summary: string;
   strengths: string[];
   weaknesses: string[];
   zoneRecommendations: ZoneRecommendation[];
+  structuredReport: ClubTacticalReport | null;
   comparison: BlockComparisonDeltas | null;
   createdAt: string;
+}
+
+export interface ZoneDiffMetric {
+  zoneId: number;
+  zoneName: string;
+  occupiedA: number;
+  occupiedB: number;
+  scoredA: number;
+  scoredB: number;
+  concededA: number;
+  concededB: number;
+}
+
+export interface RadarDimensionPoint {
+  dimension: string;
+  valueA: number;
+  valueB: number;
+}
+
+export interface CompareBlocksResponse {
+  blockA: MatchBlockDetail;
+  blockB: MatchBlockDetail;
+  deltas: {
+    winRateDelta: number;
+    pointsDelta: number;
+    goalsForPerGameDelta: number;
+    goalsAgainstPerGameDelta: number;
+    possessionDelta: number | null;
+    shotsPerGameDelta: number | null;
+    passAccuracyDelta: number | null;
+    avgRatingDelta: number | null;
+  };
+  formationDiff: FormationDiffSummary;
+  zoneHeatmapDiff: ZoneDiffMetric[];
+  radarSeries: RadarDimensionPoint[];
+}
+
+export interface TacticalMemoryCitation {
+  blockId: string;
+  blockName: string;
+  formationName: string;
+  teamPlaystyle: TeamPlaystyle;
+  record: string;
+  keyStat: string;
+}
+
+export interface TacticalMemoryQueryResult {
+  provider: 'gemini' | 'heuristic';
+  answer: string;
+  citations: TacticalMemoryCitation[];
+  suggestedFollowUps: string[];
 }
 
 export interface MatchBlockDetail {
@@ -302,6 +479,7 @@ export interface MatchBlockDetail {
   summary: MatchBlockSummary;
   matches: MatchLogRecord[];
   screenshots: BlockScreenshotRecord[];
+  screenshotCount: number;
   latestAnalysis: TacticalAnalysisReport | null;
   previousComparison: BlockComparisonDeltas | null;
   createdAt: string;

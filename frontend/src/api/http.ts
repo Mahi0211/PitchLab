@@ -11,8 +11,9 @@ export class ApiError extends Error {
 }
 
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
   const headers: Record<string, string> = {
-    ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(init?.body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
 
