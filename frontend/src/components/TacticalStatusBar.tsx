@@ -19,12 +19,14 @@ interface TacticalStatusBarProps {
   selectedPlayer: PlayerSlot;
   pendingPositionSave: boolean;
   totalPlayers: number;
+  experimentCount: number;
   teamTactics: TeamTacticsConfig;
   breakdown: TacticalBreakdown;
   onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onSavePosition: () => void;
   onCloneVersion: () => void;
   onStartExperiment: () => void;
+  onOpenMergeExperiment: () => void;
 }
 
 export function TacticalStatusBar({
@@ -35,12 +37,14 @@ export function TacticalStatusBar({
   selectedPlayer,
   pendingPositionSave,
   totalPlayers,
+  experimentCount,
   teamTactics,
   breakdown,
   onChangePlayerRole,
   onSavePosition,
   onCloneVersion,
   onStartExperiment,
+  onOpenMergeExperiment,
 }: TacticalStatusBarProps) {
   const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
   const zoneAllowedPositions =
@@ -84,7 +88,7 @@ export function TacticalStatusBar({
           </span>
         </div>
 
-        <div className="flex items-center gap-gutter-xs pt-0.5">
+        <div className="flex flex-wrap items-center gap-gutter-xs pt-0.5">
           <button
             type="button"
             onClick={onStartExperiment}
@@ -94,6 +98,23 @@ export function TacticalStatusBar({
               science
             </span>
             <span>Start 10-Match Test</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={experimentCount === 0}
+            onClick={onOpenMergeExperiment}
+            title={
+              experimentCount > 0
+                ? 'Merge current formation changes into an experiment for future matches'
+                : 'Start a 10-match experiment first to merge changes'
+            }
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container font-label text-label-sm font-semibold hover:opacity-90 disabled:opacity-45 disabled:pointer-events-none transition-opacity duration-state-change"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              merge
+            </span>
+            <span>Experiment</span>
           </button>
 
           {isCustomSelected && (

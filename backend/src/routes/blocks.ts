@@ -4,6 +4,7 @@ import {
   analyzeBlockSchema,
   createBlockSchema,
   createMatchLogSchema,
+  syncBlockTacticsSchema,
   updateScreenshotSchema,
 } from '../domain/schemas.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
@@ -65,6 +66,23 @@ export function registerBlockRoutes(
 
   app.get<{ Params: { id: string } }>('/api/blocks/:id', async (request, reply) => {
     const block = await blockRepo.getBlockDetail(request.params.id);
+    if (!block) {
+      return reply.code(404).send({ error: 'Match block not found' });
+    }
+    return { block };
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/blocks/:id/tactics', async (request, reply) => {
+    const parsed = syncBlockTacticsSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const summary = formatZodIssues(parsed.error.issues);
+      return reply.code(400).send({
+        error: summary ? `Invalid tactics merge payload (${summary})` : 'Invalid tactics merge payload',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const block = await blockRepo.syncBlockTactics(request.params.id, parsed.data);
     if (!block) {
       return reply.code(404).send({ error: 'Match block not found' });
     }

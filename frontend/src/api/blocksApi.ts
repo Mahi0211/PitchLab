@@ -45,6 +45,25 @@ export async function createMatchBlock(payload: {
   return data.block;
 }
 
+export async function syncBlockTactics(
+  blockId: string,
+  payload: {
+    formationId?: string;
+    formationName?: string;
+    players: PlayerSlot[];
+    teamTactics?: TeamTacticsConfig;
+  }
+): Promise<MatchBlockDetail> {
+  const data = await requestJson<{ block: MatchBlockDetail }>(
+    `/blocks/${encodeURIComponent(blockId)}/tactics`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.block;
+}
+
 export async function deleteMatchBlock(id: string): Promise<void> {
   await requestJson<{ deleted: boolean }>(`/blocks/${encodeURIComponent(id)}`, {
     method: 'DELETE',

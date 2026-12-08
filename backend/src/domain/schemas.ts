@@ -132,6 +132,13 @@ export const createBlockSchema = z.object({
   teamTactics: teamTacticsSchema.optional(),
 });
 
+export const syncBlockTacticsSchema = z.object({
+  formationId: z.string().trim().min(1).optional(),
+  formationName: z.string().trim().min(1).max(48).optional(),
+  players: z.array(playerSlotSchema).length(11),
+  teamTactics: teamTacticsSchema.optional(),
+});
+
 export const createMatchLogSchema = z.object({
   opponent: z.string().trim().min(1).max(120),
   opponentFormation: z.string().trim().max(120).optional(),

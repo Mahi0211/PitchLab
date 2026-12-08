@@ -944,4 +944,82 @@ describe('PitchLab Node.js API', () => {
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
   });
+
+  it('merges updated formation into an active experiment for future matches without affecting saved match results', async () => {
+    // Double pivot initially (Slot #6 DMF in Zone 6 + Slot #7 DMF in Zone 7)
+    const doublePivotPlayers: PlayerSlot[] = SAMPLE_PLAYERS.map((p) => {
+      if (p.id === 6) {
+        return { ...p, code: 'DMF', role: 'Defensive Midfielder', cat: 'MF', x: 32, y: 58 }; // Zone 6
+      }
+      if (p.id === 7) {
+        return { ...p, code: 'DMF', role: 'Defensive Midfielder', cat: 'MF', x: 52, y: 58 }; // Zone 7
+      }
+      return p;
+    });
+
+    const createBlockRes = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: '4-2-1-3 Double Pivot',
+        name: 'Experiment Merge Test',
+        targetMatches: 10,
+        players: doublePivotPlayers,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(createBlockRes.statusCode, 201);
+    const blockId = createBlockRes.json().block.id;
+    assert.equal(createBlockRes.json().block.tacticalBreakdown.pivot, 2);
+
+    // Log Match 1 under the original double-pivot setup
+    const m1Res = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: 'Saved Result Opponent',
+        result: 'W',
+        goalsFor: 2,
+        goalsAgainst: 0,
+        playerRatings: [{ slotId: 6, code: 'DMF', rating: 7.5 }],
+        notes: 'Original Match 1 saved before merge',
+      },
+    });
+    assert.equal(m1Res.statusCode, 201);
+
+    // Change Slot #6 in Z6 from DMF -> CMF and merge into the active experiment
+    const mergedPlayers = doublePivotPlayers.map((p) =>
+      p.id === 6
+        ? { ...p, code: 'CMF', role: 'Center Midfielder', cat: 'MF' as const, x: 32, y: 58 }
+        : p
+    );
+    const mergeRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${blockId}/tactics`,
+      payload: {
+        formationName: '4-1-2-3 Merged',
+        players: mergedPlayers,
+        teamTactics: { ...SAMPLE_TACTICS, pressingIntensity: 6 },
+      },
+    });
+    assert.equal(mergeRes.statusCode, 200);
+
+    const updatedBlock = mergeRes.json().block;
+    const updatedSlot6 = updatedBlock.players.find((p: PlayerSlot) => p.id === 6);
+    assert.equal(updatedSlot6.zoneId, 6);
+    assert.equal(updatedSlot6.code, 'CMF');
+    assert.equal(updatedBlock.tacticalBreakdown.pivot, 1);
+    assert.equal(updatedBlock.teamTactics.pressingIntensity, 6);
+    assert.equal(updatedBlock.formationName, '4-1-2-3 Merged');
+
+    // Previously saved Match 1 must remain completely untouched
+    assert.equal(updatedBlock.matches.length, 1);
+    assert.equal(updatedBlock.matches[0].goalsFor, 2);
+    assert.equal(updatedBlock.matches[0].notes, 'Original Match 1 saved before merge');
+    assert.equal(updatedBlock.matches[0].playerRatings[0].code, 'DMF');
+    assert.equal(updatedBlock.summary.matchesPlayed, 1);
+    assert.equal(updatedBlock.summary.wins, 1);
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
+  });
 });

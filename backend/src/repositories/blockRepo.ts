@@ -834,6 +834,61 @@ export class BlockRepository {
     return res.changes > 0;
   }
 
+  async syncBlockTactics(
+    blockId: string,
+    input: {
+      formationId?: string;
+      formationName?: string;
+      players: PlayerSlot[];
+      teamTactics?: Partial<TeamTacticsConfig>;
+    }
+  ): Promise<MatchBlockDetail | null> {
+    const existing = await this.db.queryOne<BlockRow>(
+      'SELECT * FROM match_blocks WHERE id = $1',
+      [blockId]
+    );
+    if (!existing) return null;
+
+    let nextFormationId = existing.formation_id;
+    if (input.formationId) {
+      const found = await this.db.queryOne<{ id: string }>(
+        'SELECT id FROM formations WHERE id = $1',
+        [input.formationId]
+      );
+      if (found) {
+        nextFormationId = found.id;
+      }
+    }
+
+    const existingTactics = existing.team_tactics_json
+      ? (JSON.parse(existing.team_tactics_json) as Partial<TeamTacticsConfig>)
+      : {};
+    const normalizedPlayers = normalizePlayers(input.players);
+    const nextTactics = normalizeTeamTactics(input.teamTactics ?? existingTactics);
+    const nextBreakdown = computeTacticalBreakdown(normalizedPlayers);
+    const nextFormationName = input.formationName?.trim() || existing.formation_name;
+
+    await this.db.execute(
+      `UPDATE match_blocks
+       SET formation_id = $1,
+           formation_name = $2,
+           players_json = $3,
+           team_tactics_json = $4,
+           tactical_summary_json = $5
+       WHERE id = $6`,
+      [
+        nextFormationId,
+        nextFormationName,
+        JSON.stringify(normalizedPlayers),
+        JSON.stringify(nextTactics),
+        JSON.stringify(nextBreakdown),
+        blockId,
+      ]
+    );
+
+    return this.getBlockDetail(blockId);
+  }
+
   async upsertScreenshot(
     blockId: string,
     input: {

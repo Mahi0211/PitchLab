@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createMatchBlock, fetchBlocks } from './api/blocksApi';
+import { createMatchBlock, fetchBlocks, syncBlockTactics } from './api/blocksApi';
 import {
   ApiError,
   cloneCustomFormation,
@@ -11,6 +11,7 @@ import {
 import { CompareDiffView } from './components/CompareDiffView';
 import { ExperimentsView } from './components/ExperimentsView';
 import { HeaderBar } from './components/HeaderBar';
+import { MergeExperimentModal } from './components/MergeExperimentModal';
 import { PitchCanvas } from './components/PitchCanvas';
 import { SaveFormationModal } from './components/SaveFormationModal';
 import { SkillSidebar } from './components/SkillSidebar';
@@ -64,6 +65,8 @@ export function App() {
   const [pendingPositionSave, setPendingPositionSave] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isStartExperimentModalOpen, setIsStartExperimentModalOpen] = useState(false);
+  const [isMergeExperimentModalOpen, setIsMergeExperimentModalOpen] = useState(false);
+  const [mergingExperiment, setMergingExperiment] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -485,6 +488,78 @@ export function App() {
     [activeFormationName, currentFormationKey, isCustomSelected, players, showToast, teamTactics]
   );
 
+  const handleConfirmMergeExperiment = useCallback(
+    async ({ blockId, alsoSaveFormation }: { blockId: string; alsoSaveFormation: boolean }) => {
+      setMergingExperiment(true);
+      try {
+        const nextPlayers = clonePlayers(players);
+        if (alsoSaveFormation && isCustomSelected) {
+          const existing = customFormations[currentFormationKey];
+          try {
+            const updatedForm = await updateCustomFormation(currentFormationKey, {
+              name: activeFormationName,
+              players: nextPlayers,
+              teamTactics,
+            });
+            const nextCustom: FormationMap = {
+              ...customFormations,
+              [currentFormationKey]: {
+                name: updatedForm.name,
+                players: updatedForm.players,
+                teamTactics: updatedForm.teamTactics,
+                version: updatedForm.version,
+                parentFormationId: updatedForm.parentFormationId,
+                notes: updatedForm.notes,
+              },
+            };
+            persistCustomFormations(nextCustom);
+            setCustomFormations(nextCustom);
+            setIsDirty(false);
+            setPendingPositionSave(false);
+          } catch {
+            // Proceed with experiment merge even if optional formation save hits offline state
+          }
+          void existing;
+        }
+
+        const updatedBlock = await syncBlockTactics(blockId, {
+          formationId: isCustomSelected ? currentFormationKey : undefined,
+          formationName: activeFormationName,
+          players: nextPlayers,
+          teamTactics,
+        });
+        setBlocks((prev) =>
+          prev.map((b) =>
+            b.id === updatedBlock.id
+              ? { ...updatedBlock, screenshotCount: updatedBlock.screenshots.length }
+              : b
+          )
+        );
+        setIsMergeExperimentModalOpen(false);
+        showToast(
+          `Merged changes into "${updatedBlock.name}" for future matches — saved match results unchanged.`
+        );
+      } catch (err) {
+        if (err instanceof ApiError) {
+          showToast(err.message);
+          return;
+        }
+        showToast('Unable to merge changes into experiment');
+      } finally {
+        setMergingExperiment(false);
+      }
+    },
+    [
+      activeFormationName,
+      currentFormationKey,
+      customFormations,
+      isCustomSelected,
+      players,
+      showToast,
+      teamTactics,
+    ]
+  );
+
   const handleDeleteCustomFormation = useCallback(async () => {
     const existing = customFormations[currentFormationKey];
     if (!existing) return;
@@ -560,12 +635,14 @@ export function App() {
             selectedPlayer={selectedPlayer}
             pendingPositionSave={pendingPositionSave}
             totalPlayers={players.length}
+            experimentCount={blocks.length}
             teamTactics={teamTactics}
             breakdown={tacticalBreakdown}
             onChangePlayerRole={handleChangePlayerRole}
             onSavePosition={handleSavePosition}
             onCloneVersion={handleCloneVersion}
             onStartExperiment={() => setIsStartExperimentModalOpen(true)}
+            onOpenMergeExperiment={() => setIsMergeExperimentModalOpen(true)}
           />
         </main>
       )}
@@ -621,6 +698,20 @@ export function App() {
         teamTactics={teamTactics}
         onClose={() => setIsStartExperimentModalOpen(false)}
         onConfirmStart={handleConfirmStartExperiment}
+      />
+
+      <MergeExperimentModal
+        isOpen={isMergeExperimentModalOpen}
+        formationName={activeFormationName}
+        currentFormationKey={currentFormationKey}
+        isCustomSelected={isCustomSelected}
+        isDirty={isDirty}
+        players={players}
+        teamTactics={teamTactics}
+        blocks={blocks}
+        merging={mergingExperiment}
+        onClose={() => setIsMergeExperimentModalOpen(false)}
+        onConfirmMerge={handleConfirmMergeExperiment}
       />
 
       <Toast message={toastMessage} />
