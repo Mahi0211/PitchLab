@@ -1,6 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  createAiPrompt,
+  deleteAiPrompt,
+  fetchAiPrompts,
+  updateAiPrompt,
+} from '../../api/analyticsApi';
 import { analyzeMatchBlock } from '../../api/blocksApi';
 import type {
+  AiPromptProfile,
   ClubTacticalReport,
   MatchBlockDetail,
   MatchBlockListItem,
@@ -25,7 +32,9 @@ function buildMarkdownReport(block: MatchBlockDetail, report: TacticalAnalysisRe
   return [
     `# PitchLab Club Tactical Report — ${block.name}`,
     `**Formation:** ${block.formationName} | **Playstyle:** ${block.teamTactics.teamPlaystyle} | **Mode:** ${r.isPreliminary ? 'Interim Preview' : 'Completed 10/10'}`,
-    '',
+    r.customPromptResponse
+      ? `## AI Analyst Executive Assessment (${r.promptUsedName ?? 'Custom Prompt'})\n${r.customPromptResponse}`
+      : '',
     `## 1. Experiment Overview\n${s.executiveSummary}`,
     `## 2. Formation and Playstyle Details\n${s.formationOverview}`,
     `## 3. 10-Match Results Summary\n${s.tenMatchResultsAnalysis}`,
@@ -80,6 +89,92 @@ export function ClubReportPanel({
   const [focus, setFocus] = useState('');
   const [generating, setGenerating] = useState(false);
 
+  // Prompt Training Studio state
+  const [showPromptTrainer, setShowPromptTrainer] = useState(false);
+  const [prompts, setPrompts] = useState<AiPromptProfile[]>([]);
+  const [selectedPromptId, setSelectedPromptId] = useState<string>('default-pitchlab-analyst');
+  const [promptNameDraft, setPromptNameDraft] = useState('');
+  const [promptBodyDraft, setPromptBodyDraft] = useState('');
+  const [savingPrompt, setSavingPrompt] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchAiPrompts()
+      .then((list) => {
+        if (!active || list.length === 0) return;
+        setPrompts(list);
+        const firstCustom = list.find((p) => !p.isDefault);
+        const initial = firstCustom ?? list[0];
+        setSelectedPromptId(initial.id);
+        setPromptNameDraft(initial.isDefault ? 'My Custom Tactical Analyst Prompt' : initial.name);
+        setPromptBodyDraft(initial.systemPrompt);
+      })
+      .catch(() => {
+        // Offline / preview fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedPromptObj = prompts.find((p) => p.id === selectedPromptId);
+
+  const handleSelectPrompt = (id: string) => {
+    setSelectedPromptId(id);
+    const found = prompts.find((p) => p.id === id);
+    if (found) {
+      setPromptNameDraft(found.isDefault ? 'My Custom Tactical Analyst Prompt' : found.name);
+      setPromptBodyDraft(found.systemPrompt);
+    }
+  };
+
+  const handleSavePrompt = async () => {
+    const cleanName = promptNameDraft.trim() || 'Custom eFootball Analyst Prompt';
+    const cleanBody = promptBodyDraft.trim();
+    if (cleanBody.length < 10) {
+      onNotify('Enter at least 10 characters for your AI training prompt');
+      return;
+    }
+    setSavingPrompt(true);
+    try {
+      let saved: AiPromptProfile;
+      if (selectedPromptObj && !selectedPromptObj.isDefault) {
+        saved = await updateAiPrompt(selectedPromptObj.id, {
+          name: cleanName,
+          systemPrompt: cleanBody,
+        });
+        setPrompts((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+      } else {
+        saved = await createAiPrompt({ name: cleanName, systemPrompt: cleanBody });
+        setPrompts((prev) => [prev[0], saved, ...prev.slice(1).filter((p) => !p.isDefault)]);
+        setSelectedPromptId(saved.id);
+      }
+      onNotify(`Saved AI prompt profile "${saved.name}" — it will be used for reports.`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to save prompt');
+    } finally {
+      setSavingPrompt(false);
+    }
+  };
+
+  const handleDeletePrompt = async () => {
+    if (!selectedPromptObj || selectedPromptObj.isDefault) return;
+    try {
+      await deleteAiPrompt(selectedPromptObj.id);
+      const nextList = prompts.filter((p) => p.id !== selectedPromptObj.id);
+      setPrompts(nextList);
+      const fallback = nextList[0];
+      if (fallback) {
+        setSelectedPromptId(fallback.id);
+        setPromptNameDraft('My Custom Tactical Analyst Prompt');
+        setPromptBodyDraft(fallback.systemPrompt);
+      }
+      onNotify(`Deleted prompt "${selectedPromptObj.name}"`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to delete prompt');
+    }
+  };
+
   const isCompleted = block.summary.matchesPlayed >= block.targetMatches;
   const otherBlocks = allBlocks.filter((b) => b.id !== block.id);
   const analysis = block.latestAnalysis;
@@ -92,15 +187,25 @@ export function ClubReportPanel({
         previousBlockId: previousBlockId || undefined,
         focus: focus.trim() || undefined,
         preliminary,
+        customPrompt: promptBodyDraft.trim() || undefined,
+        promptId: selectedPromptId,
+        promptName:
+          selectedPromptObj && !selectedPromptObj.isDefault
+            ? promptNameDraft.trim() || selectedPromptObj.name
+            : promptBodyDraft.trim() &&
+                selectedPromptObj?.isDefault &&
+                promptBodyDraft.trim() !== selectedPromptObj.systemPrompt
+              ? promptNameDraft.trim() || 'Edited Custom Prompt'
+              : selectedPromptObj?.name,
       });
       onBlockUpdated({
         ...block,
         latestAnalysis: report,
       });
       onNotify(
-        preliminary
-          ? 'Generated Interim Preview Report'
-          : 'Generated Combined 10/10 Club Tactical Intelligence Report'
+        report.provider === 'gemini'
+          ? `Generated report with Gemini (${report.modelUsed ?? 'gemini'})`
+          : `Report generated with fallback (${report.providerReason ?? 'check Gemini settings'})`
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to generate tactical report');
@@ -199,6 +304,17 @@ export function ClubReportPanel({
           </label>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPromptTrainer((prev) => !prev)}
+              className={`px-3 py-1.5 rounded border font-label text-label-sm ${
+                showPromptTrainer
+                  ? 'bg-[#12291E] border-dark-primary text-dark-primary font-semibold'
+                  : 'bg-dark-surface-container-high border-dark-outline-variant text-dark-on-surface'
+              }`}
+            >
+              {showPromptTrainer ? 'Hide AI Prompt Trainer' : 'Train AI Prompt'}
+            </button>
             {!isCompleted && (
               <button
                 type="button"
@@ -228,20 +344,104 @@ export function ClubReportPanel({
             </button>
           </div>
         </div>
+
+        {/* AI Analyst Prompt Training Drawer */}
+        {showPromptTrainer && (
+          <div className="border-t border-dark-outline-variant pt-gutter-sm mt-1 flex flex-col gap-gutter-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col">
+                <span className="font-headline text-label-lg text-dark-primary">
+                  Custom AI Analyst Training Prompt
+                </span>
+                <span className="font-body text-[11px] text-dark-on-surface-variant">
+                  Paste or customize your own analytical instructions &amp; evaluation rubric. Save as a
+                  reusable profile — Gemini will write your custom response AND scorecards using these
+                  rules.
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={selectedPromptId}
+                  onChange={(e) => handleSelectPrompt(e.target.value)}
+                  className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1 font-body text-[12px] text-dark-on-surface"
+                >
+                  {prompts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                {selectedPromptObj && !selectedPromptObj.isDefault && (
+                  <button
+                    type="button"
+                    onClick={handleDeletePrompt}
+                    className="px-2 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-[11px] text-dark-error"
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)_auto] gap-2 items-center">
+              <input
+                type="text"
+                value={promptNameDraft}
+                onChange={(e) => setPromptNameDraft(e.target.value)}
+                placeholder="Prompt profile name"
+                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
+              />
+              <span className="font-mono text-[10px] text-dark-on-surface-variant">
+                {selectedPromptObj?.isDefault
+                  ? 'Editing Default will save a new custom profile when you click Save.'
+                  : 'Updating existing custom profile.'}
+              </span>
+              <button
+                type="button"
+                disabled={savingPrompt}
+                onClick={handleSavePrompt}
+                className="px-3 py-1.5 rounded bg-dark-primary-container border border-dark-primary/40 text-dark-on-primary-container font-label text-label-sm font-semibold"
+              >
+                {savingPrompt
+                  ? 'Saving...'
+                  : selectedPromptObj?.isDefault
+                    ? 'Save As Custom Profile'
+                    : 'Update Prompt Profile'}
+              </button>
+            </div>
+
+            <textarea
+              rows={8}
+              value={promptBodyDraft}
+              onChange={(e) => setPromptBodyDraft(e.target.value)}
+              placeholder="Write or paste your tactical analyst system prompt here..."
+              className="w-full bg-dark-surface-dim border border-dark-outline-variant rounded p-3 font-mono text-[12px] text-dark-on-surface leading-relaxed focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
+            />
+          </div>
+        )}
       </div>
 
       {!analysis ? (
         <div className="bg-dark-surface-dim border border-dark-outline-variant rounded-md p-gutter-xl text-center font-body text-body-sm text-dark-on-surface-variant">
           Your {block.summary.matchesPlayed}/{block.targetMatches} match results and{' '}
           {block.screenshots.length} uploaded Analysis screenshot(s) are ready. Click{' '}
-          <strong>{isCompleted ? 'Generate 10/10 Final Report' : 'Interim Preview'}</strong> above.
+          <strong>{isCompleted ? 'Generate 10/10 Final Report' : 'Interim Preview'}</strong> above
+          (or open <strong>Train AI Prompt</strong> first to customize the instructions).
         </div>
       ) : (
         <div className="flex flex-col gap-gutter-lg">
           {/* Status + Provider */}
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-            <span className="px-2.5 py-0.5 rounded-full bg-dark-primary-container text-dark-on-primary-container">
+            <span
+              className={`px-2.5 py-0.5 rounded-full ${
+                analysis.provider === 'gemini'
+                  ? 'bg-[#12291E] border border-dark-primary/40 text-dark-primary'
+                  : 'bg-dark-secondary-container text-dark-on-secondary-container'
+              }`}
+            >
               Analyst Engine: {analysis.provider.toUpperCase()}
+              {analysis.modelUsed ? ` (${analysis.modelUsed})` : ''}
             </span>
             <span
               className={`px-2.5 py-0.5 rounded-full ${
@@ -252,10 +452,38 @@ export function ClubReportPanel({
             >
               {analysis.isPreliminary ? 'Interim Preview (<10 Matches)' : 'Completed 10/10 Report'}
             </span>
+            {structured?.promptUsedName && (
+              <span className="px-2.5 py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant">
+                Prompt: {structured.promptUsedName}
+              </span>
+            )}
             <span className="text-dark-on-surface-variant">
               Generated {new Date(analysis.createdAt).toLocaleString()}
             </span>
           </div>
+
+          {analysis.provider === 'heuristic' && analysis.providerReason && (
+            <div className="bg-dark-tertiary-container/30 border border-dark-tertiary/50 rounded p-3 font-body text-body-sm text-dark-on-surface">
+              <strong className="text-dark-tertiary">Gemini Fallback Notice:</strong>{' '}
+              {analysis.providerReason}
+            </div>
+          )}
+
+          {structured?.customPromptResponse && (
+            <article className="bg-[#10241A] border border-dark-primary/45 rounded-md p-gutter-md flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-headline text-title-sm text-dark-primary">
+                  Trained AI Tactical Assessment ({structured.promptUsedName ?? 'Custom Prompt'})
+                </h4>
+                <span className="font-mono text-[10px] text-dark-primary uppercase">
+                  Gemini Direct Reasoning
+                </span>
+              </div>
+              <div className="font-body text-body-md text-dark-on-surface whitespace-pre-wrap leading-relaxed">
+                {structured.customPromptResponse}
+              </div>
+            </article>
+          )}
 
           {structured && (
             <>

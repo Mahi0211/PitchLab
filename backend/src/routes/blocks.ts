@@ -7,6 +7,7 @@ import {
   updateScreenshotSchema,
 } from '../domain/schemas.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
+import type { PromptRepository } from '../repositories/promptRepo.js';
 import {
   detectScreenshotDiscrepancies,
   entriesToMetricsMap,
@@ -33,6 +34,7 @@ function parseSlotIndex(fieldname: string, fallbackSlot: number, maxSlots: numbe
 export function registerBlockRoutes(
   app: FastifyInstance,
   blockRepo: BlockRepository,
+  promptRepo: PromptRepository,
   storageService: ScreenshotStorageService,
   config: ServerConfig
 ): void {
@@ -391,6 +393,16 @@ export function registerBlockRoutes(
     }
 
     const screenshotFiles = await blockRepo.getScreenshotStorageFiles(block.id);
+    let customPrompt = parsed.data.customPrompt;
+    let promptName = parsed.data.promptName;
+    if (!customPrompt && parsed.data.promptId) {
+      const storedPrompt = await promptRepo.getById(parsed.data.promptId);
+      if (storedPrompt) {
+        customPrompt = storedPrompt.systemPrompt;
+        promptName = promptName ?? storedPrompt.name;
+      }
+    }
+
     const analysisResult = await generateTacticalAnalysis({
       block,
       screenshotFiles,
@@ -398,12 +410,16 @@ export function registerBlockRoutes(
       config,
       focus: parsed.data.focus,
       preliminary: isPreliminary,
+      customPrompt,
+      promptName,
     });
 
     const saved = await blockRepo.saveAnalysis({
       blockId: block.id,
       previousBlockId: block.previousComparison?.previousBlockId ?? null,
       provider: analysisResult.provider,
+      modelUsed: analysisResult.modelUsed,
+      providerReason: analysisResult.providerReason,
       isPreliminary: analysisResult.isPreliminary,
       summary: analysisResult.summary,
       strengths: analysisResult.strengths,

@@ -526,4 +526,206 @@ describe('PitchLab Node.js API', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it('supports custom AI prompt profile CRUD and protects the built-in default', async () => {
+    const initialListRes = await app.inject({ method: 'GET', url: '/api/prompts' });
+    assert.equal(initialListRes.statusCode, 200);
+    const initialPrompts = initialListRes.json().prompts;
+    assert.ok(initialPrompts.length >= 1);
+    assert.equal(initialPrompts[0].id, 'default-pitchlab-analyst');
+    assert.equal(initialPrompts[0].isDefault, true);
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/prompts',
+      payload: {
+        name: 'Strict eFootball Coach',
+        systemPrompt: 'Audit every shot selection, pressure trigger, and single-pivot transition vulnerability.',
+      },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const created = createRes.json().prompt;
+    assert.equal(created.name, 'Strict eFootball Coach');
+    assert.equal(created.isDefault, false);
+
+    const updateRes = await app.inject({
+      method: 'PUT',
+      url: `/api/prompts/${created.id}`,
+      payload: {
+        name: 'Strict eFootball Coach v2',
+        systemPrompt: 'Prioritize explaining conceded goals, Division comparison gaps, and actionable player instructions.',
+      },
+    });
+    assert.equal(updateRes.statusCode, 200);
+    assert.equal(updateRes.json().prompt.name, 'Strict eFootball Coach v2');
+
+    // Built-in default prompt is read-only
+    const protectUpdateRes = await app.inject({
+      method: 'PUT',
+      url: '/api/prompts/default-pitchlab-analyst',
+      payload: {
+        name: 'Overwrite Attempt',
+        systemPrompt: 'Attempting to mutate built-in default analyst prompt.',
+      },
+    });
+    assert.equal(protectUpdateRes.statusCode, 404);
+
+    const protectDeleteRes = await app.inject({
+      method: 'DELETE',
+      url: '/api/prompts/default-pitchlab-analyst',
+    });
+    assert.equal(protectDeleteRes.statusCode, 404);
+
+    const deleteRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/prompts/${created.id}`,
+    });
+    assert.equal(deleteRes.statusCode, 200);
+    assert.equal(deleteRes.json().deleted, true);
+  });
+
+  it('merges partial Gemini synthesis with customPromptResponse and surfaces fallback reasons', async () => {
+    const localUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pitchlab-gemini-test-'));
+    const originalFetch = globalThis.fetch;
+    const localApp = await buildApp({
+      databaseUrl: '',
+      supabaseUrl: '',
+      supabaseServiceRoleKey: '',
+      dbPath: ':memory:',
+      uploadDir: localUploadDir,
+      geminiApiKey: 'test-key',
+      geminiModel: 'gemini-3.5-flash-lite',
+    });
+
+    try {
+      const formRes = await localApp.inject({
+        method: 'POST',
+        url: '/api/formations',
+        payload: {
+          name: '4-1-2-3 Prompt Test',
+          shape: '4-1-2-3',
+          playstyle: 'Long Ball Counter',
+          players: SAMPLE_PLAYERS,
+          teamTactics: SAMPLE_TACTICS,
+        },
+      });
+      assert.equal(formRes.statusCode, 201);
+      const formationId = formRes.json().formation.id;
+
+      const blockRes = await localApp.inject({
+        method: 'POST',
+        url: '/api/blocks',
+        payload: {
+          formationId,
+          formationName: '4-1-2-3 Prompt Test',
+          name: 'Prompt Synthesis Block',
+          targetMatches: 10,
+          players: SAMPLE_PLAYERS,
+          teamTactics: SAMPLE_TACTICS,
+        },
+      });
+      assert.equal(blockRes.statusCode, 201);
+      const blockId = blockRes.json().block.id;
+
+      const matchRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/matches`,
+        payload: {
+          opponent: 'Division 2 Opponent',
+          result: 'L',
+          goalsFor: 1,
+          goalsAgainst: 3,
+          possessionPct: 44,
+          shots: 7,
+          shotsOnTarget: 2,
+          passAccuracyPct: 79,
+        },
+      });
+      assert.equal(matchRes.statusCode, 201);
+
+      const savedPromptRes = await localApp.inject({
+        method: 'POST',
+        url: '/api/prompts',
+        payload: {
+          name: 'Deep Counter Diagnostics',
+          systemPrompt: 'Diagnose why shots fail and how the DMF shields transitions.',
+        },
+      });
+      assert.equal(savedPromptRes.statusCode, 201);
+      const savedPromptId = savedPromptRes.json().prompt.id;
+
+      // 1) Partial Gemini JSON response merges safely onto structured scorecard without failing validation
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        customPromptResponse: '## Verdict\nSwitch LWF to Counter Target and drop Press from 8 to 6.',
+                        summary: 'Gemini diagnosed transitional exposure behind the single DMF.',
+                        strengths: ['Strong central progression in the opening phase'],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )) as typeof fetch;
+
+      const geminiAnalyzeRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/analyze`,
+        payload: {
+          preliminary: true,
+          promptId: savedPromptId,
+          focus: 'Test custom trained rubric',
+        },
+      });
+      assert.equal(geminiAnalyzeRes.statusCode, 201);
+      const geminiAnalysis = geminiAnalyzeRes.json().analysis;
+      assert.equal(geminiAnalysis.provider, 'gemini');
+      assert.equal(geminiAnalysis.modelUsed, 'gemini-3.5-flash-lite');
+      assert.equal(geminiAnalysis.providerReason, undefined);
+      assert.equal(geminiAnalysis.summary, 'Gemini diagnosed transitional exposure behind the single DMF.');
+      assert.deepEqual(geminiAnalysis.strengths, ['Strong central progression in the opening phase']);
+      assert.equal(
+        geminiAnalysis.structuredReport.customPromptResponse,
+        '## Verdict\nSwitch LWF to Counter Target and drop Press from 8 to 6.'
+      );
+      assert.equal(geminiAnalysis.structuredReport.promptUsedName, 'Deep Counter Diagnostics');
+      assert.equal(geminiAnalysis.structuredReport.scorecard.length, 7);
+      assert.equal(geminiAnalysis.structuredReport.matchBreakdown.length, 1);
+
+      // 2) Upstream Gemini error surfaces explicit providerReason during heuristic fallback
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({ error: { message: 'GEMINI_UPSTREAM_FAILURE' } }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } }
+        )) as typeof fetch;
+
+      const fallbackRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/analyze`,
+        payload: {
+          preliminary: true,
+          customPrompt: 'Explain defensive line vulnerability',
+          promptName: 'Ad-hoc Rubric',
+        },
+      });
+      assert.equal(fallbackRes.statusCode, 201);
+      const fallbackAnalysis = fallbackRes.json().analysis;
+      assert.equal(fallbackAnalysis.provider, 'heuristic');
+      assert.ok(fallbackAnalysis.providerReason);
+      assert.ok(fallbackAnalysis.providerReason.includes('500') || fallbackAnalysis.providerReason.includes('GEMINI_UPSTREAM_FAILURE'));
+    } finally {
+      globalThis.fetch = originalFetch;
+      await localApp.close();
+      await fs.rm(localUploadDir, { recursive: true, force: true });
+    }
+  });
 });

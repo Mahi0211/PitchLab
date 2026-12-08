@@ -147,8 +147,16 @@ export const createMatchLogSchema = z.object({
 
 export const analyzeBlockSchema = z.object({
   previousBlockId: z.string().trim().min(1).optional(),
-  focus: z.string().trim().max(240).optional(),
+  focus: z.string().trim().max(400).optional(),
   preliminary: z.boolean().optional(),
+  customPrompt: z.string().trim().max(12000).optional(),
+  promptId: z.string().trim().min(1).optional(),
+  promptName: z.string().trim().max(80).optional(),
+});
+
+export const upsertPromptSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  systemPrompt: z.string().trim().min(10).max(12000),
 });
 
 export const screenshotScreenTypeSchema = z.enum([
@@ -254,6 +262,8 @@ export const priorityRecommendationSchema = z.object({
 
 export const clubTacticalReportSchema = z.object({
   isPreliminary: z.boolean(),
+  customPromptResponse: z.string().trim().optional(),
+  promptUsedName: z.string().trim().optional(),
   evidence: z.object({
     confirmedStats: z.array(z.string()),
     userObservations: z.array(z.string()),

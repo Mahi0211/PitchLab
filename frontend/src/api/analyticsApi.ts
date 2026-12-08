@@ -1,4 +1,8 @@
-import type { CompareBlocksResponse, TacticalMemoryQueryResult } from '../types/formation';
+import type {
+  AiPromptProfile,
+  CompareBlocksResponse,
+  TacticalMemoryQueryResult,
+} from '../types/formation';
 import { requestJson } from './http';
 
 export async function fetchBlockComparison(
@@ -14,5 +18,41 @@ export async function queryTacticalMemoryApi(question: string): Promise<Tactical
   return requestJson<TacticalMemoryQueryResult>('/memory/query', {
     method: 'POST',
     body: JSON.stringify({ question }),
+  });
+}
+
+export async function fetchAiPrompts(): Promise<AiPromptProfile[]> {
+  const data = await requestJson<{ prompts: AiPromptProfile[] }>('/prompts');
+  return data.prompts;
+}
+
+export async function createAiPrompt(payload: {
+  name: string;
+  systemPrompt: string;
+}): Promise<AiPromptProfile> {
+  const data = await requestJson<{ prompt: AiPromptProfile }>('/prompts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.prompt;
+}
+
+export async function updateAiPrompt(
+  id: string,
+  payload: { name: string; systemPrompt: string }
+): Promise<AiPromptProfile> {
+  const data = await requestJson<{ prompt: AiPromptProfile }>(
+    `/prompts/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.prompt;
+}
+
+export async function deleteAiPrompt(id: string): Promise<void> {
+  await requestJson<{ deleted: boolean }>(`/prompts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
   });
 }

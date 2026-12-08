@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ServerConfig } from '../config.js';
-import { memoryQuerySchema } from '../domain/schemas.js';
+import { memoryQuerySchema, upsertPromptSchema } from '../domain/schemas.js';
 import { computeFormationDiff, computeZoneOccupancy } from '../domain/tactics.js';
 import type {
   CompareBlocksResponse,
@@ -11,6 +11,7 @@ import type {
 import { PITCH_ZONES } from '../domain/zones.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
 import type { FormationRepository } from '../repositories/formationRepo.js';
+import type { PromptRepository } from '../repositories/promptRepo.js';
 import { queryTacticalMemory } from '../services/tacticalMemoryService.js';
 
 function roundTo(val: number, decimals: number): number {
@@ -139,8 +140,48 @@ export function registerAnalyticsRoutes(
   app: FastifyInstance,
   blockRepo: BlockRepository,
   formationRepo: FormationRepository,
+  promptRepo: PromptRepository,
   config: ServerConfig
 ): void {
+  app.get('/api/prompts', async () => {
+    const prompts = await promptRepo.list();
+    return { prompts };
+  });
+
+  app.post('/api/prompts', async (request, reply) => {
+    const parsed = upsertPromptSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Invalid custom prompt payload',
+        details: parsed.error.flatten(),
+      });
+    }
+    const prompt = await promptRepo.create(parsed.data);
+    return reply.code(201).send({ prompt });
+  });
+
+  app.put<{ Params: { id: string } }>('/api/prompts/:id', async (request, reply) => {
+    const parsed = upsertPromptSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Invalid custom prompt payload',
+        details: parsed.error.flatten(),
+      });
+    }
+    const prompt = await promptRepo.update(request.params.id, parsed.data);
+    if (!prompt) {
+      return reply.code(404).send({ error: 'Custom prompt not found or read-only default' });
+    }
+    return { prompt };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/prompts/:id', async (request, reply) => {
+    const deleted = await promptRepo.delete(request.params.id);
+    if (!deleted) {
+      return reply.code(404).send({ error: 'Custom prompt not found or read-only default' });
+    }
+    return { deleted: true, id: request.params.id };
+  });
   app.get<{ Querystring: { blockA?: string; blockB?: string } }>(
     '/api/compare',
     async (request, reply) => {

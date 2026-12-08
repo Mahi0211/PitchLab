@@ -104,6 +104,8 @@ interface AnalysisRow {
   block_id: string;
   previous_block_id: string | null;
   provider: 'gemini' | 'heuristic';
+  model_used: string;
+  provider_reason: string;
   is_preliminary: number;
   summary: string;
   strengths_json: string;
@@ -245,6 +247,8 @@ function mapAnalysisRow(row: AnalysisRow): TacticalAnalysisReport {
     blockId: row.block_id,
     previousBlockId: row.previous_block_id,
     provider: row.provider,
+    modelUsed: row.model_used || undefined,
+    providerReason: row.provider_reason || undefined,
     isPreliminary: Boolean(row.is_preliminary),
     summary: row.summary,
     strengths: JSON.parse(row.strengths_json) as string[],
@@ -1053,6 +1057,8 @@ export class BlockRepository {
     blockId: string;
     previousBlockId: string | null;
     provider: 'gemini' | 'heuristic';
+    modelUsed?: string;
+    providerReason?: string;
     isPreliminary: boolean;
     summary: string;
     strengths: string[];
@@ -1066,15 +1072,17 @@ export class BlockRepository {
 
     await this.db.execute(
       `INSERT INTO tactical_analyses (
-        id, block_id, previous_block_id, provider, is_preliminary, summary,
-        strengths_json, weaknesses_json, zone_recommendations_json,
+        id, block_id, previous_block_id, provider, model_used, provider_reason,
+        is_preliminary, summary, strengths_json, weaknesses_json, zone_recommendations_json,
         structured_report_json, comparison_metrics_json, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
       [
         id,
         input.blockId,
         input.previousBlockId,
         input.provider,
+        input.modelUsed ?? '',
+        input.providerReason ?? '',
         input.isPreliminary ? 1 : 0,
         input.summary,
         JSON.stringify(input.strengths),

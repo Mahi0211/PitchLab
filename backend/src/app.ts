@@ -6,6 +6,7 @@ import { loadConfig, type ServerConfig } from './config.js';
 import { createDatabase } from './db/database.js';
 import { BlockRepository } from './repositories/blockRepo.js';
 import { FormationRepository } from './repositories/formationRepo.js';
+import { PromptRepository } from './repositories/promptRepo.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerBlockRoutes } from './routes/blocks.js';
 import { registerFormationRoutes } from './routes/formations.js';
@@ -30,6 +31,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
 
   const formationRepo = new FormationRepository(db);
   const blockRepo = new BlockRepository(db);
+  const promptRepo = new PromptRepository(db);
 
   const app = Fastify({
     logger: config.dbPath === ':memory:' && !config.databaseUrl ? false : { level: 'info' },
@@ -49,8 +51,8 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
 
   registerHealthRoutes(app, db, storageService, config);
   registerFormationRoutes(app, formationRepo);
-  registerBlockRoutes(app, blockRepo, storageService, config);
-  registerAnalyticsRoutes(app, blockRepo, formationRepo, config);
+  registerBlockRoutes(app, blockRepo, promptRepo, storageService, config);
+  registerAnalyticsRoutes(app, blockRepo, formationRepo, promptRepo, config);
 
   app.addHook('onClose', async () => {
     await db.close();

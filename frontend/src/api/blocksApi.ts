@@ -155,7 +155,14 @@ export async function updateBlockScreenshot(
 
 export async function analyzeMatchBlock(
   blockId: string,
-  payload: { previousBlockId?: string; focus?: string; preliminary?: boolean }
+  payload: {
+    previousBlockId?: string;
+    focus?: string;
+    preliminary?: boolean;
+    customPrompt?: string;
+    promptId?: string;
+    promptName?: string;
+  }
 ): Promise<TacticalAnalysisReport> {
   const data = await requestJson<{ analysis: TacticalAnalysisReport }>(
     `/blocks/${encodeURIComponent(blockId)}/analyze`,

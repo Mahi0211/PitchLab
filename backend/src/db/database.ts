@@ -217,6 +217,8 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
       previous_block_id TEXT REFERENCES match_blocks(id) ON DELETE SET NULL,
       provider TEXT NOT NULL,
+      model_used TEXT NOT NULL DEFAULT '',
+      provider_reason TEXT NOT NULL DEFAULT '',
       is_preliminary INTEGER NOT NULL DEFAULT 0,
       summary TEXT NOT NULL,
       strengths_json TEXT NOT NULL,
@@ -225,6 +227,16 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       structured_report_json TEXT,
       comparison_metrics_json TEXT,
       created_at TEXT NOT NULL
+    )
+  `);
+
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS ai_prompts (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      system_prompt TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     )
   `);
 
@@ -275,6 +287,8 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'block_screenshots', 'updated_at', 'TEXT');
   await ensureColumn(db, 'tactical_analyses', 'is_preliminary', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'tactical_analyses', 'structured_report_json', 'TEXT');
+  await ensureColumn(db, 'tactical_analyses', 'model_used', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'tactical_analyses', 'provider_reason', "TEXT NOT NULL DEFAULT ''");
 }
 
 export async function createDatabase(config: ServerConfig): Promise<SqlDatabase> {

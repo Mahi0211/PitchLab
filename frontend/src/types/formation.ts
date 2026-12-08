@@ -443,8 +443,19 @@ export interface PriorityRecommendation {
   recommendedRoles?: string[];
 }
 
+export interface AiPromptProfile {
+  id: string;
+  name: string;
+  systemPrompt: string;
+  isDefault?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ClubTacticalReport {
   isPreliminary: boolean;
+  customPromptResponse?: string;
+  promptUsedName?: string;
   evidence: ReportEvidenceProvenance;
   sections: {
     executiveSummary: string;
@@ -484,6 +495,8 @@ export interface TacticalAnalysisReport {
   blockId: string;
   previousBlockId: string | null;
   provider: 'gemini' | 'heuristic';
+  modelUsed?: string;
+  providerReason?: string;
   isPreliminary: boolean;
   summary: string;
   strengths: string[];

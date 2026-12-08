@@ -1,5 +1,5 @@
+import { z } from 'zod';
 import type { ServerConfig } from '../config.js';
-import { aiAnalysisResponseSchema } from '../domain/schemas.js';
 import { computeZoneOccupancy } from '../domain/tactics.js';
 import type {
   BlockScreenshotRecord,
@@ -16,8 +16,122 @@ import { getZoneById } from '../domain/zones.js';
 import { callGeminiGenerateContent, extractGeminiJson } from './geminiClient.js';
 import type { ScreenshotStorageService } from './screenshotStorageService.js';
 
+export const DEFAULT_ANALYST_PROMPT = `Act as a Senior eFootball Tactical Analyst, Football Data Scientist & Competitive Gameplay Coach.
+
+Your mission is to combine ALL THREE datasets in this experiment:
+1. Locked Formation, 20-Zone positioning, roles, skills, individual instructions, and Team Playstyle.
+2. 10-Match Scorecard results (W/D/L trajectory, GF/GA, opponent formations, written notes).
+3. All extracted eFootball in-game Analysis screenshots (Dribbling, Defending, Shooting, Goal Type, Passing, Special Controls) including "You" vs Div. 4/3/2/1 bar comparisons.
+
+Key analytical rules:
+- Explain WHY the formation wins early or drops off later, HOW command habits (Dash %, Stunning Shot %, Low Through Ball %, Call for Pressure, Cursor Change, Match-up %) interact with the formation & playstyle, and WHAT tactical, instruction, or gameplay adjustments will improve results next experiment.
+- Do NOT repeat generic stats without tactical interpretation. Cross-correlate multiple signals across screenshots and match outcomes.
+- Never fabricate missing numbers, never confuse Div. 1-4 bars with the player's own stats, and clearly state when a defensive or match conclusion is limited by missing screens.`;
+
+const optStr = z.union([z.string(), z.null(), z.undefined()]).transform((v) =>
+  typeof v === 'string' && v.trim() ? v.trim() : undefined
+);
+
+const optStrArr = z
+  .union([z.array(z.string()), z.null(), z.undefined()])
+  .transform((arr) =>
+    Array.isArray(arr) ? arr.map((s) => s.trim()).filter(Boolean) : undefined
+  );
+
+const flexGeminiResponseSchema = z.object({
+  customPromptResponse: optStr,
+  summary: optStr,
+  strengths: optStrArr,
+  weaknesses: optStrArr,
+  keyTacticalProblems: optStrArr,
+  aiInferences: optStrArr,
+  sections: z
+    .object({
+      executiveSummary: optStr,
+      formationOverview: optStr,
+      tenMatchResultsAnalysis: optStr,
+      screenshotExtractionSummary: optStr,
+      attackingPerformance: optStr,
+      defensivePerformance: optStr,
+      midfieldPerformanceAnalysis: optStr,
+      specialControlsAndHabitsAnalysis: optStr,
+      positionalPlay20ZoneAnalysis: optStr,
+      playerPerformanceReview: optStr,
+      goalsScoredAndConcededAnalysis: optStr,
+      experimentComparisonSummary: optStr,
+      suggestedNextExperiment: optStr,
+      overallVerdict: optStr,
+    })
+    .nullish(),
+  scorecard: z
+    .array(
+      z.object({
+        category: z.string().trim().min(1),
+        score: z
+          .union([z.number(), z.string(), z.null(), z.undefined()])
+          .transform((v) => {
+            if (typeof v === 'number' && Number.isFinite(v)) {
+              return Math.max(0, Math.min(100, Math.round(v)));
+            }
+            if (typeof v === 'string' && Number.isFinite(Number(v))) {
+              return Math.max(0, Math.min(100, Math.round(Number(v))));
+            }
+            return null;
+          }),
+        basis: z
+          .union([z.enum(['data_derived', 'ai_assessed', 'insufficient_data']), z.string(), z.null()])
+          .transform((v): 'data_derived' | 'ai_assessed' | 'insufficient_data' => {
+            if (v === 'data_derived' || v === 'ai_assessed' || v === 'insufficient_data') {
+              return v;
+            }
+            return 'ai_assessed';
+          }),
+        reasoning: optStr.transform((v) => v ?? 'Evaluated from available experiment dataset.'),
+      })
+    )
+    .nullish(),
+  priorityRecommendations: z
+    .array(
+      z.object({
+        priorityLevel: z
+          .union([z.number(), z.string(), z.null(), z.undefined()])
+          .transform((v): 1 | 2 | 3 => {
+            const n = Number(v);
+            return n === 1 ? 1 : n === 3 ? 3 : 2;
+          }),
+        priorityLabel: optStr.transform((v): 'Critical Improvement' | 'Tactical Improvement' | 'Optional Experiment' => {
+          if (v === 'Critical Improvement' || v === 'Optional Experiment') return v;
+          return 'Tactical Improvement';
+        }),
+        title: z.string().trim().min(1),
+        whatToChange: optStr.transform((v) => v ?? 'Adjust tactical role or instruction.'),
+        whyNeeded: optStr.transform((v) => v ?? 'Observed pattern across experiment data.'),
+        weaknessAddressed: optStr.transform((v) => v ?? 'Structural balance.'),
+        expectedImprovement: optStr.transform((v) => v ?? 'Higher match consistency.'),
+        howToVerify: optStr.transform((v) => v ?? 'Track over next 10-match experiment.'),
+        targetZoneId: z
+          .union([z.number(), z.null(), z.undefined()])
+          .transform((v) => (typeof v === 'number' && v >= 1 && v <= 20 ? Math.round(v) : undefined)),
+        recommendedRoles: optStrArr,
+      })
+    )
+    .nullish(),
+  finalVerdictChecklist: z
+    .object({
+      suitableForPlaystyle: optStr,
+      shouldContinueUsing: optStr,
+      biggestStrengths: optStrArr,
+      biggestWeakness: optStr,
+      topThreeImprovements: optStrArr,
+      worthTestingAlternative: optStr,
+    })
+    .nullish(),
+});
+
 export interface AnalysisGenerationResult {
   provider: 'gemini' | 'heuristic';
+  modelUsed?: string;
+  providerReason?: string;
   isPreliminary: boolean;
   summary: string;
   strengths: string[];
@@ -860,6 +974,68 @@ function buildStructuredHeuristic(params: {
   };
 }
 
+function buildReadableTacticalBrief(block: MatchBlockDetail): string {
+  const { players, teamTactics, summary, matches, screenshots, tacticalBreakdown, previousComparison } = block;
+  const { countsByZone } = computeZoneOccupancy(players);
+
+  const playerLines = players.map((p) => {
+    const z = p.zoneId ? getZoneById(p.zoneId) : null;
+    const skills = p.skills.length > 0 ? p.skills.join(', ') : 'none';
+    const inst = (p.instructions ?? []).length > 0 ? (p.instructions ?? []).join(', ') : 'none';
+    return `  - #${p.id} ${p.code} (${p.role}) @ Zone ${z?.id ?? '?'} (${z?.name ?? '?'}) | Skills: ${skills} | Instructions: ${inst}`;
+  });
+
+  const matchLines = matches.map((m) => {
+    const stats = [
+      m.opponentFormation ? `OppForm=${m.opponentFormation}` : null,
+      typeof m.possessionPct === 'number' ? `Poss=${m.possessionPct}%` : null,
+      typeof m.shots === 'number' ? `Shots=${m.shots}(${m.shotsOnTarget ?? '?'} SOT)` : null,
+      typeof m.passAccuracyPct === 'number' ? `PassAcc=${m.passAccuracyPct}%` : null,
+      typeof m.tackles === 'number' ? `Tackles=${m.tackles}` : null,
+      typeof m.avgRating === 'number' ? `Rating=${m.avgRating}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${stats ? ` [${stats}]` : ''}${m.notes ? ` | Obs: "${m.notes}"` : ''}`;
+  });
+
+  const screenshotLines = screenshots.map((s) => {
+    const entriesText =
+      s.entries.length > 0
+        ? s.entries
+            .map(
+              (e) =>
+                `${e.label}: ${e.value ?? '?'}${e.unit ? ` ${e.unit}` : ''}${e.divisionComparison ? ` (${e.divisionComparison})` : ''}`
+            )
+            .join('; ')
+        : 'No numeric entries extracted';
+    const benchText = s.divisionBenchmarks.length > 0 ? ` | Benchmarks: ${s.divisionBenchmarks.join(' / ')}` : '';
+    return `  - Slot #${s.slotIndex} [${s.screenTitle || s.screenType}] (${s.userConfirmed ? 'Verified' : 'AI Draft'}): ${entriesText}${benchText}`;
+  });
+
+  return [
+    `EXPERIMENT: "${block.name}" | Status: ${summary.matchesPlayed}/${block.targetMatches} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.winRatePct}% win, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA)`,
+    block.notes ? `HYPOTHESIS / NOTES: ${block.notes}` : '',
+    `FORMATION: ${block.formationName} | Playstyle: ${teamTactics.teamPlaystyle} | Attacking: ${teamTactics.attackingApproach} | Defensive: ${teamTactics.defensiveApproach} | Build-Up: ${teamTactics.buildUpApproach} | Passing: ${teamTactics.passingStyle} | Tempo: ${teamTactics.tempo} | Sliders: Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10, Width ${teamTactics.width}/10`,
+    `SQUAD SHAPE: GK=${tacticalBreakdown.goalkeeper}, Pivot=${tacticalBreakdown.pivot}, DF=${tacticalBreakdown.defenders.total}, MF=${tacticalBreakdown.midfielders.total}, Wing=${tacticalBreakdown.wingers.total}, FW=${tacticalBreakdown.forwards.total}`,
+    `20-ZONE OCCUPANCY: ${Object.entries(countsByZone)
+      .filter(([, c]) => c > 0)
+      .map(([z, c]) => `Z${z}:${c}`)
+      .join(', ')}`,
+    'PLAYERS & INSTRUCTIONS:',
+    ...playerLines,
+    'MATCH-BY-MATCH RESULTS:',
+    ...(matchLines.length > 0 ? matchLines : ['  - No matches logged']),
+    'IN-GAME eFOOTBALL ANALYSIS SCREENSHOTS (You vs Div. 4-1):',
+    ...(screenshotLines.length > 0 ? screenshotLines : ['  - None uploaded']),
+    previousComparison
+      ? `BASELINE COMPARISON VS "${previousComparison.previousBlockName}": WinRate ${previousComparison.winRateDelta}%, GF/G ${previousComparison.goalsForPerGameDelta}, GA/G ${previousComparison.goalsAgainstPerGameDelta}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export async function generateTacticalAnalysis(params: {
   block: MatchBlockDetail;
   screenshotFiles: ScreenshotFileRef[];
@@ -867,8 +1043,19 @@ export async function generateTacticalAnalysis(params: {
   config: ServerConfig;
   focus?: string;
   preliminary?: boolean;
+  customPrompt?: string;
+  promptName?: string;
 }): Promise<AnalysisGenerationResult> {
-  const { block, screenshotFiles, storageService, config, focus, preliminary = false } = params;
+  const {
+    block,
+    screenshotFiles,
+    storageService,
+    config,
+    focus,
+    preliminary = false,
+    customPrompt,
+    promptName,
+  } = params;
   const fallback = buildStructuredHeuristic({
     block,
     screenshotCount: screenshotFiles.length,
@@ -877,49 +1064,88 @@ export async function generateTacticalAnalysis(params: {
   });
 
   if (!config.geminiApiKey) {
-    return fallback;
+    return {
+      ...fallback,
+      providerReason: 'GEMINI_API_KEY is not configured on the backend server.',
+    };
   }
 
   try {
     const parts: Array<Record<string, unknown>> = [];
-    const { countsByZone } = computeZoneOccupancy(block.players);
+    const activeAnalystInstructions = customPrompt?.trim() || DEFAULT_ANALYST_PROMPT;
+    const tacticalBrief = buildReadableTacticalBrief(block);
 
     const prompt = [
-      'You are PitchLab AI — a Senior eFootball Tactical Analyst, Football Data Scientist & Performance Engineer.',
-      'Combine ALL THREE data sources below to produce an evidence-based Club Tactical Report:',
-      '  SOURCE A: Locked Formation, 20-Zone Positions, Skills, Individual Instructions & Team Tactics.',
-      '  SOURCE B: All 10-Match Scorecard Results, Scorelines & User Observations.',
-      '  SOURCE C: All Extracted eFootball Analysis Screenshots (Dribbling, Special Controls, Goal Type, Attacking, Passing, Defensive) AND attached screenshot images.',
+      '=== USER-CONFIGURED ANALYST TRAINING PROMPT ===',
+      activeAnalystInstructions,
       '',
-      'MANDATORY DATA INTEGRITY RULES:',
-      '- Never fabricate statistics. Distinguish missing data from zero.',
-      '- Never confuse colored Div. 4/3/2/1 bars with "You" (white bar).',
-      '- Never blame CBs/pivot for conceded goals unless defensive screenshots or match observations support it; if defensive screens are missing, explicitly state that defensive cause cannot be confirmed yet.',
-      '- Put raw recorded metrics in `evidence.confirmedStats`, written notes in `evidence.userObservations`, interpretations in `evidence.aiInferences`, and unrecorded items/missing screenshots in `evidence.missingDataWarnings`.',
-      '- Only compute numeric `/100` scores in `scorecard` when supporting data exists (`data_derived` or `ai_assessed`); otherwise set `score: null` and `basis: "insufficient_data"`.',
+      '=== COMPLETE EXPERIMENT DATASET (3 COMBINED SOURCES) ===',
+      tacticalBrief,
+      '',
       preliminary
-        ? 'MODE: Interim Preliminary Preview (< 10 matches logged).'
-        : 'MODE: Completed 10/10 Evaluation.',
+        ? 'EVALUATION STATUS: Interim Preliminary Preview (<10 matches). Note limited sample caveats.'
+        : 'EVALUATION STATUS: Completed 10/10 Experiment. Deliver a deep, specific club-grade evaluation connecting ALL 3 sources.',
+      focus ? `SPECIFIC FOCUS REQUESTED BY USER: "${focus}"` : '',
       '',
-      `Experiment: ${block.name} (${block.summary.matchesPlayed}/${block.targetMatches} matches)`,
-      `Formation: ${block.formationName}`,
-      `Team Tactics: ${JSON.stringify(block.teamTactics)}`,
-      `Players & Individual Instructions: ${JSON.stringify(block.players)}`,
-      `20-Zone Occupancy Counts: ${JSON.stringify(countsByZone)}`,
-      `10-Match Summary: ${JSON.stringify(block.summary)}`,
-      `Match-by-Match Logs: ${JSON.stringify(block.matches)}`,
-      `Extracted eFootball Screenshots: ${JSON.stringify(block.screenshots)}`,
-      `Previous Block Comparison: ${JSON.stringify(block.previousComparison)}`,
-      focus ? `User Focus: ${focus}` : '',
-      '',
-      'Return STRICT JSON matching `aiAnalysisResponseSchema` including `summary`, `strengths`, `weaknesses`, `zoneRecommendations`, and full `structuredReport` (`evidence`, all `sections`, `scorecard` with 7 categories, `matchBreakdown` for all logged matches, `priorityRecommendations` across priorityLevel 1|2|3, `finalVerdictChecklist`, and `recommendations`).',
+      'OUTPUT INSTRUCTIONS:',
+      'Respond ONLY with a single valid JSON object. Do NOT echo raw M1-M10 match tables unnecessarily—focus deeply on tactical reasoning using the actual percentages, formation slots, zones, and results above:',
+      '{',
+      '  "customPromptResponse": "Markdown narrative directly answering the User Training Prompt above using the exact data (rich, deep, concrete tactical report with clear headings matching any requested structure)",',
+      '  "summary": "2-3 sentence executive synthesis referencing exact results + key screenshot insights",',
+      '  "strengths": ["3-5 concrete evidence-backed strengths"],',
+      '  "weaknesses": ["3-5 concrete evidence-backed weaknesses"],',
+      '  "keyTacticalProblems": ["2-4 root tactical bottlenecks"],',
+      '  "aiInferences": ["2-4 hypotheses separating correlation vs causation"],',
+      '  "sections": {',
+      '    "executiveSummary": "...",',
+      '    "formationOverview": "...",',
+      '    "tenMatchResultsAnalysis": "...",',
+      '    "screenshotExtractionSummary": "...",',
+      '    "attackingPerformance": "...",',
+      '    "defensivePerformance": "...",',
+      '    "midfieldPerformanceAnalysis": "...",',
+      '    "specialControlsAndHabitsAnalysis": "...",',
+      '    "positionalPlay20ZoneAnalysis": "...",',
+      '    "playerPerformanceReview": "...",',
+      '    "goalsScoredAndConcededAnalysis": "...",',
+      '    "experimentComparisonSummary": "...",',
+      '    "suggestedNextExperiment": "...",',
+      '    "overallVerdict": "..."',
+      '  },',
+      '  "scorecard": [',
+      '    { "category": "Attacking Performance", "score": 0-100|null, "basis": "data_derived|ai_assessed|insufficient_data", "reasoning": "..." },',
+      '    { "category": "Defensive Stability", ... },',
+      '    { "category": "Midfield Control", ... },',
+      '    { "category": "Passing Efficiency", ... },',
+      '    { "category": "Goal-Scoring Efficiency", ... },',
+      '    { "category": "Tactical Consistency", ... },',
+      '    { "category": "Overall Formation Suitability", ... }',
+      '  ],',
+      '  "priorityRecommendations": [',
+      '    { "priorityLevel": 1|2|3, "priorityLabel": "Critical Improvement|Tactical Improvement|Optional Experiment", "title": "...", "whatToChange": "...", "whyNeeded": "...", "weaknessAddressed": "...", "expectedImprovement": "...", "howToVerify": "...", "targetZoneId": 1..20, "recommendedRoles": ["DMF"] }',
+      '  ],',
+      '  "finalVerdictChecklist": {',
+      '    "suitableForPlaystyle": "...",',
+      '    "shouldContinueUsing": "...",',
+      '    "biggestStrengths": ["..."],',
+      '    "biggestWeakness": "...",',
+      '    "topThreeImprovements": ["..."],',
+      '    "worthTestingAlternative": "..."',
+      '  }',
+      '}',
     ]
       .filter(Boolean)
       .join('\n');
 
     parts.push({ text: prompt });
 
+    // Only attach raw image bytes for screenshots that do NOT already have extracted entries,
+    // keeping payload compact and fast when all 6 screens have already been OCR'd.
+    const extractedMap = new Set(
+      block.screenshots.filter((s) => s.entries.length > 0).map((s) => s.slotIndex)
+    );
     for (const file of screenshotFiles.slice(0, 6)) {
+      if (extractedMap.has(file.slotIndex)) continue;
       const bytes = await storageService.readScreenshot(file.storagePath);
       parts.push({
         inlineData: {
@@ -935,30 +1161,126 @@ export async function generateTacticalAnalysis(params: {
       parts,
       generationConfig: {
         responseMimeType: 'application/json',
-        temperature: 0.25,
-        maxOutputTokens: 4096,
+        temperature: 0.3,
+        maxOutputTokens: 8192,
       },
     });
 
     if (!callResult.ok) {
-      return fallback;
+      return {
+        ...fallback,
+        providerReason: callResult.reason,
+      };
     }
 
-    const parsed = aiAnalysisResponseSchema.safeParse(extractGeminiJson(callResult.text));
+    const rawJson = extractGeminiJson(callResult.text);
+    const parsed = flexGeminiResponseSchema.safeParse(rawJson);
     if (!parsed.success) {
-      return fallback;
+      const issue = parsed.error.issues
+        .slice(0, 2)
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ');
+      return {
+        ...fallback,
+        providerReason: `Gemini report JSON validation mismatch (${issue})`,
+      };
     }
+
+    const g = parsed.data;
+    const base = fallback.structuredReport;
+    const mergedSections = {
+      ...base.sections,
+      ...(g.sections?.executiveSummary ? { executiveSummary: g.sections.executiveSummary } : {}),
+      ...(g.sections?.formationOverview ? { formationOverview: g.sections.formationOverview } : {}),
+      ...(g.sections?.tenMatchResultsAnalysis
+        ? { tenMatchResultsAnalysis: g.sections.tenMatchResultsAnalysis }
+        : {}),
+      ...(g.sections?.screenshotExtractionSummary
+        ? { screenshotExtractionSummary: g.sections.screenshotExtractionSummary }
+        : {}),
+      ...(g.sections?.attackingPerformance
+        ? { attackingPerformance: g.sections.attackingPerformance }
+        : {}),
+      ...(g.sections?.defensivePerformance
+        ? { defensivePerformance: g.sections.defensivePerformance }
+        : {}),
+      ...(g.sections?.midfieldPerformanceAnalysis
+        ? { midfieldPerformanceAnalysis: g.sections.midfieldPerformanceAnalysis }
+        : {}),
+      ...(g.sections?.specialControlsAndHabitsAnalysis
+        ? { specialControlsAndHabitsAnalysis: g.sections.specialControlsAndHabitsAnalysis }
+        : {}),
+      ...(g.sections?.positionalPlay20ZoneAnalysis
+        ? { positionalPlay20ZoneAnalysis: g.sections.positionalPlay20ZoneAnalysis }
+        : {}),
+      ...(g.sections?.playerPerformanceReview
+        ? { playerPerformanceReview: g.sections.playerPerformanceReview }
+        : {}),
+      ...(g.sections?.goalsScoredAndConcededAnalysis
+        ? { goalsScoredAndConcededAnalysis: g.sections.goalsScoredAndConcededAnalysis }
+        : {}),
+      ...(g.sections?.experimentComparisonSummary
+        ? { experimentComparisonSummary: g.sections.experimentComparisonSummary }
+        : {}),
+      ...(g.sections?.suggestedNextExperiment
+        ? { suggestedNextExperiment: g.sections.suggestedNextExperiment }
+        : {}),
+      ...(g.sections?.overallVerdict ? { overallVerdict: g.sections.overallVerdict } : {}),
+      ...(g.strengths?.length ? { strengths: g.strengths } : {}),
+      ...(g.weaknesses?.length ? { weaknesses: g.weaknesses } : {}),
+      ...(g.keyTacticalProblems?.length ? { keyTacticalProblems: g.keyTacticalProblems } : {}),
+    };
+
+    const mergedReport: ClubTacticalReport = {
+      ...base,
+      customPromptResponse: g.customPromptResponse,
+      promptUsedName: promptName || (customPrompt ? 'Custom Trained Prompt' : 'Default Analyst Prompt'),
+      evidence: {
+        ...base.evidence,
+        ...(g.aiInferences?.length ? { aiInferences: g.aiInferences } : {}),
+      },
+      sections: mergedSections,
+      scorecard: g.scorecard?.length ? g.scorecard : base.scorecard,
+      priorityRecommendations: g.priorityRecommendations?.length
+        ? g.priorityRecommendations
+        : base.priorityRecommendations,
+      finalVerdictChecklist: {
+        ...base.finalVerdictChecklist,
+        ...(g.finalVerdictChecklist?.suitableForPlaystyle
+          ? { suitableForPlaystyle: g.finalVerdictChecklist.suitableForPlaystyle }
+          : {}),
+        ...(g.finalVerdictChecklist?.shouldContinueUsing
+          ? { shouldContinueUsing: g.finalVerdictChecklist.shouldContinueUsing }
+          : {}),
+        ...(g.finalVerdictChecklist?.biggestStrengths?.length
+          ? { biggestStrengths: g.finalVerdictChecklist.biggestStrengths }
+          : {}),
+        ...(g.finalVerdictChecklist?.biggestWeakness
+          ? { biggestWeakness: g.finalVerdictChecklist.biggestWeakness }
+          : {}),
+        ...(g.finalVerdictChecklist?.topThreeImprovements?.length
+          ? { topThreeImprovements: g.finalVerdictChecklist.topThreeImprovements }
+          : {}),
+        ...(g.finalVerdictChecklist?.worthTestingAlternative
+          ? { worthTestingAlternative: g.finalVerdictChecklist.worthTestingAlternative }
+          : {}),
+      },
+    };
 
     return {
       provider: 'gemini',
+      modelUsed: callResult.modelUsed,
       isPreliminary: preliminary,
-      summary: parsed.data.summary,
-      strengths: parsed.data.strengths,
-      weaknesses: parsed.data.weaknesses,
-      zoneRecommendations: parsed.data.zoneRecommendations,
-      structuredReport: parsed.data.structuredReport ?? fallback.structuredReport,
+      summary: g.summary ?? mergedSections.executiveSummary,
+      strengths: mergedSections.strengths,
+      weaknesses: mergedSections.weaknesses,
+      zoneRecommendations: fallback.zoneRecommendations,
+      structuredReport: mergedReport,
     };
-  } catch {
-    return fallback;
+  } catch (err) {
+    return {
+      ...fallback,
+      providerReason: err instanceof Error ? err.message : 'Unexpected Gemini synthesis failure',
+    };
   }
 }
