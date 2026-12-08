@@ -58,6 +58,20 @@ export async function logMatchInBlock(
   );
 }
 
+export async function updateMatchInBlock(
+  blockId: string,
+  matchId: string,
+  payload: MatchLogInput
+): Promise<{ match: MatchLogRecord; block: MatchBlockDetail }> {
+  return requestJson<{ match: MatchLogRecord; block: MatchBlockDetail }>(
+    `/blocks/${encodeURIComponent(blockId)}/matches/${encodeURIComponent(matchId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export async function deleteMatchInBlock(
   blockId: string,
   matchId: string

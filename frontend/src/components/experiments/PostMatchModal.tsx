@@ -7,6 +7,7 @@ import type {
   GoalEvent,
   MatchBlockDetail,
   MatchLogInput,
+  MatchLogRecord,
   MatchResult,
   PlayerPerformanceTag,
   PlayerRatingEntry,
@@ -18,6 +19,8 @@ type ModalTab = 'stats' | 'players' | 'goals' | 'notes';
 interface PostMatchModalProps {
   isOpen: boolean;
   block: MatchBlockDetail;
+  initialMatch?: MatchLogRecord | null;
+  initialTab?: ModalTab;
   submitting: boolean;
   onClose: () => void;
   onSubmitMatch: (payload: MatchLogInput) => void;
@@ -50,9 +53,15 @@ function optNum(raw: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function optStr(val?: number): string {
+  return typeof val === 'number' ? String(val) : '';
+}
+
 export function PostMatchModal({
   isOpen,
   block,
+  initialMatch = null,
+  initialTab = 'stats',
   submitting,
   onClose,
   onSubmitMatch,
@@ -103,47 +112,92 @@ export function PostMatchModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTab('stats');
-    setOpponent(`Opponent #${block.summary.matchesPlayed + 1}`);
-    setOpponentFormation('');
-    setOpponentApproach('');
-    setGoalsFor('2');
-    setGoalsAgainst('1');
-    setResult('W');
-    setPossessionPct('');
-    setShots('');
-    setShotsOnTarget('');
-    setTotalPasses('');
-    setPassAccuracyPct('');
-    setTackles('');
-    setInterceptions('');
-    setClearances('');
-    setCorners('');
-    setFouls('');
-    setXgFor('');
-    setXgAgainst('');
-    setAvgRating('');
-    setIncludePlayerRatings(false);
-    setPlayerRows(
-      block.players.map((p) => ({
-        slotId: p.id,
-        code: p.code,
-        rating: 6.5,
-        goals: 0,
-        assists: 0,
-        keyPasses: 0,
-        defensiveContributions: 0,
-        performanceTag: 'neutral',
-        observation: '',
-      }))
+    setTab(initialTab);
+    if (initialMatch) {
+      setOpponent(initialMatch.opponent);
+      setOpponentFormation(initialMatch.opponentFormation ?? '');
+      setOpponentApproach(initialMatch.opponentApproach ?? '');
+      setGoalsFor(String(initialMatch.goalsFor));
+      setGoalsAgainst(String(initialMatch.goalsAgainst));
+      setResult(initialMatch.result);
+      setPossessionPct(optStr(initialMatch.possessionPct));
+      setShots(optStr(initialMatch.shots));
+      setShotsOnTarget(optStr(initialMatch.shotsOnTarget));
+      setTotalPasses(optStr(initialMatch.totalPasses));
+      setPassAccuracyPct(optStr(initialMatch.passAccuracyPct));
+      setTackles(optStr(initialMatch.tackles));
+      setInterceptions(optStr(initialMatch.interceptions));
+      setClearances(optStr(initialMatch.clearances));
+      setCorners(optStr(initialMatch.corners));
+      setFouls(optStr(initialMatch.fouls));
+      setXgFor(optStr(initialMatch.xgFor));
+      setXgAgainst(optStr(initialMatch.xgAgainst));
+      setAvgRating(optStr(initialMatch.avgRating));
+      const existingBySlot = new Map(initialMatch.playerRatings.map((r) => [r.slotId, r]));
+      setIncludePlayerRatings(initialMatch.playerRatings.length > 0);
+      setPlayerRows(
+        block.players.map((p) => {
+          const prev = existingBySlot.get(p.id);
+          return {
+            slotId: p.id,
+            code: p.code,
+            rating: prev?.rating ?? 6.5,
+            goals: prev?.goals ?? 0,
+            assists: prev?.assists ?? 0,
+            keyPasses: prev?.keyPasses ?? 0,
+            defensiveContributions: prev?.defensiveContributions ?? 0,
+            performanceTag: prev?.performanceTag ?? 'neutral',
+            observation: prev?.observation ?? '',
+          };
+        })
+      );
+      setScoredGoals([...initialMatch.scoredGoals]);
+      setConcededGoals([...initialMatch.concededGoals]);
+      setNotes(initialMatch.notes ?? '');
+    } else {
+      setOpponent(`Opponent #${block.summary.matchesPlayed + 1}`);
+      setOpponentFormation('');
+      setOpponentApproach('');
+      setGoalsFor('2');
+      setGoalsAgainst('1');
+      setResult('W');
+      setPossessionPct('');
+      setShots('');
+      setShotsOnTarget('');
+      setTotalPasses('');
+      setPassAccuracyPct('');
+      setTackles('');
+      setInterceptions('');
+      setClearances('');
+      setCorners('');
+      setFouls('');
+      setXgFor('');
+      setXgAgainst('');
+      setAvgRating('');
+      setIncludePlayerRatings(false);
+      setPlayerRows(
+        block.players.map((p) => ({
+          slotId: p.id,
+          code: p.code,
+          rating: 6.5,
+          goals: 0,
+          assists: 0,
+          keyPasses: 0,
+          defensiveContributions: 0,
+          performanceTag: 'neutral',
+          observation: '',
+        }))
+      );
+      setScoredGoals([]);
+      setConcededGoals([]);
+      setNotes('');
+    }
+    setGoalScorerCode(
+      block.players.find((p) => p.cat === 'FW')?.code ?? block.players[9]?.code ?? 'CF'
     );
-    setScoredGoals([]);
-    setConcededGoals([]);
-    setGoalScorerCode(block.players.find((p) => p.cat === 'FW')?.code ?? block.players[9]?.code ?? 'CF');
     setGoalAssistCode('');
     setGoalNotes('');
-    setNotes('');
-  }, [block, isOpen]);
+  }, [block, initialMatch, initialTab, isOpen]);
 
   const updateScoreline = (nextGfRaw: string, nextGaRaw: string) => {
     setGoalsFor(nextGfRaw);
@@ -194,7 +248,7 @@ export function PostMatchModal({
 
   if (!isOpen) return null;
 
-  const nextMatchNum = block.summary.matchesPlayed + 1;
+  const activeMatchNum = initialMatch ? initialMatch.matchNumber : block.summary.matchesPlayed + 1;
 
   const handleAddGoalEvent = () => {
     const cleanMethod =
@@ -237,7 +291,7 @@ export function PostMatchModal({
       : undefined;
 
     onSubmitMatch({
-      opponent: opponent.trim() || `Opponent #${nextMatchNum}`,
+      opponent: opponent.trim() || `Opponent #${activeMatchNum}`,
       opponentFormation: opponentFormation.trim() || undefined,
       opponentApproach: opponentApproach.trim() || undefined,
       result,
@@ -284,7 +338,9 @@ export function PostMatchModal({
                 id="log-match-modal-title"
                 className="font-headline text-headline-md text-dark-on-surface"
               >
-                Log Match {nextMatchNum}/{block.targetMatches}
+                {initialMatch
+                  ? `Edit Match ${activeMatchNum}/${block.targetMatches}`
+                  : `Log Match ${activeMatchNum}/${block.targetMatches}`}
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-dark-primary-container text-dark-on-primary-container font-mono text-[11px] tabular-nums">
                 {completenessPreview}% Data Logged
@@ -867,7 +923,7 @@ export function PostMatchModal({
 
         <footer className="px-gutter-xl py-gutter-md border-t border-dark-outline-variant flex items-center justify-between gap-gutter-sm shrink-0">
           <span className="font-mono text-[11px] text-dark-on-surface-variant">
-            Match {nextMatchNum}/{block.targetMatches} · Only opponent &amp; scoreline are required
+            Match {activeMatchNum}/{block.targetMatches} · Only opponent &amp; scoreline are required
           </span>
           <div className="flex items-center gap-gutter-sm">
             <button
@@ -883,7 +939,11 @@ export function PostMatchModal({
               disabled={submitting}
               className="px-gutter-lg py-gutter-xs rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold disabled:opacity-60"
             >
-              {submitting ? 'Saving Match...' : `Save Match ${nextMatchNum}`}
+              {submitting
+                ? 'Saving Match...'
+                : initialMatch
+                  ? `Update Match ${activeMatchNum}`
+                  : `Save Match ${activeMatchNum}`}
             </button>
           </div>
         </footer>

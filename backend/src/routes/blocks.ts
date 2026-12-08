@@ -95,6 +95,31 @@ export function registerBlockRoutes(
     });
   });
 
+  app.patch<{ Params: { id: string; matchId: string } }>(
+    '/api/blocks/:id/matches/:matchId',
+    async (request, reply) => {
+      const parsed = createMatchLogSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'Invalid match update payload',
+          details: parsed.error.flatten(),
+        });
+      }
+
+      const updated = await blockRepo.updateMatch(
+        request.params.id,
+        request.params.matchId,
+        parsed.data
+      );
+      if (!updated) {
+        return reply.code(404).send({ error: 'Match log not found' });
+      }
+
+      const block = await blockRepo.getBlockDetail(request.params.id);
+      return { match: updated, block };
+    }
+  );
+
   app.delete<{ Params: { id: string; matchId: string } }>(
     '/api/blocks/:id/matches/:matchId',
     async (request, reply) => {

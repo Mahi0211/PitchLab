@@ -563,6 +563,48 @@ export class BlockRepository {
     };
   }
 
+  private prepareMatchFields(input: MatchLogInput) {
+    const playerRatings = input.playerRatings ?? [];
+    const avgRating =
+      typeof input.avgRating === 'number'
+        ? input.avgRating
+        : playerRatings.length > 0
+          ? roundTo(
+              playerRatings.reduce((sum, entry) => sum + entry.rating, 0) /
+                playerRatings.length,
+              2
+            )
+          : null;
+    const { completenessScore, missingFields } = computeMatchCompleteness(input);
+    return {
+      opponent: input.opponent,
+      opponentFormation: input.opponentFormation ?? '',
+      opponentApproach: input.opponentApproach ?? '',
+      result: input.result,
+      goalsFor: input.goalsFor,
+      goalsAgainst: input.goalsAgainst,
+      possessionPct: input.possessionPct ?? null,
+      shots: input.shots ?? null,
+      shotsOnTarget: input.shotsOnTarget ?? null,
+      xgFor: input.xgFor ?? null,
+      xgAgainst: input.xgAgainst ?? null,
+      totalPasses: input.totalPasses ?? null,
+      passAccuracyPct: input.passAccuracyPct ?? null,
+      tackles: input.tackles ?? null,
+      interceptions: input.interceptions ?? null,
+      clearances: input.clearances ?? null,
+      corners: input.corners ?? null,
+      fouls: input.fouls ?? null,
+      avgRating,
+      playerRatingsJson: JSON.stringify(playerRatings),
+      scoredGoalsJson: JSON.stringify(input.scoredGoals ?? []),
+      concededGoalsJson: JSON.stringify(input.concededGoals ?? []),
+      notes: input.notes ?? '',
+      completenessScore,
+      missingFieldsJson: JSON.stringify(missingFields),
+    };
+  }
+
   async addMatch(
     blockId: string,
     input: MatchLogInput
@@ -593,18 +635,7 @@ export class BlockRepository {
     const matchNumber = existingCount + 1;
     const matchId = `match-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
-    const playerRatings = input.playerRatings ?? [];
-    const avgRating =
-      typeof input.avgRating === 'number'
-        ? input.avgRating
-        : playerRatings.length > 0
-          ? roundTo(
-              playerRatings.reduce((sum, entry) => sum + entry.rating, 0) /
-                playerRatings.length,
-              2
-            )
-          : null;
-    const { completenessScore, missingFields } = computeMatchCompleteness(input);
+    const fields = this.prepareMatchFields(input);
 
     await this.db.execute(
       `INSERT INTO matches (
@@ -626,31 +657,31 @@ export class BlockRepository {
         matchId,
         blockId,
         matchNumber,
-        input.opponent,
-        input.opponentFormation ?? '',
-        input.opponentApproach ?? '',
-        input.result,
-        input.goalsFor,
-        input.goalsAgainst,
-        input.possessionPct ?? null,
-        input.shots ?? null,
-        input.shotsOnTarget ?? null,
-        input.xgFor ?? null,
-        input.xgAgainst ?? null,
-        input.totalPasses ?? null,
-        input.passAccuracyPct ?? null,
-        input.tackles ?? null,
-        input.interceptions ?? null,
-        input.clearances ?? null,
-        input.corners ?? null,
-        input.fouls ?? null,
-        avgRating,
-        JSON.stringify(playerRatings),
-        JSON.stringify(input.scoredGoals ?? []),
-        JSON.stringify(input.concededGoals ?? []),
-        input.notes ?? '',
-        completenessScore,
-        JSON.stringify(missingFields),
+        fields.opponent,
+        fields.opponentFormation,
+        fields.opponentApproach,
+        fields.result,
+        fields.goalsFor,
+        fields.goalsAgainst,
+        fields.possessionPct,
+        fields.shots,
+        fields.shotsOnTarget,
+        fields.xgFor,
+        fields.xgAgainst,
+        fields.totalPasses,
+        fields.passAccuracyPct,
+        fields.tackles,
+        fields.interceptions,
+        fields.clearances,
+        fields.corners,
+        fields.fouls,
+        fields.avgRating,
+        fields.playerRatingsJson,
+        fields.scoredGoalsJson,
+        fields.concededGoalsJson,
+        fields.notes,
+        fields.completenessScore,
+        fields.missingFieldsJson,
         now,
       ]
     );
@@ -672,6 +703,84 @@ export class BlockRepository {
       match: mapMatchRow(inserted!),
       blockCompleted,
     };
+  }
+
+  async updateMatch(
+    blockId: string,
+    matchId: string,
+    input: MatchLogInput
+  ): Promise<MatchLogRecord | null> {
+    const existing = await this.db.queryOne<{ id: string }>(
+      'SELECT id FROM matches WHERE id = $1 AND block_id = $2',
+      [matchId, blockId]
+    );
+    if (!existing) return null;
+
+    const fields = this.prepareMatchFields(input);
+    await this.db.execute(
+      `UPDATE matches
+       SET opponent = $1,
+           opponent_formation = $2,
+           opponent_approach = $3,
+           result = $4,
+           goals_for = $5,
+           goals_against = $6,
+           possession_pct = $7,
+           shots = $8,
+           shots_on_target = $9,
+           xg_for = $10,
+           xg_against = $11,
+           total_passes = $12,
+           pass_accuracy_pct = $13,
+           tackles = $14,
+           interceptions = $15,
+           clearances = $16,
+           corners = $17,
+           fouls = $18,
+           avg_rating = $19,
+           player_ratings_json = $20,
+           scored_goals_json = $21,
+           conceded_goals_json = $22,
+           notes = $23,
+           completeness_score = $24,
+           missing_fields_json = $25
+       WHERE id = $26 AND block_id = $27`,
+      [
+        fields.opponent,
+        fields.opponentFormation,
+        fields.opponentApproach,
+        fields.result,
+        fields.goalsFor,
+        fields.goalsAgainst,
+        fields.possessionPct,
+        fields.shots,
+        fields.shotsOnTarget,
+        fields.xgFor,
+        fields.xgAgainst,
+        fields.totalPasses,
+        fields.passAccuracyPct,
+        fields.tackles,
+        fields.interceptions,
+        fields.clearances,
+        fields.corners,
+        fields.fouls,
+        fields.avgRating,
+        fields.playerRatingsJson,
+        fields.scoredGoalsJson,
+        fields.concededGoalsJson,
+        fields.notes,
+        fields.completenessScore,
+        fields.missingFieldsJson,
+        matchId,
+        blockId,
+      ]
+    );
+
+    const updated = await this.db.queryOne<MatchRow>(
+      'SELECT * FROM matches WHERE id = $1',
+      [matchId]
+    );
+    return updated ? mapMatchRow(updated) : null;
   }
 
   async deleteMatch(blockId: string, matchId: string): Promise<boolean> {

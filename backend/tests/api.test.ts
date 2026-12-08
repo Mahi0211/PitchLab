@@ -387,8 +387,27 @@ describe('PitchLab Node.js API', () => {
     assert.ok(memoryRes.json().answer.includes('Block 2'));
     assert.ok(memoryRes.json().citations.length >= 2);
 
-    // Match delete reopens block to active; block delete cleans up cleanly
+    // Match update (edit observations/stats in place without deleting/renumbering)
     const firstMatchId = detail.matches[0].id;
+    const patchMatchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${block2Id}/matches/${firstMatchId}`,
+      payload: {
+        opponent: 'Opponent 1 Updated',
+        result: 'W',
+        goalsFor: 3,
+        goalsAgainst: 0,
+        notes: 'Added missed observation after initial scorecard entry',
+      },
+    });
+    assert.equal(patchMatchRes.statusCode, 200);
+    assert.equal(patchMatchRes.json().match.matchNumber, 1);
+    assert.equal(
+      patchMatchRes.json().match.notes,
+      'Added missed observation after initial scorecard entry'
+    );
+
+    // Match delete reopens block to active; block delete cleans up cleanly
     const delMatchRes = await app.inject({
       method: 'DELETE',
       url: `/api/blocks/${block2Id}/matches/${firstMatchId}`,

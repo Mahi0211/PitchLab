@@ -4,11 +4,13 @@ import {
   deleteMatchInBlock,
   fetchBlockDetail,
   logMatchInBlock,
+  updateMatchInBlock,
 } from '../api/blocksApi';
 import type {
   MatchBlockDetail,
   MatchBlockListItem,
   MatchLogInput,
+  MatchLogRecord,
 } from '../types/formation';
 import { ClubReportPanel } from './experiments/ClubReportPanel';
 import { PostMatchModal } from './experiments/PostMatchModal';
@@ -41,6 +43,10 @@ export function ExperimentsView({
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [subTab, setSubTab] = useState<ExperimentSubTab>('matches');
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
+  const [editingMatch, setEditingMatch] = useState<MatchLogRecord | null>(null);
+  const [modalInitialTab, setModalInitialTab] = useState<'stats' | 'players' | 'goals' | 'notes'>(
+    'stats'
+  );
   const [submittingMatch, setSubmittingMatch] = useState(false);
 
   useEffect(() => {
@@ -78,20 +84,43 @@ export function ExperimentsView({
     onBlockUpdated(next);
   };
 
-  const handleLogMatch = async (payload: MatchLogInput) => {
+  const openNewMatchModal = () => {
+    setEditingMatch(null);
+    setModalInitialTab('stats');
+    setIsLogModalOpen(true);
+  };
+
+  const openEditMatchModal = (
+    match: MatchLogRecord,
+    focusTab: 'stats' | 'players' | 'goals' | 'notes' = 'stats'
+  ) => {
+    setEditingMatch(match);
+    setModalInitialTab(focusTab);
+    setIsLogModalOpen(true);
+  };
+
+  const handleSaveMatch = async (payload: MatchLogInput) => {
     if (!detail) return;
     setSubmittingMatch(true);
     try {
-      const res = await logMatchInBlock(detail.id, payload);
-      syncBlock(res.block);
-      setIsLogModalOpen(false);
-      onNotify(
-        res.blockCompleted
-          ? `10/10 Matches Complete! Club Tactical Report unlocked for "${detail.name}".`
-          : `Logged Match #${res.match.matchNumber} vs ${res.match.opponent}`
-      );
-      if (res.blockCompleted) {
-        setSubTab('report');
+      if (editingMatch) {
+        const res = await updateMatchInBlock(detail.id, editingMatch.id, payload);
+        syncBlock(res.block);
+        setIsLogModalOpen(false);
+        setEditingMatch(null);
+        onNotify(`Updated Match #${res.match.matchNumber} vs ${res.match.opponent}`);
+      } else {
+        const res = await logMatchInBlock(detail.id, payload);
+        syncBlock(res.block);
+        setIsLogModalOpen(false);
+        onNotify(
+          res.blockCompleted
+            ? `10/10 Matches Complete! Club Tactical Report unlocked for "${detail.name}".`
+            : `Logged Match #${res.match.matchNumber} vs ${res.match.opponent}`
+        );
+        if (res.blockCompleted) {
+          setSubTab('report');
+        }
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to save match log');
@@ -285,7 +314,7 @@ export function ExperimentsView({
                 {!isCompleted && (
                   <button
                     type="button"
-                    onClick={() => setIsLogModalOpen(true)}
+                    onClick={openNewMatchModal}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -312,24 +341,43 @@ export function ExperimentsView({
               {Array.from({ length: detail.targetMatches }, (_, idx) => {
                 const matchNum = idx + 1;
                 const match = detail.matches[idx];
+                const isNextEmpty = !match && idx === detail.matches.length;
                 return (
-                  <div
+                  <button
                     key={matchNum}
-                    className={`rounded border p-2 flex flex-col items-center justify-center gap-0.5 ${
+                    type="button"
+                    disabled={!match && !isNextEmpty}
+                    onClick={() => {
+                      if (match) {
+                        openEditMatchModal(match);
+                      } else if (isNextEmpty) {
+                        openNewMatchModal();
+                      }
+                    }}
+                    title={
+                      match
+                        ? `Click to edit Match #${matchNum}`
+                        : isNextEmpty
+                          ? `Click to log Match #${matchNum}`
+                          : `Match #${matchNum}`
+                    }
+                    className={`rounded border p-2 flex flex-col items-center justify-center gap-0.5 transition-colors ${
                       match
                         ? match.result === 'W'
-                          ? 'bg-[#12291E] border-dark-primary text-dark-primary'
+                          ? 'bg-[#12291E] border-dark-primary text-dark-primary hover:bg-[#173627] cursor-pointer'
                           : match.result === 'D'
-                            ? 'bg-dark-secondary-container border-[#6E4B14] text-dark-on-secondary-container'
-                            : 'bg-dark-tertiary-container/40 border-dark-tertiary-container text-dark-tertiary'
-                        : 'bg-dark-surface-dim border-dark-outline-variant text-dark-outline'
+                            ? 'bg-dark-secondary-container border-[#6E4B14] text-dark-on-secondary-container hover:opacity-90 cursor-pointer'
+                            : 'bg-dark-tertiary-container/40 border-dark-tertiary-container text-dark-tertiary hover:opacity-90 cursor-pointer'
+                        : isNextEmpty
+                          ? 'bg-dark-surface-dim border-dark-primary/45 text-dark-on-surface-variant hover:border-dark-primary cursor-pointer'
+                          : 'bg-dark-surface-dim border-dark-outline-variant text-dark-outline cursor-default'
                     }`}
                   >
                     <span className="font-mono text-[10px]">M{matchNum}</span>
                     <span className="font-headline text-title-sm font-bold tabular-nums">
                       {match ? `${match.goalsFor}-${match.goalsAgainst}` : '—'}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -378,7 +426,7 @@ export function ExperimentsView({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setIsLogModalOpen(true)}
+                      onClick={openNewMatchModal}
                       className="mt-1 px-4 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
                     >
                       Log Match 1/{detail.targetMatches}
@@ -413,8 +461,25 @@ export function ExperimentsView({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 font-mono text-[11px] text-dark-on-surface-variant">
+                        <div className="flex items-center gap-3 font-mono text-[11px] text-dark-on-surface-variant">
                           <span>{m.completenessScore}% data</span>
+                          {!m.notes && (
+                            <button
+                              type="button"
+                              onClick={() => openEditMatchModal(m, 'notes')}
+                              className="text-dark-secondary hover:underline"
+                            >
+                              + Note
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditMatchModal(m, 'stats')}
+                            aria-label={`Edit match ${m.matchNumber}`}
+                            className="text-dark-primary hover:underline"
+                          >
+                            Edit
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteMatch(m.id, m.matchNumber)}
@@ -549,9 +614,14 @@ export function ExperimentsView({
             <PostMatchModal
               isOpen={isLogModalOpen}
               block={detail}
+              initialMatch={editingMatch}
+              initialTab={modalInitialTab}
               submitting={submittingMatch}
-              onClose={() => setIsLogModalOpen(false)}
-              onSubmitMatch={handleLogMatch}
+              onClose={() => {
+                setIsLogModalOpen(false);
+                setEditingMatch(null);
+              }}
+              onSubmitMatch={handleSaveMatch}
             />
           </>
         )}
