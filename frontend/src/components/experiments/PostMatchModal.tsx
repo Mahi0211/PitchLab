@@ -22,6 +22,7 @@ interface PostMatchModalProps {
   initialMatch?: MatchLogRecord | null;
   initialTab?: ModalTab;
   submitting: boolean;
+  errorMessage?: string | null;
   onClose: () => void;
   onSubmitMatch: (payload: MatchLogInput) => void;
 }
@@ -53,6 +54,18 @@ function optNum(raw: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function optInt(raw: string, min = 0, max = 5000): number | undefined {
+  const n = optNum(raw);
+  if (n === undefined) return undefined;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function clampFloat(raw: string, min: number, max: number): number | undefined {
+  const n = optNum(raw);
+  if (n === undefined) return undefined;
+  return Math.max(min, Math.min(max, n));
+}
+
 function optStr(val?: number): string {
   return typeof val === 'number' ? String(val) : '';
 }
@@ -63,6 +76,7 @@ export function PostMatchModal({
   initialMatch = null,
   initialTab = 'stats',
   submitting,
+  errorMessage = null,
   onClose,
   onSubmitMatch,
 }: PostMatchModalProps) {
@@ -257,9 +271,9 @@ export function PostMatchModal({
     const event: GoalEvent = {
       zoneId: goalZoneId,
       originZoneId: goalOriginZoneId,
-      method: cleanMethod,
-      minute: optNum(goalMinute),
-      notes: goalNotes.trim() || undefined,
+      method: cleanMethod.slice(0, 120),
+      minute: optInt(goalMinute, 0, 130),
+      notes: goalNotes.trim().slice(0, 500) || undefined,
       ...(goalDraftKind === 'scored'
         ? {
             scorerCode: goalScorerCode || undefined,
@@ -286,34 +300,42 @@ export function PostMatchModal({
     const cleanedRatings = includePlayerRatings
       ? playerRows.map((row) => ({
           ...row,
-          observation: row.observation?.trim() || undefined,
+          rating: Math.max(0, Math.min(10, Number.isFinite(row.rating) ? row.rating : 6.5)),
+          goals: Math.max(0, Math.min(50, Math.round(row.goals ?? 0))),
+          assists: Math.max(0, Math.min(50, Math.round(row.assists ?? 0))),
+          keyPasses: Math.max(0, Math.min(50, Math.round(row.keyPasses ?? 0))),
+          defensiveContributions:
+            row.defensiveContributions !== undefined
+              ? Math.max(0, Math.min(100, Math.round(row.defensiveContributions)))
+              : undefined,
+          observation: row.observation?.trim().slice(0, 500) || undefined,
         }))
       : undefined;
 
     onSubmitMatch({
-      opponent: opponent.trim() || `Opponent #${activeMatchNum}`,
-      opponentFormation: opponentFormation.trim() || undefined,
-      opponentApproach: opponentApproach.trim() || undefined,
+      opponent: (opponent.trim() || `Opponent #${activeMatchNum}`).slice(0, 120),
+      opponentFormation: opponentFormation.trim().slice(0, 120) || undefined,
+      opponentApproach: opponentApproach.trim().slice(0, 120) || undefined,
       result,
-      goalsFor: Math.max(0, Math.round(Number(goalsFor) || 0)),
-      goalsAgainst: Math.max(0, Math.round(Number(goalsAgainst) || 0)),
-      possessionPct: optNum(possessionPct),
-      shots: optNum(shots),
-      shotsOnTarget: optNum(shotsOnTarget),
-      xgFor: optNum(xgFor),
-      xgAgainst: optNum(xgAgainst),
-      totalPasses: optNum(totalPasses),
-      passAccuracyPct: optNum(passAccuracyPct),
-      tackles: optNum(tackles),
-      interceptions: optNum(interceptions),
-      clearances: optNum(clearances),
-      corners: optNum(corners),
-      fouls: optNum(fouls),
-      avgRating: optNum(avgRating),
+      goalsFor: Math.max(0, Math.min(50, Math.round(Number(goalsFor) || 0))),
+      goalsAgainst: Math.max(0, Math.min(50, Math.round(Number(goalsAgainst) || 0))),
+      possessionPct: clampFloat(possessionPct, 0, 100),
+      shots: optInt(shots, 0, 200),
+      shotsOnTarget: optInt(shotsOnTarget, 0, 200),
+      xgFor: clampFloat(xgFor, 0, 50),
+      xgAgainst: clampFloat(xgAgainst, 0, 50),
+      totalPasses: optInt(totalPasses, 0, 2000),
+      passAccuracyPct: clampFloat(passAccuracyPct, 0, 100),
+      tackles: optInt(tackles, 0, 300),
+      interceptions: optInt(interceptions, 0, 300),
+      clearances: optInt(clearances, 0, 300),
+      corners: optInt(corners, 0, 100),
+      fouls: optInt(fouls, 0, 100),
+      avgRating: clampFloat(avgRating, 0, 10),
       playerRatings: cleanedRatings,
       scoredGoals: scoredGoals.length > 0 ? scoredGoals : undefined,
       concededGoals: concededGoals.length > 0 ? concededGoals : undefined,
-      notes: notes.trim() || undefined,
+      notes: notes.trim().slice(0, 2000) || undefined,
     });
   };
 
@@ -407,6 +429,7 @@ export function PostMatchModal({
                   <input
                     type="text"
                     required
+                    maxLength={120}
                     value={opponent}
                     onChange={(e) => setOpponent(e.target.value)}
                     placeholder="e.g. Div 2 Rank #412 / Real Madrid"
@@ -465,6 +488,7 @@ export function PostMatchModal({
                   </span>
                   <input
                     type="text"
+                    maxLength={120}
                     value={opponentFormation}
                     onChange={(e) => setOpponentFormation(e.target.value)}
                     placeholder="e.g. 4-2-1-3 or 3-5-2"
@@ -477,6 +501,7 @@ export function PostMatchModal({
                   </span>
                   <input
                     type="text"
+                    maxLength={120}
                     value={opponentApproach}
                     onChange={(e) => setOpponentApproach(e.target.value)}
                     placeholder="e.g. Quick Counter / Long Ball Counter"
@@ -492,29 +517,30 @@ export function PostMatchModal({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
                   {(
                     [
-                      ['Possession %', possessionPct, setPossessionPct, '54'],
-                      ['Shots', shots, setShots, '11'],
-                      ['Shots on Target', shotsOnTarget, setShotsOnTarget, '6'],
-                      ['Team Avg Rating', avgRating, setAvgRating, '7.1'],
-                      ['Total Passes', totalPasses, setTotalPasses, '132'],
-                      ['Pass Accuracy %', passAccuracyPct, setPassAccuracyPct, '84'],
-                      ['Tackles', tackles, setTackles, '9'],
-                      ['Interceptions', interceptions, setInterceptions, '11'],
-                      ['Clearances', clearances, setClearances, '4'],
-                      ['Corners', corners, setCorners, '3'],
-                      ['Fouls', fouls, setFouls, '2'],
-                      ['xG For', xgFor, setXgFor, '2.1'],
-                      ['xG Against', xgAgainst, setXgAgainst, '0.9'],
-                    ] as Array<[string, string, (val: string) => void, string]>
-                  ).map(([label, value, setter, placeholder]) => (
+                      ['Possession %', possessionPct, setPossessionPct, '54', '0.1', 100],
+                      ['Shots', shots, setShots, '11', '1', 200],
+                      ['Shots on Target', shotsOnTarget, setShotsOnTarget, '6', '1', 200],
+                      ['Team Avg Rating', avgRating, setAvgRating, '7.1', '0.1', 10],
+                      ['Total Passes', totalPasses, setTotalPasses, '132', '1', 2000],
+                      ['Pass Accuracy %', passAccuracyPct, setPassAccuracyPct, '84', '0.1', 100],
+                      ['Tackles', tackles, setTackles, '9', '1', 300],
+                      ['Interceptions', interceptions, setInterceptions, '11', '1', 300],
+                      ['Clearances', clearances, setClearances, '4', '1', 300],
+                      ['Corners', corners, setCorners, '3', '1', 100],
+                      ['Fouls', fouls, setFouls, '2', '1', 100],
+                      ['xG For', xgFor, setXgFor, '2.1', '0.1', 50],
+                      ['xG Against', xgAgainst, setXgAgainst, '0.9', '0.1', 50],
+                    ] as Array<[string, string, (val: string) => void, string, string, number]>
+                  ).map(([label, value, setter, placeholder, step, max]) => (
                     <label key={label} className="flex flex-col gap-1">
                       <span className="font-label text-[11px] text-dark-on-surface-variant">
                         {label}
                       </span>
                       <input
                         type="number"
-                        step="0.1"
+                        step={step}
                         min={0}
+                        max={max}
                         value={value}
                         onChange={(e) => setter(e.target.value)}
                         placeholder={placeholder}
@@ -625,6 +651,7 @@ export function PostMatchModal({
                       </select>
                       <input
                         type="text"
+                        maxLength={500}
                         value={row.observation ?? ''}
                         onChange={(e) => {
                           const observation = e.target.value;
@@ -786,8 +813,9 @@ export function PostMatchModal({
                     </span>
                     <input
                       type="number"
-                      min={1}
-                      max={125}
+                      min={0}
+                      max={130}
+                      step={1}
                       value={goalMinute}
                       onChange={(e) => setGoalMinute(e.target.value)}
                       placeholder="64"
@@ -803,6 +831,7 @@ export function PostMatchModal({
                     </span>
                     <input
                       type="text"
+                      maxLength={120}
                       value={goalMethod}
                       onChange={(e) => setGoalMethod(e.target.value)}
                       placeholder="Cutback / Curler / Transition"
@@ -815,6 +844,7 @@ export function PostMatchModal({
                     </span>
                     <input
                       type="text"
+                      maxLength={500}
                       value={goalNotes}
                       onChange={(e) => setGoalNotes(e.target.value)}
                       placeholder="Optional context"
@@ -903,7 +933,7 @@ export function PostMatchModal({
                 </span>
                 <textarea
                   rows={5}
-                  maxLength={500}
+                  maxLength={2000}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="How did the formation feel? Did Zone 7 pivot get bypassed on transitions? Did Inverted LB overload help build-up?"
@@ -920,6 +950,12 @@ export function PostMatchModal({
             </div>
           )}
         </div>
+
+        {errorMessage && (
+          <div className="mx-gutter-xl mb-gutter-sm px-3 py-2 rounded bg-dark-tertiary-container/40 border border-dark-tertiary text-dark-tertiary font-body text-body-sm">
+            {errorMessage}
+          </div>
+        )}
 
         <footer className="px-gutter-xl py-gutter-md border-t border-dark-outline-variant flex items-center justify-between gap-gutter-sm shrink-0">
           <span className="font-mono text-[11px] text-dark-on-surface-variant">

@@ -846,4 +846,102 @@ describe('PitchLab Node.js API', () => {
     });
     assert.equal(delRes.statusCode, 200);
   });
+
+  it('accepts full realistic match log payloads and reports field details on 400 validation errors', async () => {
+    const blockRes = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: '4-1-2-3 Payload Check',
+        name: 'Full Match Fields Test',
+        targetMatches: 10,
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(blockRes.statusCode, 201);
+    const blockId = blockRes.json().block.id;
+
+    // 1) All fields populated with extended descriptions, 0 minute/rating, and rounded decimal counters
+    const fullMatchRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: 'Div 1 Full Telemetry Opponent',
+        opponentFormation: '4-2-1-3 switching to 5-3-2 low block with tight marking on LWF',
+        opponentApproach: 'Long Ball Counter with deep compact defensive line and overlapping RB',
+        result: 'W',
+        goalsFor: 3,
+        goalsAgainst: 1,
+        possessionPct: 54.5,
+        shots: 14.2,
+        shotsOnTarget: 7,
+        xgFor: 2.8,
+        xgAgainst: 1.1,
+        totalPasses: 560,
+        passAccuracyPct: 86.4,
+        tackles: 19,
+        interceptions: 16,
+        clearances: 12,
+        corners: 6,
+        fouls: 3,
+        avgRating: 0,
+        playerRatings: SAMPLE_PLAYERS.map((p) => ({
+          slotId: p.id,
+          code: p.code,
+          rating: p.id === 1 ? 0 : 7.5,
+          goals: p.id === 10 ? 3 : 0,
+          assists: p.id === 9 ? 2 : 0,
+          keyPasses: 18,
+          defensiveContributions: 12,
+          performanceTag: 'standout',
+          observation: 'Held half-space shape reliably for 90 minutes and supported counter transitions effectively. '.repeat(3),
+        })),
+        scoredGoals: [
+          {
+            minute: 0,
+            zoneId: 20,
+            originZoneId: 13,
+            method: 'Quick 1-2 low through ball cutback inside the near post under defensive pressure',
+            scorerCode: 'CF',
+            assistCode: 'CMF',
+            buildUpPattern: 'through_ball',
+            notes: 'Triggered immediately after Match-up interception in Zone 6.',
+          },
+        ],
+        concededGoals: [
+          {
+            minute: 88,
+            zoneId: 6,
+            originZoneId: 10,
+            method: 'Fast counter down empty right flank behind overlapping RB into back post gap',
+            concedeCause: 'transition',
+            involvedPlayerCodes: ['RB'],
+          },
+        ],
+        notes: 'Long tactical match observation note explaining how first-half possession felt sharp but late fatigue dropped midfield pressing reliability. '.repeat(5),
+      },
+    });
+    assert.equal(fullMatchRes.statusCode, 201);
+    const savedMatch = fullMatchRes.json().match;
+    assert.equal(savedMatch.shots, 14);
+    assert.equal(savedMatch.totalPasses, 560);
+    assert.equal(savedMatch.playerRatings.length, 11);
+
+    // 2) Truly invalid value returns 400 with exact failing field details
+    const invalidMatchRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: 'Invalid Payload Opponent',
+        result: 'W',
+        goalsFor: -2,
+        goalsAgainst: 0,
+      },
+    });
+    assert.equal(invalidMatchRes.statusCode, 400);
+    assert.ok(invalidMatchRes.json().error.includes('goalsFor'));
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
+  });
 });

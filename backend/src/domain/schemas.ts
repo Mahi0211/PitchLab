@@ -62,15 +62,28 @@ export const cloneFormationSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
+const optRoundedInt = (min: number, max: number) =>
+  z
+    .number()
+    .min(min)
+    .max(max)
+    .transform((v) => Math.round(v))
+    .optional();
+
 export const goalEventSchema = z.object({
-  minute: z.number().int().min(1).max(125).optional(),
+  minute: z
+    .number()
+    .min(0)
+    .max(130)
+    .transform((v) => Math.round(v))
+    .optional(),
   zoneId: z.number().int().min(1).max(20),
   originZoneId: z.number().int().min(1).max(20).optional(),
   involvedZoneIds: z.array(z.number().int().min(1).max(20)).max(8).optional(),
-  method: z.string().trim().min(1).max(60),
-  scorerRole: z.string().trim().min(1).max(16).optional(),
-  scorerCode: z.string().trim().min(1).max(16).optional(),
-  assistCode: z.string().trim().min(1).max(16).optional(),
+  method: z.string().trim().min(1).max(120),
+  scorerRole: z.string().trim().min(1).max(24).optional(),
+  scorerCode: z.string().trim().min(1).max(24).optional(),
+  assistCode: z.string().trim().min(1).max(24).optional(),
   buildUpPattern: z
     .enum([
       'counterattack',
@@ -82,7 +95,7 @@ export const goalEventSchema = z.object({
       'individual',
     ])
     .optional(),
-  involvedPlayerCodes: z.array(z.string().trim().min(1).max(16)).max(6).optional(),
+  involvedPlayerCodes: z.array(z.string().trim().min(1).max(24)).max(6).optional(),
   concedeCause: z
     .enum([
       'defensive_error',
@@ -94,19 +107,19 @@ export const goalEventSchema = z.object({
       'set_piece',
     ])
     .optional(),
-  notes: z.string().trim().max(240).optional(),
+  notes: z.string().trim().max(500).optional(),
 });
 
 export const playerRatingSchema = z.object({
   slotId: z.number().int().min(1).max(11),
-  code: z.string().trim().min(1).max(8),
-  rating: z.number().min(1).max(10),
-  goals: z.number().int().min(0).max(15).optional(),
-  assists: z.number().int().min(0).max(15).optional(),
-  keyPasses: z.number().int().min(0).max(30).optional(),
-  defensiveContributions: z.number().int().min(0).max(50).optional(),
+  code: z.string().trim().min(1).max(16),
+  rating: z.number().min(0).max(10),
+  goals: optRoundedInt(0, 50),
+  assists: optRoundedInt(0, 50),
+  keyPasses: optRoundedInt(0, 50),
+  defensiveContributions: optRoundedInt(0, 100),
   performanceTag: z.enum(['standout', 'neutral', 'underperformed']).optional(),
-  observation: z.string().trim().max(200).optional(),
+  observation: z.string().trim().max(500).optional(),
 });
 
 export const createBlockSchema = z.object({
@@ -120,29 +133,37 @@ export const createBlockSchema = z.object({
 });
 
 export const createMatchLogSchema = z.object({
-  opponent: z.string().trim().min(1).max(64),
-  opponentFormation: z.string().trim().max(48).optional(),
-  opponentApproach: z.string().trim().max(64).optional(),
+  opponent: z.string().trim().min(1).max(120),
+  opponentFormation: z.string().trim().max(120).optional(),
+  opponentApproach: z.string().trim().max(120).optional(),
   result: z.enum(['W', 'D', 'L']),
-  goalsFor: z.number().int().min(0).max(30),
-  goalsAgainst: z.number().int().min(0).max(30),
+  goalsFor: z
+    .number()
+    .min(0)
+    .max(50)
+    .transform((v) => Math.round(v)),
+  goalsAgainst: z
+    .number()
+    .min(0)
+    .max(50)
+    .transform((v) => Math.round(v)),
   possessionPct: z.number().min(0).max(100).optional(),
-  shots: z.number().int().min(0).max(60).optional(),
-  shotsOnTarget: z.number().int().min(0).max(60).optional(),
-  xgFor: z.number().min(0).max(20).optional(),
-  xgAgainst: z.number().min(0).max(20).optional(),
-  totalPasses: z.number().int().min(0).max(500).optional(),
+  shots: optRoundedInt(0, 200),
+  shotsOnTarget: optRoundedInt(0, 200),
+  xgFor: z.number().min(0).max(50).optional(),
+  xgAgainst: z.number().min(0).max(50).optional(),
+  totalPasses: optRoundedInt(0, 2000),
   passAccuracyPct: z.number().min(0).max(100).optional(),
-  tackles: z.number().int().min(0).max(100).optional(),
-  interceptions: z.number().int().min(0).max(100).optional(),
-  clearances: z.number().int().min(0).max(100).optional(),
-  corners: z.number().int().min(0).max(40).optional(),
-  fouls: z.number().int().min(0).max(40).optional(),
-  avgRating: z.number().min(1).max(10).optional(),
+  tackles: optRoundedInt(0, 300),
+  interceptions: optRoundedInt(0, 300),
+  clearances: optRoundedInt(0, 300),
+  corners: optRoundedInt(0, 100),
+  fouls: optRoundedInt(0, 100),
+  avgRating: z.number().min(0).max(10).optional(),
   playerRatings: z.array(playerRatingSchema).max(11).optional(),
   scoredGoals: z.array(goalEventSchema).max(30).optional(),
   concededGoals: z.array(goalEventSchema).max(30).optional(),
-  notes: z.string().trim().max(500).optional(),
+  notes: z.string().trim().max(2000).optional(),
 });
 
 export const analyzeBlockSchema = z.object({

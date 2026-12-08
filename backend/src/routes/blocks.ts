@@ -31,6 +31,13 @@ function parseSlotIndex(fieldname: string, fallbackSlot: number, maxSlots: numbe
   return Math.max(1, Math.min(maxSlots, fallbackSlot));
 }
 
+function formatZodIssues(issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>): string {
+  return issues
+    .slice(0, 4)
+    .map((issue) => `${issue.path.map(String).join('.') || 'field'}: ${issue.message}`)
+    .join('; ');
+}
+
 export function registerBlockRoutes(
   app: FastifyInstance,
   blockRepo: BlockRepository,
@@ -79,8 +86,9 @@ export function registerBlockRoutes(
   app.post<{ Params: { id: string } }>('/api/blocks/:id/matches', async (request, reply) => {
     const parsed = createMatchLogSchema.safeParse(request.body);
     if (!parsed.success) {
+      const summary = formatZodIssues(parsed.error.issues);
       return reply.code(400).send({
-        error: 'Invalid match log payload',
+        error: summary ? `Invalid match log payload (${summary})` : 'Invalid match log payload',
         details: parsed.error.flatten(),
       });
     }
@@ -103,8 +111,9 @@ export function registerBlockRoutes(
     async (request, reply) => {
       const parsed = createMatchLogSchema.safeParse(request.body);
       if (!parsed.success) {
+        const summary = formatZodIssues(parsed.error.issues);
         return reply.code(400).send({
-          error: 'Invalid match update payload',
+          error: summary ? `Invalid match update payload (${summary})` : 'Invalid match update payload',
           details: parsed.error.flatten(),
         });
       }

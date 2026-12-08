@@ -48,6 +48,7 @@ export function ExperimentsView({
     'stats'
   );
   const [submittingMatch, setSubmittingMatch] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedBlockId && blocks.length > 0) {
@@ -87,6 +88,7 @@ export function ExperimentsView({
   const openNewMatchModal = () => {
     setEditingMatch(null);
     setModalInitialTab('stats');
+    setMatchError(null);
     setIsLogModalOpen(true);
   };
 
@@ -96,12 +98,14 @@ export function ExperimentsView({
   ) => {
     setEditingMatch(match);
     setModalInitialTab(focusTab);
+    setMatchError(null);
     setIsLogModalOpen(true);
   };
 
   const handleSaveMatch = async (payload: MatchLogInput) => {
     if (!detail) return;
     setSubmittingMatch(true);
+    setMatchError(null);
     try {
       if (editingMatch) {
         const res = await updateMatchInBlock(detail.id, editingMatch.id, payload);
@@ -123,7 +127,9 @@ export function ExperimentsView({
         }
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Unable to save match log');
+      const msg = err instanceof Error ? err.message : 'Unable to save match log';
+      setMatchError(msg);
+      onNotify(msg);
     } finally {
       setSubmittingMatch(false);
     }
@@ -617,9 +623,11 @@ export function ExperimentsView({
               initialMatch={editingMatch}
               initialTab={modalInitialTab}
               submitting={submittingMatch}
+              errorMessage={matchError}
               onClose={() => {
                 setIsLogModalOpen(false);
                 setEditingMatch(null);
+                setMatchError(null);
               }}
               onSubmitMatch={handleSaveMatch}
             />

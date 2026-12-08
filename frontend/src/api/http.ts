@@ -25,8 +25,28 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
   if (!response.ok) {
     let errorMessage = `API ${response.status}: ${response.statusText}`;
     try {
-      const payload = (await response.json()) as { error?: string; message?: string };
+      const payload = (await response.json()) as {
+        error?: string;
+        message?: string;
+        details?: {
+          formErrors?: string[];
+          fieldErrors?: Record<string, string[] | undefined>;
+        };
+      };
       errorMessage = payload.message || payload.error || errorMessage;
+      const fieldIssues = payload.details?.fieldErrors
+        ? Object.entries(payload.details.fieldErrors)
+            .filter(([, msgs]) => Array.isArray(msgs) && msgs.length > 0)
+            .slice(0, 3)
+            .map(([field, msgs]) => `${field}: ${msgs![0]}`)
+        : [];
+      const formIssues = Array.isArray(payload.details?.formErrors)
+        ? payload.details.formErrors.slice(0, 2)
+        : [];
+      const extra = [...formIssues, ...fieldIssues].join('; ');
+      if (extra && !errorMessage.includes(extra)) {
+        errorMessage = `${errorMessage} (${extra})`;
+      }
     } catch {
       // Ignore JSON parse errors on non-JSON error responses.
     }
