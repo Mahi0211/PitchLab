@@ -78,14 +78,32 @@ export async function callGeminiGenerateContent(params: {
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
     for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: generationConfig ?? { temperature: 0.2 },
-        }),
-      });
+      const controller = new AbortController();
+      const timeoutHandle = setTimeout(() => controller.abort(), 90000);
+      let response: Response;
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: generationConfig ?? { temperature: 0.2 },
+          }),
+        });
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        lastReason = isAbort
+          ? `Gemini request timed out after 90s (${model}).`
+          : `Gemini network error (${model}): ${err instanceof Error ? err.message : 'Unknown error'}`;
+        if (attempt < retryDelays.length) {
+          await sleep(retryDelays[attempt]);
+          continue;
+        }
+        return { ok: false, reason: lastReason };
+      } finally {
+        clearTimeout(timeoutHandle);
+      }
 
       if (response.ok) {
         const payload = (await response.json()) as {

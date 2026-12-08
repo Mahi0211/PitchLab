@@ -18,15 +18,16 @@ import type { ScreenshotStorageService } from './screenshotStorageService.js';
 
 export const DEFAULT_ANALYST_PROMPT = `Act as a Senior eFootball Tactical Analyst, Football Data Scientist & Competitive Gameplay Coach.
 
-Your mission is to combine ALL THREE datasets in this experiment:
+Your mission is to synthesize ALL THREE datasets in this experiment into an executive, insight-first tactical coaching report:
 1. Locked Formation, 20-Zone positioning, roles, skills, individual instructions, and Team Playstyle.
-2. 10-Match Scorecard results (W/D/L trajectory, GF/GA, opponent formations, written notes).
-3. All extracted eFootball in-game Analysis screenshots (Dribbling, Defending, Shooting, Goal Type, Passing, Special Controls) including "You" vs Div. 4/3/2/1 bar comparisons.
+2. 10-Match Scorecard results (W/D/L trajectory, GF/GA trends, opponent shapes).
+3. Extracted eFootball Analysis screenshots (Dribbling, Defending, Shooting, Goal Type, Passing, Special Controls) with "You" vs Div. 4/3/2/1 bar benchmarks.
 
-Key analytical rules:
-- Explain WHY the formation wins early or drops off later, HOW command habits (Dash %, Stunning Shot %, Low Through Ball %, Call for Pressure, Cursor Change, Match-up %) interact with the formation & playstyle, and WHAT tactical, instruction, or gameplay adjustments will improve results next experiment.
-- Do NOT repeat generic stats without tactical interpretation. Cross-correlate multiple signals across screenshots and match outcomes.
-- Never fabricate missing numbers, never confuse Div. 1-4 bars with the player's own stats, and clearly state when a defensive or match conclusion is limited by missing screens.`;
+Strict presentation & reasoning rules:
+- NEVER regurgitate, list back, or summarize the raw match-by-match table, formation roster list, or raw screenshot percentages the user already submitted. Treat the inputs as known context and jump straight into WHY results happened and WHAT to change.
+- Cross-correlate command habits (Dash %, Match-up %, Stunning Shot %, Low Through Ball %, Call for Pressure, Cursor Change) with conceded goals and playstyle structure.
+- Separate measured facts from tactical hypotheses, never invent missing numbers, and flag missing screenshot areas concisely only when relevant to a diagnosis.
+- Format your response in clean, scannable Markdown (concise headings, targeted callouts, concrete role/instruction tweaks).`;
 
 const optStr = z.union([z.string(), z.null(), z.undefined()]).transform((v) =>
   typeof v === 'string' && v.trim() ? v.trim() : undefined
@@ -1076,61 +1077,44 @@ export async function generateTacticalAnalysis(params: {
     const tacticalBrief = buildReadableTacticalBrief(block);
 
     const prompt = [
-      '=== USER-CONFIGURED ANALYST TRAINING PROMPT ===',
+      '=== USER-CONFIGURED ANALYST TRAINING PROMPT (PRIMARY DIRECTIVE) ===',
       activeAnalystInstructions,
       '',
-      '=== COMPLETE EXPERIMENT DATASET (3 COMBINED SOURCES) ===',
+      '=== COMPLETE EXPERIMENT DATASET (INTERNAL CONTEXT — DO NOT PARROT RAW TABLES BACK) ===',
       tacticalBrief,
       '',
       preliminary
-        ? 'EVALUATION STATUS: Interim Preliminary Preview (<10 matches). Note limited sample caveats.'
-        : 'EVALUATION STATUS: Completed 10/10 Experiment. Deliver a deep, specific club-grade evaluation connecting ALL 3 sources.',
+        ? 'EVALUATION STATUS: Interim Preliminary Preview (<10 matches). Note limited sample caveats briefly.'
+        : 'EVALUATION STATUS: Completed 10/10 Experiment. Follow EVERY rule, section, and tone requested in the User Training Prompt above.',
       focus ? `SPECIFIC FOCUS REQUESTED BY USER: "${focus}"` : '',
       '',
-      'OUTPUT INSTRUCTIONS:',
-      'Respond ONLY with a single valid JSON object. Do NOT echo raw M1-M10 match tables unnecessarily—focus deeply on tactical reasoning using the actual percentages, formation slots, zones, and results above:',
+      'STRICT REPORT EFFICIENCY RULES:',
+      '1. DO NOT repeat raw M1-M10 scorecards, roster dumps, or raw metric tables the user already gave you — only cite specific figures INSIDE causal tactical insights (e.g. explaining WHY conceding accelerated or WHICH habit clashes with Div. 1 benchmarks).',
+      '2. Spend 85%+ of your output inside "customPromptResponse", strictly following the structure, criteria, and depth specified by the User Training Prompt above using clean Markdown (## Headings, concise bullet points, bold emphasis, small Markdown comparison tables where helpful).',
+      '',
+      'Respond ONLY with a single valid JSON object matching this compact schema:',
       '{',
-      '  "customPromptResponse": "Markdown narrative directly answering the User Training Prompt above using the exact data (rich, deep, concrete tactical report with clear headings matching any requested structure)",',
-      '  "summary": "2-3 sentence executive synthesis referencing exact results + key screenshot insights",',
-      '  "strengths": ["3-5 concrete evidence-backed strengths"],',
-      '  "weaknesses": ["3-5 concrete evidence-backed weaknesses"],',
-      '  "keyTacticalProblems": ["2-4 root tactical bottlenecks"],',
-      '  "aiInferences": ["2-4 hypotheses separating correlation vs causation"],',
-      '  "sections": {',
-      '    "executiveSummary": "...",',
-      '    "formationOverview": "...",',
-      '    "tenMatchResultsAnalysis": "...",',
-      '    "screenshotExtractionSummary": "...",',
-      '    "attackingPerformance": "...",',
-      '    "defensivePerformance": "...",',
-      '    "midfieldPerformanceAnalysis": "...",',
-      '    "specialControlsAndHabitsAnalysis": "...",',
-      '    "positionalPlay20ZoneAnalysis": "...",',
-      '    "playerPerformanceReview": "...",',
-      '    "goalsScoredAndConcededAnalysis": "...",',
-      '    "experimentComparisonSummary": "...",',
-      '    "suggestedNextExperiment": "...",',
-      '    "overallVerdict": "..."',
-      '  },',
+      '  "customPromptResponse": "Complete, scannable Markdown coaching report obeying the User Training Prompt above with zero raw-data repetition.",',
+      '  "summary": "2 crisp sentences: core tactical verdict and primary adjustment needed",',
+      '  "strengths": ["2-4 highest-impact genuine tactical strengths"],',
+      '  "weaknesses": ["2-4 highest-impact tactical vulnerabilities"],',
       '  "scorecard": [',
-      '    { "category": "Attacking Performance", "score": 0-100|null, "basis": "data_derived|ai_assessed|insufficient_data", "reasoning": "..." },',
-      '    { "category": "Defensive Stability", ... },',
-      '    { "category": "Midfield Control", ... },',
-      '    { "category": "Passing Efficiency", ... },',
-      '    { "category": "Goal-Scoring Efficiency", ... },',
-      '    { "category": "Tactical Consistency", ... },',
-      '    { "category": "Overall Formation Suitability", ... }',
+      '    { "category": "Attacking Performance", "score": 0-100|null, "basis": "data_derived|ai_assessed|insufficient_data", "reasoning": "1 crisp sentence" },',
+      '    { "category": "Defensive Stability", "score": 0-100|null, "basis": "...", "reasoning": "..." },',
+      '    { "category": "Midfield Control", "score": 0-100|null, "basis": "...", "reasoning": "..." },',
+      '    { "category": "Passing Efficiency", "score": 0-100|null, "basis": "...", "reasoning": "..." },',
+      '    { "category": "Goal-Scoring Efficiency", "score": 0-100|null, "basis": "...", "reasoning": "..." },',
+      '    { "category": "Tactical Consistency", "score": 0-100|null, "basis": "...", "reasoning": "..." },',
+      '    { "category": "Overall Formation Suitability", "score": 0-100|null, "basis": "...", "reasoning": "..." }',
       '  ],',
       '  "priorityRecommendations": [',
       '    { "priorityLevel": 1|2|3, "priorityLabel": "Critical Improvement|Tactical Improvement|Optional Experiment", "title": "...", "whatToChange": "...", "whyNeeded": "...", "weaknessAddressed": "...", "expectedImprovement": "...", "howToVerify": "...", "targetZoneId": 1..20, "recommendedRoles": ["DMF"] }',
       '  ],',
       '  "finalVerdictChecklist": {',
-      '    "suitableForPlaystyle": "...",',
-      '    "shouldContinueUsing": "...",',
-      '    "biggestStrengths": ["..."],',
-      '    "biggestWeakness": "...",',
-      '    "topThreeImprovements": ["..."],',
-      '    "worthTestingAlternative": "..."',
+      '    "suitableForPlaystyle": "concise verdict",',
+      '    "shouldContinueUsing": "concise yes/no/condition",',
+      '    "biggestWeakness": "1 sentence",',
+      '    "worthTestingAlternative": "concrete next test"',
       '  }',
       '}',
     ]
@@ -1162,7 +1146,7 @@ export async function generateTacticalAnalysis(params: {
       generationConfig: {
         responseMimeType: 'application/json',
         temperature: 0.3,
-        maxOutputTokens: 8192,
+        maxOutputTokens: 16384,
       },
     });
 
@@ -1225,7 +1209,11 @@ export async function generateTacticalAnalysis(params: {
       ...(g.sections?.suggestedNextExperiment
         ? { suggestedNextExperiment: g.sections.suggestedNextExperiment }
         : {}),
-      ...(g.sections?.overallVerdict ? { overallVerdict: g.sections.overallVerdict } : {}),
+      ...(g.sections?.overallVerdict
+        ? { overallVerdict: g.sections.overallVerdict }
+        : g.summary
+          ? { overallVerdict: g.summary }
+          : {}),
       ...(g.strengths?.length ? { strengths: g.strengths } : {}),
       ...(g.weaknesses?.length ? { weaknesses: g.weaknesses } : {}),
       ...(g.keyTacticalProblems?.length ? { keyTacticalProblems: g.keyTacticalProblems } : {}),

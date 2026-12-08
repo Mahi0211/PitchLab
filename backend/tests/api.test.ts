@@ -582,6 +582,38 @@ describe('PitchLab Node.js API', () => {
     });
     assert.equal(deleteRes.statusCode, 200);
     assert.equal(deleteRes.json().deleted, true);
+
+    // 550-line (~30k character) prompt saves cleanly; >65k rejects cleanly
+    const largePrompt = Array.from(
+      { length: 550 },
+      (_, idx) => `Rule ${idx + 1}: Analyze tactical pattern without repeating raw user inputs.`
+    ).join('\n');
+    const largeCreateRes = await app.inject({
+      method: 'POST',
+      url: '/api/prompts',
+      payload: {
+        name: '550-Line Tactical Rubric',
+        systemPrompt: largePrompt,
+      },
+    });
+    assert.equal(largeCreateRes.statusCode, 201);
+    assert.equal(largeCreateRes.json().prompt.systemPrompt.length, largePrompt.length);
+
+    const largeDeleteRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/prompts/${largeCreateRes.json().prompt.id}`,
+    });
+    assert.equal(largeDeleteRes.statusCode, 200);
+
+    const oversizedRes = await app.inject({
+      method: 'POST',
+      url: '/api/prompts',
+      payload: {
+        name: 'Oversized Prompt',
+        systemPrompt: 'x'.repeat(65001),
+      },
+    });
+    assert.equal(oversizedRes.statusCode, 400);
   });
 
   it('merges partial Gemini synthesis with customPromptResponse and surfaces fallback reasons', async () => {

@@ -149,14 +149,14 @@ export const analyzeBlockSchema = z.object({
   previousBlockId: z.string().trim().min(1).optional(),
   focus: z.string().trim().max(400).optional(),
   preliminary: z.boolean().optional(),
-  customPrompt: z.string().trim().max(12000).optional(),
+  customPrompt: z.string().trim().max(65000).optional(),
   promptId: z.string().trim().min(1).optional(),
   promptName: z.string().trim().max(80).optional(),
 });
 
 export const upsertPromptSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  systemPrompt: z.string().trim().min(10).max(12000),
+  systemPrompt: z.string().trim().min(10).max(65000),
 });
 
 export const screenshotScreenTypeSchema = z.enum([
