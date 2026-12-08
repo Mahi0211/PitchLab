@@ -190,13 +190,29 @@ export type ConcedeCause =
 export type PlayerPerformanceTag = 'standout' | 'neutral' | 'underperformed';
 
 export type ScreenshotScreenType =
-  | 'match_record'
+  | 'dribbling'
+  | 'special_controls'
+  | 'goal_type'
+  | 'conceded_goal_type'
+  | 'passing'
   | 'attacking'
   | 'possession_passing'
   | 'defensive'
   | 'heatmap_zones'
+  | 'match_record'
   | 'player_ratings'
   | 'unknown';
+
+export type ScreenshotScope = 'last_10_matches' | 'single_match' | 'unknown';
+
+export interface ExtractedScreenshotEntry {
+  key: string;
+  label: string;
+  value: number | string | null;
+  unit?: string;
+  divisionComparison?: string;
+  uncertain?: boolean;
+}
 
 export interface GoalEvent {
   minute?: number;
@@ -326,7 +342,12 @@ export interface BlockScreenshotRecord {
   mimeType: string;
   sizeBytes: number;
   screenType: ScreenshotScreenType;
+  screenTitle: string;
+  scope: ScreenshotScope;
+  matchNumber: number | null;
   confidence: 'high' | 'medium' | 'low' | null;
+  entries: ExtractedScreenshotEntry[];
+  divisionBenchmarks: string[];
   extractedMetrics: Record<string, unknown> | null;
   discrepancies: string[];
   clarificationQuestions: string[];
@@ -377,6 +398,39 @@ export interface ReportEvidenceProvenance {
   missingDataWarnings: string[];
 }
 
+export interface ScorecardCategory {
+  category: string;
+  score: number | null;
+  basis: 'data_derived' | 'ai_assessed' | 'insufficient_data';
+  reasoning: string;
+}
+
+export interface MatchBreakdownItem {
+  matchNumber: number;
+  result: MatchResult;
+  scoreline: string;
+  opponent: string;
+  opponentFormation: string;
+  extractedStatsSummary: string;
+  attackingPattern: string;
+  defensivePattern: string;
+  observation: string;
+  assessment: string;
+}
+
+export interface PriorityRecommendation {
+  priorityLevel: 1 | 2 | 3;
+  priorityLabel: 'Critical Improvement' | 'Tactical Improvement' | 'Optional Experiment';
+  title: string;
+  whatToChange: string;
+  whyNeeded: string;
+  weaknessAddressed: string;
+  expectedImprovement: string;
+  howToVerify: string;
+  targetZoneId?: number;
+  recommendedRoles?: string[];
+}
+
 export interface ClubTacticalReport {
   isPreliminary: boolean;
   evidence: ReportEvidenceProvenance;
@@ -384,8 +438,11 @@ export interface ClubTacticalReport {
     executiveSummary: string;
     formationOverview: string;
     tenMatchResultsAnalysis: string;
+    screenshotExtractionSummary: string;
     attackingPerformance: string;
     defensivePerformance: string;
+    midfieldPerformanceAnalysis: string;
+    specialControlsAndHabitsAnalysis: string;
     positionalPlay20ZoneAnalysis: string;
     playerPerformanceReview: string;
     goalsScoredAndConcededAnalysis: string;
@@ -395,6 +452,17 @@ export interface ClubTacticalReport {
     keyTacticalProblems: string[];
     suggestedNextExperiment: string;
     overallVerdict: string;
+  };
+  scorecard: ScorecardCategory[];
+  matchBreakdown: MatchBreakdownItem[];
+  priorityRecommendations: PriorityRecommendation[];
+  finalVerdictChecklist: {
+    suitableForPlaystyle: string;
+    shouldContinueUsing: string;
+    biggestStrengths: string[];
+    biggestWeakness: string;
+    topThreeImprovements: string[];
+    worthTestingAlternative: string;
   };
   recommendations: SixPartRecommendation[];
 }

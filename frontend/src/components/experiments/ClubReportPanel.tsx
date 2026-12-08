@@ -6,6 +6,7 @@ import type {
   MatchBlockListItem,
   TacticalAnalysisReport,
 } from '../../types/formation';
+import { ExperimentGraphs } from './ExperimentGraphs';
 
 interface ClubReportPanelProps {
   block: MatchBlockDetail;
@@ -25,27 +26,34 @@ function buildMarkdownReport(block: MatchBlockDetail, report: TacticalAnalysisRe
     `# PitchLab Club Tactical Report — ${block.name}`,
     `**Formation:** ${block.formationName} | **Playstyle:** ${block.teamTactics.teamPlaystyle} | **Mode:** ${r.isPreliminary ? 'Interim Preview' : 'Completed 10/10'}`,
     '',
-    `## 1. Executive Summary\n${s.executiveSummary}`,
-    `## 2. Formation & Team Instructions Overview\n${s.formationOverview}`,
+    `## 1. Experiment Overview\n${s.executiveSummary}`,
+    `## 2. Formation and Playstyle Details\n${s.formationOverview}`,
     `## 3. 10-Match Results Summary\n${s.tenMatchResultsAnalysis}`,
-    `## 4. Attacking Performance\n${s.attackingPerformance}`,
-    `## 5. Defensive Performance\n${s.defensivePerformance}`,
-    `## 6. 20-Zone Positional Play Analysis\n${s.positionalPlay20ZoneAnalysis}`,
-    `## 7. Player Performance Review\n${s.playerPerformanceReview}`,
-    `## 8. Goals Scored vs Conceded Analysis\n${s.goalsScoredAndConcededAnalysis}`,
-    `## 9. Experiment Comparison Summary\n${s.experimentComparisonSummary}`,
-    `## 10. Strengths\n${s.strengths.map((x) => `- ${x}`).join('\n')}`,
-    `## 11. Weaknesses\n${s.weaknesses.map((x) => `- ${x}`).join('\n')}`,
-    `## 12. Key Tactical Problems\n${s.keyTacticalProblems.map((x) => `- ${x}`).join('\n')}`,
-    `## 13. Suggested Adjustments (6-Part Evidence Cards)\n${r.recommendations
+    `## 4. Screenshot Extraction Summary\n${s.screenshotExtractionSummary}`,
+    `## 5. Attacking Performance Analysis\n${s.attackingPerformance}`,
+    `## 6. Defensive Performance Analysis\n${s.defensivePerformance}`,
+    `## 7. Midfield Performance Analysis\n${s.midfieldPerformanceAnalysis}`,
+    `## 8. Special Controls & Habits Analysis\n${s.specialControlsAndHabitsAnalysis}`,
+    `## 9. Match-by-Match Breakdown\n${r.matchBreakdown
       .map(
-        (rec, i) =>
-          `### ${i + 1}. [${rec.priority.toUpperCase()}] ${rec.title}\n- **What to Change:** ${rec.whatToChange}\n- **Why Needed:** ${rec.whyNeeded}\n- **Supporting Data:** ${rec.supportingEvidence}\n- **Affected Players/Zones:** ${rec.affectedPlayersAndZones}\n- **Expected Upside:** ${rec.expectedUpside}\n- **Potential Trade-Off:** ${rec.potentialTradeOff}`
+        (m) =>
+          `- **M${m.matchNumber} (${m.result} ${m.scoreline} vs ${m.opponent})**: ${m.assessment} Obs: ${m.observation}`
+      )
+      .join('\n')}`,
+    `## 11. Formation Suitability Scorecard\n| Category | Score | Basis | Reasoning |\n|---|---|---|---|\n${r.scorecard
+      .map(
+        (c) =>
+          `| ${c.category} | ${c.score !== null ? `${c.score}/100` : 'Insufficient Data'} | ${c.basis} | ${c.reasoning} |`
+      )
+      .join('\n')}`,
+    `## 12. Major Tactical Weaknesses\n${s.weaknesses.map((x) => `- ${x}`).join('\n')}`,
+    `## 13. Recommended Improvements\n${r.priorityRecommendations
+      .map(
+        (rec) =>
+          `### Priority ${rec.priorityLevel} (${rec.priorityLabel}): ${rec.title}\n- **What:** ${rec.whatToChange}\n- **Why:** ${rec.whyNeeded}\n- **Weakness Addressed:** ${rec.weaknessAddressed}\n- **Expected Improvement:** ${rec.expectedImprovement}\n- **How to Verify:** ${rec.howToVerify}`
       )
       .join('\n\n')}`,
-    `## 14. Suggested Next Experiment & Verdict\n${s.suggestedNextExperiment}\n\n**Verdict:** ${s.overallVerdict}`,
-    '',
-    `### Evidence Provenance\n**Confirmed Stats:**\n${r.evidence.confirmedStats.map((x) => `- ${x}`).join('\n')}\n\n**User Observations:**\n${r.evidence.userObservations.map((x) => `- ${x}`).join('\n')}\n\n**AI Inferences:**\n${r.evidence.aiInferences.map((x) => `- ${x}`).join('\n')}`,
+    `## 14. Final Verdict\n- **Suitable for Playstyle:** ${r.finalVerdictChecklist.suitableForPlaystyle}\n- **Continue Using:** ${r.finalVerdictChecklist.shouldContinueUsing}\n- **Overall:** ${s.overallVerdict}`,
   ].join('\n\n');
 }
 
@@ -92,7 +100,7 @@ export function ClubReportPanel({
       onNotify(
         preliminary
           ? 'Generated Interim Preview Report'
-          : 'Unlocked Completed 10/10 Club Tactical Report'
+          : 'Generated Combined 10/10 Club Tactical Intelligence Report'
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Unable to generate tactical report');
@@ -108,13 +116,12 @@ export function ClubReportPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-headline text-title-sm text-dark-on-surface">
-              Club-Level Tactical Evaluation ({block.summary.matchesPlayed}/{block.targetMatches}{' '}
-              Matches)
+              Combined Tactical Intelligence &amp; 14-Section Report ({block.summary.matchesPlayed}/
+              {block.targetMatches} Matches · {block.screenshots.length} Screens)
             </h3>
             <p className="font-body text-body-sm text-dark-on-surface-variant">
-              {isCompleted
-                ? 'All 10 matches logged. Final Club Tactical Report is unlocked.'
-                : 'Matches 1–9 show interim trends. Complete 10/10 matches to unlock the full final report.'}
+              Synthesizes locked formation &amp; instructions + 10-match results + extracted eFootball
+              Analysis screenshots. Regenerate anytime after verifying more screenshots.
             </p>
           </div>
 
@@ -180,13 +187,13 @@ export function ClubReportPanel({
 
           <label className="flex flex-col gap-1">
             <span className="font-label text-[10px] text-dark-on-surface-variant uppercase">
-              Evaluation Focus (Optional)
+              Analyst Focus Question (Optional)
             </span>
             <input
               type="text"
               value={focus}
               onChange={(e) => setFocus(e.target.value)}
-              placeholder="e.g. Zone 7 transition defense & striker link-up"
+              placeholder="e.g. Why did my last 5 matches drop off against stronger opponents?"
               className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
             />
           </label>
@@ -199,7 +206,7 @@ export function ClubReportPanel({
                 onClick={() => handleGenerate(true)}
                 className="px-3 py-1.5 rounded bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container font-label text-label-sm font-semibold disabled:opacity-50"
               >
-                {generating ? 'Generating...' : 'Interim Preview'}
+                {generating ? 'Analyzing...' : 'Interim Preview'}
               </button>
             )}
             <button
@@ -208,12 +215,16 @@ export function ClubReportPanel({
               onClick={() => handleGenerate(false)}
               title={
                 isCompleted
-                  ? 'Generate completed 10/10 report'
+                  ? 'Generate or regenerate combined 10/10 tactical report'
                   : `Log ${block.targetMatches - block.summary.matchesPlayed} more match(es) to unlock`
               }
               className="px-3 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold disabled:opacity-45"
             >
-              {generating ? 'Analyzing...' : 'Generate 10/10 Final Report'}
+              {generating
+                ? 'Analyzing All Sources...'
+                : analysis && isCompleted
+                  ? 'Regenerate 10/10 Report'
+                  : 'Generate 10/10 Final Report'}
             </button>
           </div>
         </div>
@@ -221,16 +232,16 @@ export function ClubReportPanel({
 
       {!analysis ? (
         <div className="bg-dark-surface-dim border border-dark-outline-variant rounded-md p-gutter-xl text-center font-body text-body-sm text-dark-on-surface-variant">
-          Log matches ({block.summary.matchesPlayed}/{block.targetMatches} done) and click{' '}
-          <strong>{isCompleted ? 'Generate 10/10 Final Report' : 'Interim Preview'}</strong> to
-          create your structured Club Tactical Report.
+          Your {block.summary.matchesPlayed}/{block.targetMatches} match results and{' '}
+          {block.screenshots.length} uploaded Analysis screenshot(s) are ready. Click{' '}
+          <strong>{isCompleted ? 'Generate 10/10 Final Report' : 'Interim Preview'}</strong> above.
         </div>
       ) : (
-        <div className="flex flex-col gap-gutter-md">
+        <div className="flex flex-col gap-gutter-lg">
           {/* Status + Provider */}
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
             <span className="px-2.5 py-0.5 rounded-full bg-dark-primary-container text-dark-on-primary-container">
-              Provider: {analysis.provider.toUpperCase()}
+              Analyst Engine: {analysis.provider.toUpperCase()}
             </span>
             <span
               className={`px-2.5 py-0.5 rounded-full ${
@@ -252,7 +263,7 @@ export function ClubReportPanel({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-sm">
                 <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-3 flex flex-col gap-1">
                   <span className="font-label text-[11px] text-dark-primary uppercase font-semibold">
-                    Confirmed Stats ({structured.evidence.confirmedStats.length})
+                    Confirmed Data Points ({structured.evidence.confirmedStats.length})
                   </span>
                   {structured.evidence.confirmedStats.map((line, i) => (
                     <span key={i} className="font-body text-body-sm text-dark-on-surface">
@@ -274,7 +285,7 @@ export function ClubReportPanel({
                   </div>
                   <div className="flex flex-col gap-1 border-t border-dark-outline-variant pt-2">
                     <span className="font-label text-[11px] text-dark-on-primary-container uppercase font-semibold">
-                      AI Inferences (Correlation vs Causation)
+                      AI Tactical Inferences (Separated from Raw Data)
                     </span>
                     {structured.evidence.aiInferences.map((line, i) => (
                       <span key={i} className="font-body text-body-sm text-dark-on-surface-variant">
@@ -288,7 +299,7 @@ export function ClubReportPanel({
               {structured.evidence.missingDataWarnings.length > 0 && (
                 <div className="bg-dark-secondary-container/35 border border-[#6E4B14] rounded p-3 flex flex-col gap-1">
                   <span className="font-label text-[11px] text-dark-on-secondary-container uppercase font-semibold">
-                    Missing / Unverified Data Notices
+                    Evidence Gaps &amp; Unverified Data Notices
                   </span>
                   {structured.evidence.missingDataWarnings.map((w, i) => (
                     <span key={i} className="font-body text-body-sm text-dark-on-surface">
@@ -298,30 +309,113 @@ export function ClubReportPanel({
                 </div>
               )}
 
-              {/* 14-Section Narrative Grid */}
+              {/* 11. Formation Suitability Scorecard (/100) */}
+              {structured.scorecard && structured.scorecard.length > 0 && (
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-2">
+                  <h4 className="font-headline text-title-sm text-dark-on-surface">
+                    11. Formation Suitability Scorecard
+                  </h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-body-sm">
+                      <thead>
+                        <tr className="border-b border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant uppercase">
+                          <th className="py-2 px-2.5">Category</th>
+                          <th className="py-2 px-2.5 w-28">Score</th>
+                          <th className="py-2 px-2.5 w-36">Basis</th>
+                          <th className="py-2 px-2.5">Reasoning</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {structured.scorecard.map((row) => (
+                          <tr
+                            key={row.category}
+                            className="border-b border-dark-outline-variant/60 last:border-b-0"
+                          >
+                            <td className="py-2 px-2.5 font-semibold text-dark-on-surface">
+                              {row.category}
+                            </td>
+                            <td className="py-2 px-2.5 font-mono tabular-nums">
+                              {row.score !== null ? (
+                                <span
+                                  className={
+                                    row.score >= 70
+                                      ? 'text-dark-primary font-bold'
+                                      : row.score >= 50
+                                        ? 'text-dark-secondary font-bold'
+                                        : 'text-dark-tertiary font-bold'
+                                  }
+                                >
+                                  {row.score}/100
+                                </span>
+                              ) : (
+                                <span className="text-dark-on-surface-variant">N/A</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-full font-mono text-[10px] ${
+                                  row.basis === 'data_derived'
+                                    ? 'bg-[#12291E] text-dark-primary'
+                                    : row.basis === 'ai_assessed'
+                                      ? 'bg-dark-secondary-container text-dark-on-secondary-container'
+                                      : 'bg-dark-surface-dim text-dark-on-surface-variant'
+                                }`}
+                              >
+                                {row.basis === 'data_derived'
+                                  ? 'Data-Derived'
+                                  : row.basis === 'ai_assessed'
+                                    ? 'AI-Assessed'
+                                    : 'Insufficient Data'}
+                              </span>
+                            </td>
+                            <td className="py-2 px-2.5 text-dark-on-surface-variant">
+                              {row.reasoning}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* 14-Section Tactical Analysis Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-sm">
                 {(
                   [
-                    ['1. Executive Summary', structured.sections.executiveSummary],
-                    ['2. Formation & Tactical Setup', structured.sections.formationOverview],
-                    ['3. 10-Match Results Breakdown', structured.sections.tenMatchResultsAnalysis],
-                    ['4. Attacking Performance', structured.sections.attackingPerformance],
-                    ['5. Defensive Performance', structured.sections.defensivePerformance],
+                    ['1. Experiment Overview', structured.sections.executiveSummary],
+                    ['2. Formation & Playstyle Details', structured.sections.formationOverview],
+                    ['3. 10-Match Results Summary', structured.sections.tenMatchResultsAnalysis],
                     [
-                      '6. 20-Zone Positional Play Analysis',
+                      '4. Screenshot Extraction Summary',
+                      structured.sections.screenshotExtractionSummary,
+                    ],
+                    ['5. Attacking Performance Analysis', structured.sections.attackingPerformance],
+                    ['6. Defensive Performance Analysis', structured.sections.defensivePerformance],
+                    [
+                      '7. Midfield Performance Analysis',
+                      structured.sections.midfieldPerformanceAnalysis,
+                    ],
+                    [
+                      '8. Special Controls & Habits Analysis',
+                      structured.sections.specialControlsAndHabitsAnalysis,
+                    ],
+                    [
+                      '20-Zone Positional Play Summary',
                       structured.sections.positionalPlay20ZoneAnalysis,
                     ],
-                    ['7. Player Performance Review', structured.sections.playerPerformanceReview],
                     [
-                      '8. Goals Scored & Conceded Analysis',
+                      'Goals Scored vs Conceded Breakdown',
                       structured.sections.goalsScoredAndConcededAnalysis,
                     ],
                     [
-                      '9. Experiment Comparison Summary',
+                      'Player Performance Overview',
+                      structured.sections.playerPerformanceReview,
+                    ],
+                    [
+                      'Experiment Comparison Summary',
                       structured.sections.experimentComparisonSummary,
                     ],
-                    ['13. Suggested Next Experiment', structured.sections.suggestedNextExperiment],
-                    ['14. Overall Verdict', structured.sections.overallVerdict],
                   ] as const
                 ).map(([heading, content]) => (
                   <article
@@ -329,15 +423,71 @@ export function ClubReportPanel({
                     className="bg-dark-surface-container border border-dark-outline-variant rounded p-3 flex flex-col gap-1"
                   >
                     <h4 className="font-headline text-label-lg text-dark-primary">{heading}</h4>
-                    <p className="font-body text-body-sm text-dark-on-surface">{content}</p>
+                    <p className="font-body text-body-sm text-dark-on-surface leading-relaxed">
+                      {content}
+                    </p>
                   </article>
                 ))}
               </div>
 
-              {/* 10 / 11 / 12 Lists */}
+              {/* 9. Match-by-Match Breakdown Table */}
+              {structured.matchBreakdown && structured.matchBreakdown.length > 0 && (
+                <div className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-2">
+                  <h4 className="font-headline text-title-sm text-dark-on-surface">
+                    9. Match-by-Match Tactical Breakdown
+                  </h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-body-sm">
+                      <thead>
+                        <tr className="border-b border-dark-outline-variant font-label text-[10px] text-dark-on-surface-variant uppercase">
+                          <th className="py-1.5 px-2">Match</th>
+                          <th className="py-1.5 px-2">Score</th>
+                          <th className="py-1.5 px-2">Opponent</th>
+                          <th className="py-1.5 px-2">Stats</th>
+                          <th className="py-1.5 px-2">Assessment &amp; Observations</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {structured.matchBreakdown.map((m) => (
+                          <tr
+                            key={m.matchNumber}
+                            className="border-b border-dark-outline-variant/60 last:border-b-0"
+                          >
+                            <td className="py-1.5 px-2 font-mono text-dark-primary">
+                              M{m.matchNumber}
+                            </td>
+                            <td className="py-1.5 px-2 font-mono font-semibold">
+                              {m.result} {m.scoreline}
+                            </td>
+                            <td className="py-1.5 px-2 text-dark-on-surface">
+                              {m.opponent} ({m.opponentFormation})
+                            </td>
+                            <td className="py-1.5 px-2 font-mono text-[11px] text-dark-on-surface-variant">
+                              {m.extractedStatsSummary}
+                            </td>
+                            <td className="py-1.5 px-2 text-dark-on-surface-variant">
+                              <div>{m.assessment}</div>
+                              {m.observation !== 'No observation recorded' && (
+                                <div className="text-[11px] text-dark-secondary">
+                                  &ldquo;{m.observation}&rdquo;
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* 10. Interactive Graphs & Extracted Screenshot Charts */}
+              <ExperimentGraphs block={block} />
+
+              {/* 12. Weaknesses + Strengths */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm">
                 <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-3 flex flex-col gap-1">
-                  <h4 className="font-headline text-label-lg text-dark-primary">10. Strengths</h4>
+                  <h4 className="font-headline text-label-lg text-dark-primary">Strengths</h4>
                   {structured.sections.strengths.map((item, i) => (
                     <span key={i} className="font-body text-body-sm text-dark-on-surface">
                       • {item}
@@ -345,7 +495,9 @@ export function ClubReportPanel({
                   ))}
                 </div>
                 <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-3 flex flex-col gap-1">
-                  <h4 className="font-headline text-label-lg text-dark-secondary">11. Weaknesses</h4>
+                  <h4 className="font-headline text-label-lg text-dark-secondary">
+                    12. Major Tactical Weaknesses
+                  </h4>
                   {structured.sections.weaknesses.map((item, i) => (
                     <span key={i} className="font-body text-body-sm text-dark-on-surface">
                       • {item}
@@ -354,7 +506,7 @@ export function ClubReportPanel({
                 </div>
                 <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-3 flex flex-col gap-1">
                   <h4 className="font-headline text-label-lg text-dark-tertiary">
-                    12. Key Tactical Problems
+                    Core Tactical Problems
                   </h4>
                   {structured.sections.keyTacticalProblems.map((item, i) => (
                     <span key={i} className="font-body text-body-sm text-dark-on-surface">
@@ -364,63 +516,100 @@ export function ClubReportPanel({
                 </div>
               </div>
 
-              {/* 6-Part Recommendations */}
-              <div className="flex flex-col gap-gutter-sm">
-                <h4 className="font-headline text-title-sm text-dark-on-surface">
-                  6-Part Evidenced Tactical Recommendations
-                </h4>
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-sm">
-                  {structured.recommendations.map((rec, i) => (
-                    <article
-                      key={i}
-                      className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1.5 text-body-sm"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h5 className="font-headline text-title-sm text-dark-on-surface">
-                          {rec.title}
-                        </h5>
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-mono text-[10px] uppercase ${
-                            rec.priority === 'high'
-                              ? 'bg-dark-tertiary-container/40 text-dark-tertiary'
-                              : rec.priority === 'medium'
-                                ? 'bg-dark-secondary-container text-dark-on-secondary-container'
-                                : 'bg-dark-primary-container text-dark-on-primary-container'
-                          }`}
+              {/* 13. Priority 1 / 2 / 3 Recommended Improvements */}
+              {structured.priorityRecommendations &&
+                structured.priorityRecommendations.length > 0 && (
+                  <div className="flex flex-col gap-gutter-sm">
+                    <h4 className="font-headline text-title-sm text-dark-on-surface">
+                      13. Recommended Improvements (Priority 1–3)
+                    </h4>
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-gutter-sm">
+                      {structured.priorityRecommendations.map((rec, i) => (
+                        <article
+                          key={i}
+                          className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1.5 text-body-sm"
                         >
-                          {rec.priority} · Z{rec.targetZoneId}
-                        </span>
-                      </div>
-                      <p>
-                        <strong className="text-dark-primary">1. What to change:</strong>{' '}
-                        {rec.whatToChange}
-                      </p>
-                      <p>
-                        <strong className="text-dark-on-surface-variant">2. Why needed:</strong>{' '}
-                        {rec.whyNeeded}
-                      </p>
-                      <p>
-                        <strong className="text-dark-on-surface-variant">3. Supporting data:</strong>{' '}
-                        {rec.supportingEvidence}
-                      </p>
-                      <p>
-                        <strong className="text-dark-on-surface-variant">
-                          4. Players &amp; zones:
-                        </strong>{' '}
-                        {rec.affectedPlayersAndZones} ({rec.recommendedRoles.join(', ')})
-                      </p>
-                      <p>
-                        <strong className="text-dark-primary">5. Expected upside:</strong>{' '}
-                        {rec.expectedUpside}
-                      </p>
-                      <p>
-                        <strong className="text-dark-secondary">6. Potential trade-off:</strong>{' '}
-                        {rec.potentialTradeOff}
-                      </p>
-                    </article>
-                  ))}
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold ${
+                                rec.priorityLevel === 1
+                                  ? 'bg-dark-tertiary-container/40 text-dark-tertiary'
+                                  : rec.priorityLevel === 2
+                                    ? 'bg-dark-secondary-container text-dark-on-secondary-container'
+                                    : 'bg-dark-primary-container text-dark-on-primary-container'
+                              }`}
+                            >
+                              Priority {rec.priorityLevel} · {rec.priorityLabel}
+                            </span>
+                          </div>
+                          <h5 className="font-headline text-title-sm text-dark-on-surface">
+                            {rec.title}
+                          </h5>
+                          <p>
+                            <strong className="text-dark-primary">What to change:</strong>{' '}
+                            {rec.whatToChange}
+                          </p>
+                          <p>
+                            <strong className="text-dark-on-surface-variant">Why:</strong>{' '}
+                            {rec.whyNeeded}
+                          </p>
+                          <p>
+                            <strong className="text-dark-on-surface-variant">
+                              Weakness addressed:
+                            </strong>{' '}
+                            {rec.weaknessAddressed}
+                          </p>
+                          <p>
+                            <strong className="text-dark-primary">Expected upside:</strong>{' '}
+                            {rec.expectedImprovement}
+                          </p>
+                          <p>
+                            <strong className="text-dark-secondary">How to verify:</strong>{' '}
+                            {rec.howToVerify}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {/* 14. Final Verdict Checklist */}
+              {structured.finalVerdictChecklist && (
+                <div className="bg-[#12291E] border border-dark-primary/45 rounded-md p-gutter-md flex flex-col gap-2">
+                  <h4 className="font-headline text-title-sm text-dark-primary">
+                    14. Final Verdict
+                  </h4>
+                  <p className="font-body text-body-md text-dark-on-surface font-medium">
+                    {structured.sections.overallVerdict}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 font-body text-body-sm pt-1">
+                    <div>
+                      <strong className="text-dark-primary">Suitable for playstyle: </strong>
+                      <span className="text-dark-on-surface">
+                        {structured.finalVerdictChecklist.suitableForPlaystyle}
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-dark-primary">Should continue using: </strong>
+                      <span className="text-dark-on-surface">
+                        {structured.finalVerdictChecklist.shouldContinueUsing}
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-dark-secondary">Biggest weakness: </strong>
+                      <span className="text-dark-on-surface">
+                        {structured.finalVerdictChecklist.biggestWeakness}
+                      </span>
+                    </div>
+                    <div>
+                      <strong className="text-dark-primary">Test vs alternative: </strong>
+                      <span className="text-dark-on-surface">
+                        {structured.finalVerdictChecklist.worthTestingAlternative}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
         </div>

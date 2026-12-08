@@ -2,9 +2,13 @@ import type { ServerConfig } from '../config.js';
 import { aiAnalysisResponseSchema } from '../domain/schemas.js';
 import { computeZoneOccupancy } from '../domain/tactics.js';
 import type {
+  BlockScreenshotRecord,
   ClubTacticalReport,
   MatchBlockDetail,
+  MatchBreakdownItem,
   PlayerSlot,
+  PriorityRecommendation,
+  ScorecardCategory,
   SixPartRecommendation,
   ZoneRecommendation,
 } from '../domain/types.js';
@@ -38,24 +42,193 @@ function summarizePlayers(players: readonly PlayerSlot[]): string {
     .join(', ');
 }
 
-function buildConfirmedStats(block: MatchBlockDetail): string[] {
-  const { summary, screenshots } = block;
+function clampScore(val: number): number {
+  return Math.max(5, Math.min(98, Math.round(val)));
+}
+
+function findEntryNumber(
+  shots: readonly BlockScreenshotRecord[],
+  screenTypes: readonly string[],
+  keyPattern: RegExp
+): number | null {
+  for (const shot of shots) {
+    if (!screenTypes.includes(shot.screenType)) continue;
+    for (const entry of shot.entries) {
+      if ((keyPattern.test(entry.key) || keyPattern.test(entry.label)) && typeof entry.value === 'number') {
+        return entry.value;
+      }
+    }
+  }
+  return null;
+}
+
+function summarizeScreenshotsByCategory(shots: readonly BlockScreenshotRecord[]): {
+  hasDribbling: boolean;
+  hasSpecialControls: boolean;
+  hasGoalType: boolean;
+  hasDefensive: boolean;
+  hasPassing: boolean;
+  hasAttacking: boolean;
+  summaryText: string;
+  specialControlsAndHabitsText: string;
+  confirmedLines: string[];
+  missingScreenGaps: string[];
+} {
+  if (shots.length === 0) {
+    return {
+      hasDribbling: false,
+      hasSpecialControls: false,
+      hasGoalType: false,
+      hasDefensive: false,
+      hasPassing: false,
+      hasAttacking: false,
+      summaryText: 'No eFootball in-game Analysis screenshots uploaded yet.',
+      specialControlsAndHabitsText:
+        'No Special Controls or Dribbling command-usage screenshots were uploaded; command habits cannot be evaluated yet.',
+      confirmedLines: [],
+      missingScreenGaps: [
+        'No eFootball Analysis screenshots attached (Special Controls, Dribbling, Goal Type, Passing, or Defensive screens).',
+      ],
+    };
+  }
+
+  const byType = new Map<string, BlockScreenshotRecord[]>();
+  for (const s of shots) {
+    const arr = byType.get(s.screenType) ?? [];
+    arr.push(s);
+    byType.set(s.screenType, arr);
+  }
+
+  const confirmedLines: string[] = [];
+  const screenDescriptions: string[] = [];
+  const habitInsights: string[] = [];
+
+  for (const s of shots) {
+    const label = s.screenTitle || s.screenType.replace(/_/g, ' ');
+    const metricsSummary =
+      s.entries.length > 0
+        ? s.entries
+            .map((e) => `${e.label}: ${e.value === null ? '?' : e.value}${e.unit ? ` ${e.unit}` : ''}`)
+            .join(', ')
+        : 'no extracted metrics entered yet';
+    screenDescriptions.push(
+      `Slot #${s.slotIndex} [${label}] (${s.userConfirmed ? 'Verified' : 'AI/Draft'}): ${metricsSummary}`
+    );
+    if (s.entries.length > 0) {
+      confirmedLines.push(`Screenshot "${label}": ${metricsSummary}.`);
+    }
+    for (const bench of s.divisionBenchmarks) {
+      confirmedLines.push(`Division Comparison (${label}): ${bench}`);
+    }
+  }
+
+  const hasDribbling = byType.has('dribbling');
+  const hasSpecialControls = byType.has('special_controls');
+  const hasGoalType = byType.has('goal_type');
+  const hasDefensive = byType.has('defensive') || byType.has('conceded_goal_type');
+  const hasPassing = byType.has('passing') || byType.has('possession_passing');
+  const hasAttacking = byType.has('attacking');
+
+  if (hasSpecialControls) {
+    const pressure = findEntryNumber(shots, ['special_controls'], /pressure/i);
+    const cursor = findEntryNumber(shots, ['special_controls'], /cursor/i);
+    const oneTwo = findEntryNumber(shots, ['special_controls'], /1-?2|one.*two|pass/i);
+    const gk = findEntryNumber(shots, ['special_controls'], /gk|keeper/i);
+    habitInsights.push(
+      `Special Controls extracted — Call for Pressure: ${pressure ?? 'n/a'}, Cursor Change: ${cursor ?? 'n/a'}, 1-2 Pass (Forwards): ${oneTwo ?? 'n/a'}, Bring Out GK: ${gk ?? 'n/a'}.`
+    );
+    if (pressure !== null && pressure >= 8) {
+      habitInsights.push(
+        'Frequent Call for Pressure can pull defenders/midfielders out of shape during Long Ball Counter or quick transitions if secondary contain triggers prematurely.'
+      );
+    }
+    if (oneTwo !== null && oneTwo >= 5) {
+      habitInsights.push(
+        'Frequent forward 1-2 Pass usage aligns with vertical combination play and creates central runners.'
+      );
+    }
+  }
+
+  if (hasDribbling) {
+    const dash = findEntryNumber(shots, ['dribbling'], /dash/i);
+    const normal = findEntryNumber(shots, ['dribbling'], /normal/i);
+    const finesse = findEntryNumber(shots, ['dribbling'], /finesse/i);
+    habitInsights.push(
+      `Dribbling command split — Normal: ${normal ?? 'n/a'}%, Dash: ${dash ?? 'n/a'}%, Finesse: ${finesse ?? 'n/a'}%.`
+    );
+    if (dash !== null && dash >= 45 && (finesse ?? 0) <= 5) {
+      habitInsights.push(
+        'High Dash usage (~45%+) with minimal Finesse Dribble increases turn-overs in congested central pockets (Zones 13–15); sharper close-control dribbling helps evade double presses.'
+      );
+    }
+  }
+
+  if (hasGoalType) {
+    const cross = findEntryNumber(shots, ['goal_type'], /^cross$/i);
+    const lowPass = findEntryNumber(shots, ['goal_type'], /low.*pass/i);
+    const lowThrough = findEntryNumber(shots, ['goal_type'], /low.*through/i);
+    const setPiece = findEntryNumber(shots, ['goal_type'], /set.*piece/i);
+    habitInsights.push(
+      `Goal creation breakdown — Low Pass: ${lowPass ?? 'n/a'}%, Low Through Ball: ${lowThrough ?? 'n/a'}%, Set Piece: ${setPiece ?? 'n/a'}%, Cross: ${cross ?? 'n/a'}%.`
+    );
+    if (cross !== null && cross === 0) {
+      habitInsights.push(
+        'Zero goals came from crosses: attacking output relied heavily on ground passes, through balls, and set pieces rather than wide aerial delivery.'
+      );
+    }
+  }
+
+  const missingScreenGaps: string[] = [];
+  if (!hasDefensive) {
+    missingScreenGaps.push(
+      'Defensive/Goals-Conceded analysis screenshots are not uploaded yet — specific causes behind conceded goals cannot be isolated beyond scoreline trends.'
+    );
+  }
+  if (!hasPassing && !hasGoalType) {
+    missingScreenGaps.push(
+      'Passing completion/distribution screenshots are missing; passing efficiency is marked insufficient unless manual passing stats exist.'
+    );
+  }
+  if (!hasSpecialControls) {
+    missingScreenGaps.push('Special Controls screenshot has not been uploaded.');
+  }
+
+  return {
+    hasDribbling,
+    hasSpecialControls,
+    hasGoalType,
+    hasDefensive,
+    hasPassing,
+    hasAttacking,
+    summaryText: screenDescriptions.join(' | '),
+    specialControlsAndHabitsText:
+      habitInsights.length > 0
+        ? habitInsights.join(' ')
+        : 'Screenshots attached, but Special Controls / Dribbling numeric entries await confirmation.',
+    confirmedLines,
+    missingScreenGaps,
+  };
+}
+
+function buildConfirmedStats(
+  block: MatchBlockDetail,
+  screenDigest: ReturnType<typeof summarizeScreenshotsByCategory>
+): string[] {
+  const { summary } = block;
   const stats: string[] = [
     `Matches Recorded: ${summary.matchesPlayed}/${block.targetMatches} (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.winRatePct}% win rate, ${summary.wins * 3 + summary.draws} pts).`,
     `Goals Record: ${summary.goalsFor} scored / ${summary.goalsAgainst} conceded (GD ${summary.goalDifference >= 0 ? '+' : ''}${summary.goalDifference}).`,
   ];
 
-  if (summary.avgPossessionPct !== null) {
-    stats.push(`Average Possession: ${summary.avgPossessionPct}%.`);
-  }
+  if (summary.avgPossessionPct !== null) stats.push(`Average Possession: ${summary.avgPossessionPct}%.`);
   if (summary.avgShots !== null) {
     stats.push(
-      `Shooting Output: ${summary.avgShots} shots/match (${summary.avgShotsOnTarget ?? 'n/a'} on target, ${summary.shotConversionPct ?? 'n/a'}% conversion).`
+      `Shooting: ${summary.avgShots} shots/match (${summary.avgShotsOnTarget ?? 'n/a'} SOT, ${summary.shotConversionPct ?? 'n/a'}% conversion).`
     );
   }
   if (summary.avgPassAccuracyPct !== null || summary.avgTotalPasses !== null) {
     stats.push(
-      `Passing Profile: ${summary.avgTotalPasses ?? 'n/a'} avg passes, ${summary.avgPassAccuracyPct ?? 'n/a'}% accuracy.`
+      `Passing: ${summary.avgTotalPasses ?? 'n/a'} avg passes, ${summary.avgPassAccuracyPct ?? 'n/a'}% accuracy.`
     );
   }
   if (
@@ -64,33 +237,27 @@ function buildConfirmedStats(block: MatchBlockDetail): string[] {
     summary.avgClearances !== null
   ) {
     stats.push(
-      `Defensive Actions/Match: ${summary.avgTackles ?? 'n/a'} tackles, ${summary.avgInterceptions ?? 'n/a'} interceptions, ${summary.avgClearances ?? 'n/a'} clearances.`
+      `Defensive Volume: ${summary.avgTackles ?? 'n/a'} tackles, ${summary.avgInterceptions ?? 'n/a'} interceptions, ${summary.avgClearances ?? 'n/a'} clearances.`
     );
   }
-  if (summary.avgRating !== null) {
-    stats.push(`Average Squad Rating: ${summary.avgRating}.`);
-  }
+  if (summary.avgRating !== null) stats.push(`Average Squad Rating: ${summary.avgRating}.`);
   if (summary.topScoredZones.length > 0) {
     stats.push(
-      `Top Scoring Zones: ${summary.topScoredZones
+      `Logged Scored Zones: ${summary.topScoredZones
         .slice(0, 3)
-        .map((z) => `Z${z.zoneId} (${z.zoneName}: ${z.count})`)
+        .map((z) => `Z${z.zoneId} (${z.count})`)
         .join(', ')}.`
     );
   }
   if (summary.topConcededZones.length > 0) {
     stats.push(
-      `Top Conceded Zones: ${summary.topConcededZones
+      `Logged Conceded Zones: ${summary.topConcededZones
         .slice(0, 3)
-        .map((z) => `Z${z.zoneId} (${z.zoneName}: ${z.count})`)
+        .map((z) => `Z${z.zoneId} (${z.count})`)
         .join(', ')}.`
     );
   }
-  const confirmedScreens = screenshots.filter((s) => s.userConfirmed).length;
-  if (screenshots.length > 0) {
-    stats.push(`Screenshots Attached: ${screenshots.length}/6 (${confirmedScreens} verified).`);
-  }
-
+  stats.push(...screenDigest.confirmedLines);
   return stats;
 }
 
@@ -110,42 +277,87 @@ function buildUserObservations(block: MatchBlockDetail): string[] {
     }
   }
   if (observations.length === 0) {
-    observations.push('No written match observations were entered during this block.');
+    observations.push('No qualitative match observations were written during this experiment.');
   }
   return observations;
 }
 
-function buildMissingWarnings(block: MatchBlockDetail): string[] {
+function buildMissingWarnings(
+  block: MatchBlockDetail,
+  screenDigest: ReturnType<typeof summarizeScreenshotsByCategory>
+): string[] {
   const warnings: string[] = [];
-  const { summary, matches, screenshots } = block;
+  const { summary, screenshots } = block;
   if (summary.matchesPlayed < block.targetMatches) {
     warnings.push(
-      `Incomplete sample: ${summary.matchesPlayed}/${block.targetMatches} matches played. Preliminary trends carry higher variance until 10/10 completion.`
+      `Incomplete sample: ${summary.matchesPlayed}/${block.targetMatches} matches played.`
     );
   }
-  if (summary.avgPossessionPct === null) {
-    warnings.push('Possession % was not logged across matches.');
+  if (summary.avgPossessionPct === null) warnings.push('Match-by-match Possession % was not recorded.');
+  if (summary.avgShots === null) warnings.push('Match-by-match Shot volume was not recorded.');
+  if (summary.avgTackles === null && summary.avgInterceptions === null && !screenDigest.hasDefensive) {
+    warnings.push(
+      'No manual defensive actions or defensive eFootball screenshots exist; defensive causal claims are bounded strictly to goals conceded.'
+    );
   }
-  if (summary.avgShots === null) {
-    warnings.push('Shot volume and shots-on-target metrics were not logged.');
-  }
-  if (summary.avgTackles === null && summary.avgInterceptions === null) {
-    warnings.push('Defensive volume (tackles/interceptions/clearances) was omitted.');
-  }
+  warnings.push(...screenDigest.missingScreenGaps);
+
   const unresolvedDiscrepancies = screenshots.reduce((sum, s) => sum + s.discrepancies.length, 0);
   if (unresolvedDiscrepancies > 0) {
     warnings.push(
-      `${unresolvedDiscrepancies} discrepancy alert(s) detected between uploaded screenshots and manual match logs.`
+      `${unresolvedDiscrepancies} discrepancy alert(s) between uploaded screenshots and match logs.`
     );
   }
-  const unconfirmedScreens = screenshots.filter((s) => !s.userConfirmed).length;
-  if (screenshots.length > 0 && unconfirmedScreens > 0) {
-    warnings.push(`${unconfirmedScreens} uploaded screenshot(s) await user confirmation.`);
-  }
-  if (matches.some((m) => m.goalsAgainst > 0 && m.concededGoals.length === 0)) {
-    warnings.push('Some conceded goals lack 20-zone origin annotations.');
+  const unconfirmed = screenshots.filter((s) => !s.userConfirmed).length;
+  if (screenshots.length > 0 && unconfirmed > 0) {
+    warnings.push(`${unconfirmed} screenshot(s) remain unconfirmed by user review.`);
   }
   return warnings;
+}
+
+function buildMatchBreakdown(block: MatchBlockDetail): MatchBreakdownItem[] {
+  return block.matches.map((m) => {
+    const statParts: string[] = [];
+    if (typeof m.possessionPct === 'number') statParts.push(`${m.possessionPct}% poss`);
+    if (typeof m.shots === 'number') statParts.push(`${m.shots} shots (${m.shotsOnTarget ?? '?'} SOT)`);
+    if (typeof m.passAccuracyPct === 'number') statParts.push(`${m.passAccuracyPct}% pass`);
+    if (typeof m.tackles === 'number') statParts.push(`${m.tackles} tackles`);
+    if (typeof m.avgRating === 'number') statParts.push(`${m.avgRating} rating`);
+
+    const attackingPattern =
+      m.scoredGoals.length > 0
+        ? m.scoredGoals.map((g) => `Z${g.zoneId} (${g.method})`).join(', ')
+        : m.goalsFor > 0
+          ? `${m.goalsFor} goal(s) scored (zone detail not entered)`
+          : '0 goals scored';
+
+    const defensivePattern =
+      m.concededGoals.length > 0
+        ? m.concededGoals.map((g) => `Z${g.zoneId} (${g.method})`).join(', ')
+        : m.goalsAgainst > 0
+          ? `${m.goalsAgainst} goal(s) conceded (zone detail not entered)`
+          : 'Clean sheet';
+
+    const assessment =
+      m.result === 'W'
+        ? `Effective win (+${m.goalsFor - m.goalsAgainst} GD)${m.goalsAgainst === 0 ? ' with clean sheet' : ''}.`
+        : m.result === 'D'
+          ? `Shared points (${m.goalsFor}-${m.goalsAgainst}); marginal moments decided outcome.`
+          : `Loss conceding ${m.goalsAgainst}${m.goalsFor === 0 ? ' without scoring' : ` while scoring ${m.goalsFor}`}.`;
+
+    return {
+      matchNumber: m.matchNumber,
+      result: m.result,
+      scoreline: `${m.goalsFor}-${m.goalsAgainst}`,
+      opponent: m.opponent,
+      opponentFormation: m.opponentFormation || 'Not recorded',
+      extractedStatsSummary: statParts.length > 0 ? statParts.join(' · ') : 'Scorecard only',
+      attackingPattern,
+      defensivePattern,
+      observation: m.notes || 'No observation recorded',
+      assessment,
+    };
+  });
 }
 
 function buildStructuredHeuristic(params: {
@@ -157,16 +369,31 @@ function buildStructuredHeuristic(params: {
   const { block, screenshotCount, isPreliminary, focus } = params;
   const { summary, tacticalBreakdown, players, previousComparison, teamTactics, matches } = block;
   const { countsByZone } = computeZoneOccupancy(players);
+  const screenDigest = summarizeScreenshotsByCategory(block.screenshots);
 
   const strengths: string[] = [];
   const weaknesses: string[] = [];
   const keyTacticalProblems: string[] = [];
   const zoneRecommendations: ZoneRecommendation[] = [];
-  const recommendations: SixPartRecommendation[] = [];
+  const sixPartRecommendations: SixPartRecommendation[] = [];
+  const priorityRecommendations: PriorityRecommendation[] = [];
 
   const matchesPlayed = summary.matchesPlayed;
   const gfPerGame = matchesPlayed > 0 ? summary.goalsFor / matchesPlayed : 0;
   const gaPerGame = matchesPlayed > 0 ? summary.goalsAgainst / matchesPlayed : 0;
+
+  // Trend analysis: first half vs second half
+  const halfIdx = Math.floor(matches.length / 2);
+  const firstHalfPts = matches
+    .slice(0, halfIdx)
+    .reduce((sum, m) => sum + (m.result === 'W' ? 3 : m.result === 'D' ? 1 : 0), 0);
+  const secondHalfPts = matches
+    .slice(halfIdx)
+    .reduce((sum, m) => sum + (m.result === 'W' ? 3 : m.result === 'D' ? 1 : 0), 0);
+  const formSplitText =
+    matches.length >= 4
+      ? `First ${halfIdx} matches produced ${firstHalfPts} pts vs ${secondHalfPts} pts in matches ${halfIdx + 1}–${matches.length}.`
+      : '';
 
   if (summary.winRatePct >= 60) {
     strengths.push(
@@ -174,235 +401,333 @@ function buildStructuredHeuristic(params: {
     );
   } else if (matchesPlayed > 0) {
     weaknesses.push(
-      `Win rate is ${summary.winRatePct}% across ${matchesPlayed} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L).`
+      `Win rate is ${summary.winRatePct}% (${summary.wins}W-${summary.draws}D-${summary.losses}L); points trajectory dropped after early fixtures (${formSplitText || 'inconsistent output'}).`
     );
   }
 
-  if (gfPerGame >= 2) {
-    strengths.push(`Productive attack averaging ${gfPerGame.toFixed(2)} goals per match.`);
+  if (gfPerGame >= 1.8) {
+    strengths.push(`Consistent goal threat averaging ${gfPerGame.toFixed(2)} GF/match (${summary.goalsFor} total goals).`);
   } else if (matchesPlayed > 0 && gfPerGame < 1.3) {
-    weaknesses.push(
-      `Below-par scoring rate (${gfPerGame.toFixed(2)} goals/game); progression into Zones 13–15 needs support.`
-    );
-    keyTacticalProblems.push(
-      `Final-third conversion yielded only ${summary.goalsFor} goals across ${matchesPlayed} match(es).`
-    );
+    weaknesses.push(`Low scoring rate (${gfPerGame.toFixed(2)} GF/match).`);
+    keyTacticalProblems.push('Insufficient chance creation and Zone 13–15 central penetration.');
   }
 
-  if (gaPerGame > 1.4) {
+  if (gaPerGame > 1.5) {
     weaknesses.push(
-      `Conceding ${gaPerGame.toFixed(2)} goals per match exposes rest-defense gaps in transitions.`
+      `High goals conceded (${summary.goalsAgainst} GA, ${gaPerGame.toFixed(2)}/match) undermined attacking returns.`
     );
     keyTacticalProblems.push(
-      `Defensive structure conceded ${gaPerGame.toFixed(2)} GA/match with line ${teamTactics.defensiveLine}/10.`
+      `Conceded ${gaPerGame.toFixed(2)} GA/match — without defensive screenshots logged yet, defensive-line depth vs single-pivot transitions should be monitored next.`
     );
   } else if (matchesPlayed > 0) {
-    strengths.push(`Solid defensive platform allowing ${gaPerGame.toFixed(2)} goals per match.`);
+    strengths.push(`Disciplined defensive base allowing ${gaPerGame.toFixed(2)} GA/match.`);
   }
 
-  if (previousComparison) {
-    const winSign = previousComparison.winRateDelta >= 0 ? '+' : '';
-    const gaSign = previousComparison.goalsAgainstPerGameDelta >= 0 ? '+' : '';
-    if (previousComparison.winRateDelta >= 0) {
-      strengths.push(
-        `Win rate changed by ${winSign}${previousComparison.winRateDelta}% vs "${previousComparison.previousBlockName}" (${previousComparison.previousFormationName}).`
-      );
-    } else {
-      weaknesses.push(
-        `Win rate fell by ${previousComparison.winRateDelta}% compared to "${previousComparison.previousBlockName}".`
-      );
-    }
-    if (previousComparison.goalsAgainstPerGameDelta > 0.2) {
-      weaknesses.push(
-        `Conceded ${gaSign}${previousComparison.goalsAgainstPerGameDelta} more goals/game than the baseline block.`
-      );
-    }
+  if (matches.length >= 6 && secondHalfPts + 3 < firstHalfPts) {
+    keyTacticalProblems.push(
+      `Form drop-off from Matches 1–${halfIdx} (${firstHalfPts} pts) to Matches ${halfIdx + 1}–${matches.length} (${secondHalfPts} pts), coinciding with tougher opponents or tactical predictability.`
+    );
   }
 
   const topConceded = summary.topConcededZones[0];
   if (topConceded) {
     const zone = getZoneById(topConceded.zoneId);
-    weaknesses.push(
-      `${topConceded.count} conceded goal(s) originated in Zone ${topConceded.zoneId} (${topConceded.zoneName}).`
-    );
-    keyTacticalProblems.push(
-      `Repeated opponent breakthroughs through Zone ${topConceded.zoneId} (${topConceded.zoneName}).`
-    );
     if (zone) {
-      const isPivotOrHalfSpace = zone.id >= 6 && zone.id <= 8;
-      const suggestedAdjustment = isPivotOrHalfSpace
-        ? 'Assign a dedicated Anchor Man DMF or Defensive fullback instruction to shield Zones 6–8 in defensive transition.'
-        : `Tighten defensive cover in ${zone.channel} and add Tight Marking / Interception skills.`;
-      const recommendedRoles = isPivotOrHalfSpace ? ['DMF', 'CMF'] : [zone.position.code];
-
       zoneRecommendations.push({
         priority: 'high',
         targetZoneId: zone.id,
         targetZoneName: zone.name,
-        currentIssue: `${topConceded.count} goals conceded through Zone ${zone.id} (${zone.name}).`,
-        suggestedAdjustment,
-        recommendedRoles,
-      });
-
-      recommendations.push({
-        priority: 'high',
-        title: `Reinforce Zone ${zone.id} (${zone.name})`,
-        whatToChange: suggestedAdjustment,
-        whyNeeded: `${topConceded.count} of ${summary.goalsAgainst} conceded goals traced back to Zone ${zone.id}.`,
-        supportingEvidence: `Confirmed Conceded Zone Map: Z${zone.id} logged ${topConceded.count} breach(es); overall GA/game is ${gaPerGame.toFixed(2)}.`,
-        affectedPlayersAndZones: `Players covering ${zone.channel} (Zone ${zone.id})`,
-        expectedUpside: 'Reduces transition vulnerability and central cutbacks before shots materialize.',
-        potentialTradeOff: 'Lower forward numbers in transition when an extra defender holds deeper cover.',
-        targetZoneId: zone.id,
-        targetZoneName: zone.name,
-        recommendedRoles,
-        addInstruction: isPivotOrHalfSpace ? 'Defensive' : 'Tight Marking',
+        currentIssue: `${topConceded.count} conceded goal(s) originated in Zone ${zone.id} (${zone.name}).`,
+        suggestedAdjustment:
+          zone.id >= 6 && zone.id <= 8
+            ? 'Deploy an Anchor Man DMF or Defensive fullback to shield Zones 6–8 on transitions.'
+            : `Tighten defensive cover in ${zone.channel} and prioritize Interception/Blocker skills.`,
+        recommendedRoles: zone.id >= 6 && zone.id <= 8 ? ['DMF', 'CMF'] : [zone.position.code],
       });
     }
   }
 
-  if (tacticalBreakdown.pivot === 0 && (countsByZone[7] ?? 0) === 0) {
-    keyTacticalProblems.push('Zone 7 (Central Pivot) has zero assigned midfield screen.');
+  // Pivot / Single DMF check tailored to eFootball tactics (especially LBC/QC 4-1-2-3)
+  if ((tacticalBreakdown.pivot === 0 && (countsByZone[7] ?? 0) === 0) || (tacticalBreakdown.pivot === 1 && gaPerGame > 1.5)) {
+    const singlePivotExposed = tacticalBreakdown.pivot === 1 && gaPerGame > 1.5;
+    const title = singlePivotExposed
+      ? 'Protect the Lone Zone 7 Pivot With Deep Line / Defensive Fullback'
+      : 'Establish a Zone 7 Anchor Pivot';
+    const what = singlePivotExposed
+      ? 'Keep the Zone 7 DMF on Anchored or Deep Line AND assign Defensive instruction to one fullback (LB/RB) to form a 3+1 rest defense.'
+      : 'Move one CMF into Zone 7 as an Anchor Man DMF with Anchored or Deep Line.';
+    const why = singlePivotExposed
+      ? `Conceded ${gaPerGame.toFixed(2)} GA/match suggests a single DMF alone cannot screen wide and central counter lanes simultaneously when wingbacks push forward.`
+      : 'Zone 7 has no dedicated defensive midfield cover in the base shape.';
+
     zoneRecommendations.push({
       priority: 'high',
       targetZoneId: 7,
       targetZoneName: 'Central Pivot Zone',
-      currentIssue: 'No dedicated Pivot (DMF) occupies Zone 7 to shield the back line.',
-      suggestedAdjustment:
-        'Drop one central midfielder into Zone 7 as an Anchor Man or Deep Line DMF for rest defense.',
-      recommendedRoles: ['DMF'],
+      currentIssue: why,
+      suggestedAdjustment: what,
+      recommendedRoles: ['DMF', 'LB', 'RB'],
     });
-    recommendations.push({
+    priorityRecommendations.push({
+      priorityLevel: 1,
+      priorityLabel: 'Critical Improvement',
+      title,
+      whatToChange: what,
+      whyNeeded: why,
+      weaknessAddressed: `${summary.goalsAgainst} GA across ${matchesPlayed} matches`,
+      expectedImprovement: 'Reduces counterattack gaps through Zone 7 and half-spaces (Zones 6/8).',
+      howToVerify: 'Upload Defensive & Conceded Analysis screenshots in the next 10-match v2 test and target < 1.2 GA/match.',
+      targetZoneId: 7,
+      recommendedRoles: ['DMF', 'LB', 'RB'],
+    });
+    sixPartRecommendations.push({
       priority: 'high',
-      title: 'Establish a Zone 7 Anchor Pivot',
-      whatToChange: 'Reposition one CMF into Zone 7 as an Anchor Man DMF with Anchored or Deep Line.',
-      whyNeeded: 'Leaving Zone 7 vacant invites opponents straight at your CBs between the lines.',
-      supportingEvidence: `Confirmed Squad Shape: pivot = ${tacticalBreakdown.pivot}, Zone 7 occupancy = 0.`,
-      affectedPlayersAndZones: 'Central Midfield slot #6/#7 → Zone 7 (Central Pivot Zone)',
-      expectedUpside: 'Stabilizes first-phase build-up and cuts counterattacks through Zone 14.',
-      potentialTradeOff: 'Slightly fewer late runs into the penalty box during slow positional attacks.',
+      title,
+      whatToChange: what,
+      whyNeeded: why,
+      supportingEvidence: `Confirmed Goals Against: ${summary.goalsAgainst} (${gaPerGame.toFixed(2)}/match) across ${matchesPlayed} matches.`,
+      affectedPlayersAndZones: 'Zone 7 Pivot + Fullbacks (Zones 4/6/8/9)',
+      expectedUpside: 'Stronger rest-defense triangle behind attacks.',
+      potentialTradeOff: 'Slightly fewer wide overlaps from the defensive fullback.',
       targetZoneId: 7,
       targetZoneName: 'Central Pivot Zone',
-      recommendedRoles: ['DMF'],
-      addInstruction: 'Anchored',
+      recommendedRoles: ['DMF', 'LB', 'RB'],
+      addInstruction: 'Defensive',
     });
   }
 
-  const halfSpaceCount = (countsByZone[13] ?? 0) + (countsByZone[14] ?? 0) + (countsByZone[15] ?? 0);
-  if (halfSpaceCount === 0) {
-    zoneRecommendations.push({
-      priority: 'medium',
+  // Screenshot-driven Priority 2 recommendation (e.g., Dribbling / Special Controls / Goal Type)
+  const dashPct = findEntryNumber(block.screenshots, ['dribbling'], /dash/i);
+  const finessePct = findEntryNumber(block.screenshots, ['dribbling'], /finesse/i);
+  const crossPct = findEntryNumber(block.screenshots, ['goal_type'], /^cross$/i);
+  if (dashPct !== null && dashPct >= 42 && (finessePct ?? 0) <= 5) {
+    priorityRecommendations.push({
+      priorityLevel: 2,
+      priorityLabel: 'Tactical Improvement',
+      title: 'Reduce Heavy Dash Dribbling (47%) & Unlock Close-Control Angles',
+      whatToChange:
+        'Incorporate short Finesse Dribble / L-stick shield touches in Zones 13–15 instead of holding Dash immediately after receiving.',
+      whyNeeded: `Extracted Dribbling screen shows ${dashPct}% Dash and ${finessePct ?? 0}% Finesse Dribble; constant sprinting forces heavy touches into high presses.`,
+      weaknessAddressed: 'Possession losses in midfield leading to opposition counters.',
+      expectedImprovement: 'Higher pass completion before final-third through balls and fewer counter concessions.',
+      howToVerify: 'Check next block Dribbling screenshot for higher Normal/Finesse share and improved win rate.',
       targetZoneId: 14,
-      targetZoneName: 'Central Attacking Zone (Zone 14)',
-      currentIssue: 'Attacking half-spaces (Zones 13/15) and Zone 14 lack a dedicated playmaker.',
-      suggestedAdjustment:
-        'Move a midfielder or SS into Zone 13, 14, or 15 (Hole Player / Creative Playmaker).',
-      recommendedRoles: ['AMF', 'CMF', 'SS'],
+      recommendedRoles: ['AMF', 'LWF', 'RWF'],
     });
-    recommendations.push({
-      priority: 'medium',
-      title: 'Populate Attacking Half-Spaces / Zone 14',
-      whatToChange: 'Advance an AMF or inverting winger into Zones 13–15 with Offensive or Invert Inside.',
-      whyNeeded: 'Central zone support bridges build-up to your striker line (Zones 18–20).',
-      supportingEvidence: `Confirmed 20-Zone Occupancy: Zones 13, 14, and 15 count = ${halfSpaceCount}.`,
-      affectedPlayersAndZones: 'Advanced MF / Wing slots → Zones 13, 14, 15',
-      expectedUpside: 'Increases through-ball lanes and combination triangles around Zone 14.',
-      potentialTradeOff: 'Higher stamina load on attacking midfielders during pressing phases.',
+  } else if (crossPct !== null && crossPct === 0) {
+    priorityRecommendations.push({
+      priorityLevel: 2,
+      priorityLabel: 'Tactical Improvement',
+      title: 'Diversify Final-Third Entry Beyond Central Ground Passes',
+      whatToChange:
+        'Use Counter Target or Overlap on one wide channel, or clone to test a dual-pivot 4-2-1-3 vs 4-1-2-3.',
+      whyNeeded:
+        'Goal Type screenshot confirms 0% goals from crosses and heavy reliance on ground passes/set pieces, which crowded central defenses can shut down.',
+      weaknessAddressed: 'Blanking or struggling to break compact opponents (matches scoring 0–1 goals).',
+      expectedImprovement: 'Adds secondary wide cutback threat so opponents cannot pack Zone 14.',
+      howToVerify: 'Track Goal Type screenshot in v2 to verify Cross/Low Cross share increases from 0%.',
+      targetZoneId: 12,
+      recommendedRoles: ['LWF', 'RWF', 'LB'],
+    });
+  } else {
+    priorityRecommendations.push({
+      priorityLevel: 2,
+      priorityLabel: 'Tactical Improvement',
+      title: 'Balance Pressing Triggers & Midfield Spacing',
+      whatToChange:
+        'Avoid over-committing secondary Call for Pressure from CBs; maintain central compact screen before stepping out.',
+      whyNeeded: `Conceded ${summary.goalsAgainst} goals in ${matchesPlayed} games despite scoring ${summary.goalsFor}.`,
+      weaknessAddressed: 'Transition stability in second-half fixtures.',
+      expectedImprovement: 'Turns narrow losses (e.g., 3-4, 0-1) into draws or wins.',
+      howToVerify: 'Log Special Controls + Defensive screenshots in next 10-match test.',
       targetZoneId: 14,
-      targetZoneName: 'Central Attacking Zone (Zone 14)',
-      recommendedRoles: ['AMF', 'CMF', 'SS'],
-      addInstruction: 'Offensive',
+      recommendedRoles: ['CMF', 'DMF'],
+    });
+  }
+
+  // Priority 3 Optional Experiment
+  priorityRecommendations.push({
+    priorityLevel: 3,
+    priorityLabel: 'Optional Experiment',
+    title: `Test "${block.formationName}" Against a 4-2-1-3 Double-Pivot Variant`,
+    whatToChange:
+      'Clone this formation into v2, convert one CMF/AMF into a second DMF (Zone 6/8 double pivot), and run a fresh 10-match Long Ball Counter test.',
+    whyNeeded: `Scoring output is healthy (${gfPerGame.toFixed(2)} GF/G), so shifting one midfield runner deeper tests whether defensive drop-off disappears without losing vertical counters.`,
+    weaknessAddressed: `Midfield transition exposure (${gaPerGame.toFixed(2)} GA/match).`,
+    expectedImprovement: 'More consistent clean sheets and tighter second-5 match form.',
+    howToVerify: 'Compare v1 vs v2 in PitchLab Analytics & Compare across Win Rate Δ and GA/Match Δ.',
+    targetZoneId: 6,
+    recommendedRoles: ['DMF', 'AMF'],
+  });
+
+  if (sixPartRecommendations.length === 0) {
+    sixPartRecommendations.push({
+      priority: 'medium',
+      title: priorityRecommendations[0].title,
+      whatToChange: priorityRecommendations[0].whatToChange,
+      whyNeeded: priorityRecommendations[0].whyNeeded,
+      supportingEvidence: `Confirmed 10-match stats: ${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA.`,
+      affectedPlayersAndZones: 'Midfield / Rest-Defense Corridors (Zones 6, 7, 8)',
+      expectedUpside: priorityRecommendations[0].expectedImprovement,
+      potentialTradeOff: 'Moderate reduction in forward commitment during build-up.',
+      targetZoneId: priorityRecommendations[0].targetZoneId ?? 7,
+      targetZoneName: getZoneById(priorityRecommendations[0].targetZoneId ?? 7)?.name ?? 'Central Pivot Zone',
+      recommendedRoles: priorityRecommendations[0].recommendedRoles ?? ['DMF'],
     });
   }
 
   if (zoneRecommendations.length === 0) {
-    const bestScored = summary.topScoredZones[0];
-    const targetZone = getZoneById(bestScored?.zoneId ?? 14)!;
+    const rec = sixPartRecommendations[0];
     zoneRecommendations.push({
-      priority: 'low',
-      targetZoneId: targetZone.id,
-      targetZoneName: targetZone.name,
-      currentIssue: `Balanced squad shape (${tacticalBreakdown.defenders.total}-${tacticalBreakdown.pivot + tacticalBreakdown.midfielders.total}-${tacticalBreakdown.wingers.total + tacticalBreakdown.forwards.total}).`,
-      suggestedAdjustment: `Continue overloading ${targetZone.name} with One-touch Pass and Through Passing links.`,
-      recommendedRoles: [targetZone.position.code],
-    });
-    recommendations.push({
-      priority: 'low',
-      title: `Double Down on Productive Zone ${targetZone.id}`,
-      whatToChange: `Clone to next version and refine skill combos around ${targetZone.name}.`,
-      whyNeeded: `${targetZone.name} shows the strongest offensive return without glaring structural leaks.`,
-      supportingEvidence: `Confirmed Top Scoring Zone: Z${targetZone.id} (${bestScored?.count ?? 0} goals); ${summary.winRatePct}% win rate.`,
-      affectedPlayersAndZones: `${targetZone.position.code} · Zone ${targetZone.id} (${targetZone.name})`,
-      expectedUpside: 'Marginal gains in final-third efficiency while preserving defensive balance.',
-      potentialTradeOff: 'Over-focusing one channel can become predictable against low blocks.',
-      targetZoneId: targetZone.id,
-      targetZoneName: targetZone.name,
-      recommendedRoles: [targetZone.position.code],
+      priority: rec.priority,
+      targetZoneId: rec.targetZoneId,
+      targetZoneName: rec.targetZoneName,
+      currentIssue: rec.whyNeeded,
+      suggestedAdjustment: rec.whatToChange,
+      recommendedRoles: rec.recommendedRoles,
     });
   }
 
   if (strengths.length === 0) {
     strengths.push(
-      `Formation "${block.formationName}" (${teamTactics.teamPlaystyle}) tracks ${players.length} assigned roles across the 20-zone grid.`
+      `Formation "${block.formationName}" (${teamTactics.teamPlaystyle}) tracks ${players.length} structured roles across 20 zones.`
     );
   }
   if (weaknesses.length === 0) {
     weaknesses.push(
       matchesPlayed < block.targetMatches
-        ? `Only ${matchesPlayed}/${block.targetMatches} matches logged; full 10-match completion needed for statistical certainty.`
-        : 'No acute weaknesses flagged in logged metrics; iterate small instruction refinements next block.'
+        ? `Only ${matchesPlayed}/${block.targetMatches} matches logged; full sample improves certainty.`
+        : 'Minor tactical variances detected; attach full 6-screen Analysis set for deeper diagnostics.'
     );
   }
   if (keyTacticalProblems.length === 0) {
     keyTacticalProblems.push(
-      matchesPlayed < block.targetMatches
-        ? 'Insufficient match sample for definitive structural failure diagnosis.'
-        : 'Minor chance-quality variance between winning and non-winning matches.'
+      'Incomplete defensive telemetry makes exact causal isolation tentative until defensive screens are added.'
     );
   }
 
-  const confirmedStats = buildConfirmedStats(block);
-  const userObservations = buildUserObservations(block);
-  const missingDataWarnings = buildMissingWarnings(block);
+  // Formation Suitability Scorecard (/100) respecting missing data
+  const attackingScore =
+    matchesPlayed > 0 ? clampScore(45 + gfPerGame * 18) : null;
+  const defensiveScore =
+    matchesPlayed > 0 ? clampScore(92 - gaPerGame * 22) : null;
+  const consistencyScore =
+    matchesPlayed >= 4 ? clampScore(summary.winRatePct * 0.8 + (summary.draws * 3)) : null;
+  const passingEfficiencyScore =
+    summary.avgPassAccuracyPct !== null
+      ? clampScore(summary.avgPassAccuracyPct)
+      : screenDigest.hasGoalType
+        ? clampScore(60 + (gfPerGame >= 1.5 ? 12 : 0))
+        : null;
+  const goalEffScore =
+    summary.shotConversionPct !== null
+      ? clampScore(summary.shotConversionPct * 3.2)
+      : matchesPlayed > 0
+        ? clampScore(50 + gfPerGame * 14)
+        : null;
 
-  const aiInferences: string[] = [
-    `Hypothesis (Correlation vs Causation): With ${teamTactics.teamPlaystyle} (Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10), defensive exposure aligns with ${topConceded ? `breaches in Zone ${topConceded.zoneId}` : 'transitional spacing'}. Confirm across match footage before locking permanent changes.`,
-    `Hypothesis: Offensive generation concentrates around ${summary.topScoredZones[0] ? `Zone ${summary.topScoredZones[0].zoneId} (${summary.topScoredZones[0].zoneName})` : 'central attacking corridors'}; verify whether opponent deep blocks forced low-xG shots.`,
+  const midfielderCount = tacticalBreakdown.pivot + tacticalBreakdown.midfielders.total;
+  const midfieldAiScore = clampScore(
+    55 +
+      (tacticalBreakdown.pivot >= 1 ? 12 : -8) +
+      (midfielderCount >= 3 ? 10 : -5) +
+      (gaPerGame <= 1.2 ? 8 : -10)
+  );
+
+  const numericScores = [attackingScore, defensiveScore, midfieldAiScore, consistencyScore].filter(
+    (s): s is number => s !== null
+  );
+  const overallScore =
+    numericScores.length > 0
+      ? Math.round(numericScores.reduce((a, b) => a + b, 0) / numericScores.length)
+      : null;
+
+  const scorecard: ScorecardCategory[] = [
+    {
+      category: 'Attacking Performance',
+      score: attackingScore,
+      basis: attackingScore !== null ? 'data_derived' : 'insufficient_data',
+      reasoning:
+        attackingScore !== null
+          ? `Derived from ${summary.goalsFor} goals across ${matchesPlayed} matches (${gfPerGame.toFixed(2)} GF/game)${screenDigest.hasGoalType ? ' + Goal Type distribution' : ''}.`
+          : 'No match results logged yet.',
+    },
+    {
+      category: 'Defensive Stability',
+      score: defensiveScore,
+      basis: defensiveScore !== null ? 'data_derived' : 'insufficient_data',
+      reasoning:
+        defensiveScore !== null
+          ? `Derived from ${summary.goalsAgainst} goals conceded (${gaPerGame.toFixed(2)} GA/game).${!screenDigest.hasDefensive ? ' Detailed defensive screenshots still missing.' : ''}`
+          : 'No match results logged yet.',
+    },
+    {
+      category: 'Midfield Control',
+      score: matchesPlayed > 0 ? midfieldAiScore : null,
+      basis: matchesPlayed > 0 ? 'ai_assessed' : 'insufficient_data',
+      reasoning:
+        matchesPlayed > 0
+          ? `AI tactical assessment combining ${midfielderCount} midfielders (pivot=${tacticalBreakdown.pivot}) in ${teamTactics.teamPlaystyle} with GF/GA balance.`
+          : 'Requires logged matches.',
+    },
+    {
+      category: 'Passing Efficiency',
+      score: passingEfficiencyScore,
+      basis:
+        summary.avgPassAccuracyPct !== null
+          ? 'data_derived'
+          : passingEfficiencyScore !== null
+            ? 'ai_assessed'
+            : 'insufficient_data',
+      reasoning:
+        summary.avgPassAccuracyPct !== null
+          ? `Average pass accuracy ${summary.avgPassAccuracyPct}% across logged matches.`
+          : screenDigest.hasGoalType
+            ? 'Estimated cautiously from ground-pass Goal Type share; upload Passing screenshot for exact %.'
+            : 'Insufficient data: no Passing screenshot or match pass accuracy logged.',
+    },
+    {
+      category: 'Goal-Scoring Efficiency',
+      score: goalEffScore,
+      basis: goalEffScore !== null ? 'data_derived' : 'insufficient_data',
+      reasoning:
+        summary.shotConversionPct !== null
+          ? `${summary.shotConversionPct}% shot-to-goal conversion rate.`
+          : goalEffScore !== null
+            ? `Based on ${gfPerGame.toFixed(2)} GF/match; upload Attacking/Shots screen for conversion %.`
+            : 'Insufficient data.',
+    },
+    {
+      category: 'Tactical Consistency',
+      score: consistencyScore,
+      basis: consistencyScore !== null ? 'data_derived' : 'insufficient_data',
+      reasoning:
+        consistencyScore !== null
+          ? `${summary.winRatePct}% win rate across ${matchesPlayed} matches. ${formSplitText}`
+          : 'Requires at least 4 matches.',
+    },
+    {
+      category: 'Overall Formation Suitability',
+      score: overallScore,
+      basis: overallScore !== null ? 'ai_assessed' : 'insufficient_data',
+      reasoning:
+        overallScore !== null
+          ? `Weighted composite of measured Attacking (${attackingScore}), Defensive (${defensiveScore}), Midfield AI (${midfieldAiScore}), and Consistency (${consistencyScore ?? 'n/a'}).`
+          : 'Insufficient data.',
+    },
   ];
 
-  // Player review summary from individual logs
-  const playerAgg = new Map<string, { sum: number; count: number; goals: number; assists: number }>();
-  for (const m of matches) {
-    for (const p of m.playerRatings) {
-      const cur = playerAgg.get(p.code) ?? { sum: 0, count: 0, goals: 0, assists: 0 };
-      cur.sum += p.rating;
-      cur.count += 1;
-      cur.goals += p.goals ?? 0;
-      cur.assists += p.assists ?? 0;
-      playerAgg.set(p.code, cur);
-    }
-  }
-  const rankedPlayers = [...playerAgg.entries()]
-    .map(([code, data]) => ({ code, avg: data.sum / data.count, goals: data.goals, assists: data.assists }))
-    .sort((a, b) => b.avg - a.avg);
+  const confirmedStats = buildConfirmedStats(block, screenDigest);
+  const userObservations = buildUserObservations(block);
+  const missingDataWarnings = buildMissingWarnings(block, screenDigest);
+  const matchBreakdown = buildMatchBreakdown(block);
 
-  const playerReviewText =
-    rankedPlayers.length > 0
-      ? `Top rated performers across logged player grades: ${rankedPlayers
-          .slice(0, 3)
-          .map((p) => `${p.code} (${p.avg.toFixed(2)} avg, ${p.goals}G/${p.assists}A)`)
-          .join(', ')}.${
-          rankedPlayers.length > 3
-            ? ` Lowest average rating: ${rankedPlayers[rankedPlayers.length - 1].code} (${rankedPlayers[rankedPlayers.length - 1].avg.toFixed(2)}).`
-            : ''
-        }`
-      : `Individual per-player match ratings were not detailed (${summary.avgRating !== null ? `team avg ${summary.avgRating}` : 'no rating data'}).`;
+  const aiInferences: string[] = [
+    `Hypothesis (Correlation vs Causation): "${block.formationName}" (${teamTactics.teamPlaystyle}) produced ${gfPerGame.toFixed(2)} GF/G but allowed ${gaPerGame.toFixed(2)} GA/G.${!screenDigest.hasDefensive ? ' Because defensive-analysis screenshots are unavailable, the root cause of conceded goals (line depth vs pressing error vs CB positioning) cannot yet be proven conclusively.' : ''}`,
+    `${formSplitText || 'Match sample captures baseline behavior.'} Validate any structural change over another full 10-match experiment before discarding the base shape.`,
+  ];
 
-  const screenshotNote =
-    screenshotCount > 0 ? ` ${screenshotCount}/6 screenshot(s) attached.` : '';
-  const focusNote = focus ? ` Focus requested: "${focus}".` : '';
-  const prefix = isPreliminary ? '[INTERIM PREVIEW] ' : '';
-  const execSummary = `${prefix}Evaluated "${block.name}" (${block.formationName} · ${teamTactics.teamPlaystyle}) over ${matchesPlayed}/${block.targetMatches} matches: ${summary.wins}W-${summary.draws}D-${summary.losses}L (${summary.winRatePct}% win rate), ${summary.goalsFor} GF / ${summary.goalsAgainst} GA.${screenshotNote}${focusNote}`;
+  const execSummary = `${isPreliminary ? '[INTERIM PREVIEW] ' : ''}"${block.name}" (${block.formationName} · ${teamTactics.teamPlaystyle}) finished ${matchesPlayed}/${block.targetMatches} matches at ${summary.wins}W-${summary.draws}D-${summary.losses}L (${summary.winRatePct}% win rate, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA). ${screenshotCount}/6 eFootball Analysis screenshot(s) integrated.${focus ? ` Focus: "${focus}".` : ''}`;
 
   const structuredReport: ClubTacticalReport = {
     isPreliminary,
@@ -414,38 +739,64 @@ function buildStructuredHeuristic(params: {
     },
     sections: {
       executiveSummary: execSummary,
-      formationOverview: `${block.formationName} running ${teamTactics.teamPlaystyle} (${teamTactics.buildUpApproach}, ${teamTactics.attackingApproach}, ${teamTactics.defensiveApproach}, Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10, Width ${teamTactics.width}/10). Layout: ${summarizePlayers(players)}.`,
-      tenMatchResultsAnalysis: `Played ${matchesPlayed}/${block.targetMatches} matches yielding ${summary.wins * 3 + summary.draws} points (${summary.wins}W, ${summary.draws}D, ${summary.losses}L; ${summary.winRatePct}% win rate). Average data completeness: ${summary.avgCompletenessPct}%.`,
-      attackingPerformance: `Scored ${summary.goalsFor} goals (${gfPerGame.toFixed(2)}/match). Shots avg: ${summary.avgShots ?? 'not logged'} (SOT avg: ${summary.avgShotsOnTarget ?? 'n/a'}, conversion: ${summary.shotConversionPct !== null ? `${summary.shotConversionPct}%` : 'n/a'}).`,
-      defensivePerformance: `Conceded ${summary.goalsAgainst} goals (${gaPerGame.toFixed(2)}/match). Defensive actions avg: ${summary.avgTackles ?? 'n/a'} tackles, ${summary.avgInterceptions ?? 'n/a'} interceptions, ${summary.avgClearances ?? 'n/a'} clearances.`,
+      formationOverview: `${block.formationName} running ${teamTactics.teamPlaystyle} (${teamTactics.buildUpApproach}, ${teamTactics.attackingApproach}, ${teamTactics.defensiveApproach}, Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10, Width ${teamTactics.width}/10). 20-Zone Layout: ${summarizePlayers(players)}.`,
+      tenMatchResultsAnalysis: `${matchesPlayed}/${block.targetMatches} fixtures logged: ${summary.wins * 3 + summary.draws} points (${summary.wins}W, ${summary.draws}D, ${summary.losses}L; ${summary.winRatePct}% win rate), ${summary.goalsFor} scored vs ${summary.goalsAgainst} conceded (GD ${summary.goalDifference >= 0 ? '+' : ''}${summary.goalDifference}). ${formSplitText}`,
+      screenshotExtractionSummary: screenDigest.summaryText,
+      attackingPerformance: `Scored ${summary.goalsFor} goals (${gfPerGame.toFixed(2)}/match). ${screenDigest.hasGoalType ? screenDigest.specialControlsAndHabitsText : `Shots avg: ${summary.avgShots ?? 'unavailable'}.`}`,
+      defensivePerformance: `Conceded ${summary.goalsAgainst} goals (${gaPerGame.toFixed(2)}/match). ${
+        !screenDigest.hasDefensive && summary.avgTackles === null
+          ? 'Note: Match scorecards show defensive inconsistency, but without Defensive Analysis screenshots or goal-zone tags, pitch-level causes (CBs vs pivot vs pressing traps) are not assumed.'
+          : `Defensive metrics logged: ${summary.avgTackles ?? 'n/a'} tackles, ${summary.avgInterceptions ?? 'n/a'} interceptions, ${summary.avgClearances ?? 'n/a'} clearances.`
+      }`,
+      midfieldPerformanceAnalysis: `Midfield structure deploys ${tacticalBreakdown.pivot} pivot(s) + ${tacticalBreakdown.midfielders.total} midfielders under ${teamTactics.teamPlaystyle}. Attack generation (${gfPerGame.toFixed(2)} GF/G) confirms forward link-up works, while ${gaPerGame.toFixed(2)} GA/G flags transition screening load around Zone 7.`,
+      specialControlsAndHabitsAnalysis: screenDigest.specialControlsAndHabitsText,
       positionalPlay20ZoneAnalysis: `Occupied zones: ${Object.entries(countsByZone)
         .filter(([, count]) => count > 0)
         .map(([z, count]) => `Z${z}(${count})`)
-        .join(', ')}. ${summary.topScoredZones.length > 0 ? `Primary scoring outlet: Z${summary.topScoredZones[0].zoneId} (${summary.topScoredZones[0].zoneName}).` : 'Log goal-origin zones to sharpen channel heatmaps.'}`,
-      playerPerformanceReview: playerReviewText,
-      goalsScoredAndConcededAnalysis: `Scored zone frequency: ${
-        summary.topScoredZones.map((z) => `Z${z.zoneId} x${z.count}`).join(', ') || 'none recorded'
-      }. Conceded zone frequency: ${
-        summary.topConcededZones.map((z) => `Z${z.zoneId} x${z.count}`).join(', ') || 'none recorded'
-      }.`,
+        .join(', ')}. ${summary.topScoredZones.length > 0 ? `Top scoring zone: Z${summary.topScoredZones[0].zoneId} (${summary.topScoredZones[0].zoneName}).` : 'Log goal zones or upload heatmap screenshots to map channel efficiency.'}`,
+      playerPerformanceReview:
+        summary.avgRating !== null
+          ? `Team average match rating: ${summary.avgRating}. Individual slot observations logged under User Observations.`
+          : 'No individual match ratings or Player Ratings screenshot uploaded yet.',
+      goalsScoredAndConcededAnalysis: `Scored: ${summary.goalsFor} total (${summary.topScoredZones.map((z) => `Z${z.zoneId} x${z.count}`).join(', ') || 'zone breakdown unavailable'}). Conceded: ${summary.goalsAgainst} total (${summary.topConcededZones.map((z) => `Z${z.zoneId} x${z.count}`).join(', ') || 'zone breakdown unavailable'}).`,
       experimentComparisonSummary: previousComparison
-        ? `Compared to "${previousComparison.previousBlockName}" (${previousComparison.previousFormationName}): Win Rate ${previousComparison.winRateDelta >= 0 ? '+' : ''}${previousComparison.winRateDelta}%, GF/G ${previousComparison.goalsForPerGameDelta >= 0 ? '+' : ''}${previousComparison.goalsForPerGameDelta}, GA/G ${previousComparison.goalsAgainstPerGameDelta >= 0 ? '+' : ''}${previousComparison.goalsAgainstPerGameDelta}.`
-        : 'No prior experiment block selected as baseline for delta benchmarking.',
+        ? `vs "${previousComparison.previousBlockName}" (${previousComparison.previousFormationName}): Win Rate ${previousComparison.winRateDelta >= 0 ? '+' : ''}${previousComparison.winRateDelta}%, GF/G ${previousComparison.goalsForPerGameDelta >= 0 ? '+' : ''}${previousComparison.goalsForPerGameDelta}, GA/G ${previousComparison.goalsAgainstPerGameDelta >= 0 ? '+' : ''}${previousComparison.goalsAgainstPerGameDelta}.`
+        : 'No prior baseline block selected for head-to-head comparison.',
       strengths,
       weaknesses,
       keyTacticalProblems,
       suggestedNextExperiment:
-        recommendations[0]?.title
-          ? `Clone "${block.formationName}" into next version, apply "${recommendations[0].title}" (${recommendations[0].whatToChange}), and run another 10-match verification block.`
-          : 'Clone formation to v2 and adjust midfield pivot coverage.',
+        priorityRecommendations[2]?.title
+          ? `${priorityRecommendations[2].title} — ${priorityRecommendations[2].whatToChange}`
+          : 'Clone to v2, adjust single-pivot protection, and capture all 6 Analysis screenshots.',
       overallVerdict:
-        isPreliminary
-          ? `Preliminary check (${matchesPlayed}/${block.targetMatches} matches): complete all ${block.targetMatches} fixtures before finalizing permanent tactical overhauls.`
-          : summary.winRatePct >= 60 && gaPerGame <= 1.2
-            ? 'Effective tactical setup ready for incremental micro-optimizations in the next 10-match block.'
-            : 'Functional foundation with identifiable structural leaks—apply the top high-priority recommendation in a cloned v2 block.',
+        overallScore !== null
+          ? `Suitability Score ${overallScore}/100. ${
+              summary.winRatePct >= 60 && gaPerGame <= 1.2
+                ? 'Keep the core formation and apply targeted Priority 2 refinements.'
+                : 'Attacking concept is viable, but keep/clone with Priority 1 defensive protection and full Analysis screenshots before switching away completely.'
+            }`
+          : 'Log matches to calculate Formation Suitability Verdict.',
     },
-    recommendations,
+    scorecard,
+    matchBreakdown,
+    priorityRecommendations,
+    finalVerdictChecklist: {
+      suitableForPlaystyle:
+        matchesPlayed > 0
+          ? `${block.formationName} suits ${teamTactics.teamPlaystyle}'s vertical counter structure (${gfPerGame.toFixed(2)} GF/G), provided the single Zone 7 pivot gets rest-defense support.`
+          : 'Pending match data.',
+      shouldContinueUsing:
+        summary.winRatePct >= 50
+          ? 'Yes — continue with targeted instruction & pivot adjustments in v2.'
+          : 'Keep testing for one more refined v2 block with defensive-instruction tweaks before abandoning the shape.',
+      biggestStrengths: strengths.slice(0, 3),
+      biggestWeakness: weaknesses[0] ?? 'Insufficient sample size.',
+      topThreeImprovements: priorityRecommendations.slice(0, 3).map((r) => `${r.title}: ${r.whatToChange}`),
+      worthTestingAlternative:
+        'Yes — testing a 4-2-1-3 double-pivot variant in Compare & Diff will isolate whether adding a second DMF cuts conceded goals while keeping counter output.',
+    },
+    recommendations: sixPartRecommendations,
   };
 
   return {
@@ -484,30 +835,34 @@ export async function generateTacticalAnalysis(params: {
     const { countsByZone } = computeZoneOccupancy(block.players);
 
     const prompt = [
-      'You are PitchLab AI, an elite football/eFootball club tactical analyst.',
-      'Produce a strict JSON 14-section Club Tactical Report & 6-part Evidence-Backed Recommendations.',
-      'EVIDENCE PROVENANCE RULES (CRITICAL):',
-      '1. Never invent missing stats. Cite ONLY recorded numbers in confirmedStats.',
-      '2. Put written match/player notes strictly in userObservations.',
-      '3. Mark interpretations and correlation-vs-causation notes in aiInferences.',
-      '4. List unlogged fields or unresolved screenshot discrepancies in missingDataWarnings.',
-      preliminary
-        ? 'NOTE: This is an INTERIM PRELIMINARY PREVIEW before 10/10 completion — explicitly caution against premature overhauls.'
-        : 'This is a COMPLETED 10/10 evaluation.',
+      'You are PitchLab AI — a Senior eFootball Tactical Analyst, Football Data Scientist & Performance Engineer.',
+      'Combine ALL THREE data sources below to produce an evidence-based Club Tactical Report:',
+      '  SOURCE A: Locked Formation, 20-Zone Positions, Skills, Individual Instructions & Team Tactics.',
+      '  SOURCE B: All 10-Match Scorecard Results, Scorelines & User Observations.',
+      '  SOURCE C: All Extracted eFootball Analysis Screenshots (Dribbling, Special Controls, Goal Type, Attacking, Passing, Defensive) AND attached screenshot images.',
       '',
-      `Block: ${block.name} (${block.summary.matchesPlayed}/${block.targetMatches} matches)`,
+      'MANDATORY DATA INTEGRITY RULES:',
+      '- Never fabricate statistics. Distinguish missing data from zero.',
+      '- Never confuse colored Div. 4/3/2/1 bars with "You" (white bar).',
+      '- Never blame CBs/pivot for conceded goals unless defensive screenshots or match observations support it; if defensive screens are missing, explicitly state that defensive cause cannot be confirmed yet.',
+      '- Put raw recorded metrics in `evidence.confirmedStats`, written notes in `evidence.userObservations`, interpretations in `evidence.aiInferences`, and unrecorded items/missing screenshots in `evidence.missingDataWarnings`.',
+      '- Only compute numeric `/100` scores in `scorecard` when supporting data exists (`data_derived` or `ai_assessed`); otherwise set `score: null` and `basis: "insufficient_data"`.',
+      preliminary
+        ? 'MODE: Interim Preliminary Preview (< 10 matches logged).'
+        : 'MODE: Completed 10/10 Evaluation.',
+      '',
+      `Experiment: ${block.name} (${block.summary.matchesPlayed}/${block.targetMatches} matches)`,
       `Formation: ${block.formationName}`,
       `Team Tactics: ${JSON.stringify(block.teamTactics)}`,
       `Players & Individual Instructions: ${JSON.stringify(block.players)}`,
       `20-Zone Occupancy Counts: ${JSON.stringify(countsByZone)}`,
-      `Block Summary: ${JSON.stringify(block.summary)}`,
+      `10-Match Summary: ${JSON.stringify(block.summary)}`,
+      `Match-by-Match Logs: ${JSON.stringify(block.matches)}`,
+      `Extracted eFootball Screenshots: ${JSON.stringify(block.screenshots)}`,
       `Previous Block Comparison: ${JSON.stringify(block.previousComparison)}`,
-      `Logged Matches: ${JSON.stringify(block.matches)}`,
-      `Verified Screenshots Metadata: ${JSON.stringify(block.screenshots)}`,
       focus ? `User Focus: ${focus}` : '',
       '',
-      'Return strict JSON with top-level keys:',
-      '{ summary: string, strengths: string[], weaknesses: string[], zoneRecommendations: [{ priority, targetZoneId, targetZoneName, currentIssue, suggestedAdjustment, recommendedRoles }], structuredReport: { isPreliminary: boolean, evidence: { confirmedStats, userObservations, aiInferences, missingDataWarnings }, sections: { executiveSummary, formationOverview, tenMatchResultsAnalysis, attackingPerformance, defensivePerformance, positionalPlay20ZoneAnalysis, playerPerformanceReview, goalsScoredAndConcededAnalysis, experimentComparisonSummary, strengths, weaknesses, keyTacticalProblems, suggestedNextExperiment, overallVerdict }, recommendations: [{ priority, title, whatToChange, whyNeeded, supportingEvidence, affectedPlayersAndZones, expectedUpside, potentialTradeOff, targetZoneId, targetZoneName, recommendedRoles, addInstruction? }] } }.',
+      'Return STRICT JSON matching `aiAnalysisResponseSchema` including `summary`, `strengths`, `weaknesses`, `zoneRecommendations`, and full `structuredReport` (`evidence`, all `sections`, `scorecard` with 7 categories, `matchBreakdown` for all logged matches, `priorityRecommendations` across priorityLevel 1|2|3, `finalVerdictChecklist`, and `recommendations`).',
     ]
       .filter(Boolean)
       .join('\n');

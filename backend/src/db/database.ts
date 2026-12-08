@@ -195,7 +195,12 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       storage_path TEXT NOT NULL,
       size_bytes INTEGER NOT NULL,
       screen_type TEXT NOT NULL DEFAULT 'unknown',
+      screen_title TEXT NOT NULL DEFAULT '',
+      scope TEXT NOT NULL DEFAULT 'last_10_matches',
+      match_number INTEGER,
       confidence TEXT,
+      entries_json TEXT NOT NULL DEFAULT '[]',
+      division_benchmarks_json TEXT NOT NULL DEFAULT '[]',
       extracted_metrics_json TEXT,
       discrepancies_json TEXT NOT NULL DEFAULT '[]',
       clarification_questions_json TEXT NOT NULL DEFAULT '[]',
@@ -248,7 +253,17 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'matches', 'completeness_score', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'matches', 'missing_fields_json', "TEXT NOT NULL DEFAULT '[]'");
   await ensureColumn(db, 'block_screenshots', 'screen_type', "TEXT NOT NULL DEFAULT 'unknown'");
+  await ensureColumn(db, 'block_screenshots', 'screen_title', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'block_screenshots', 'scope', "TEXT NOT NULL DEFAULT 'last_10_matches'");
+  await ensureColumn(db, 'block_screenshots', 'match_number', 'INTEGER');
   await ensureColumn(db, 'block_screenshots', 'confidence', 'TEXT');
+  await ensureColumn(db, 'block_screenshots', 'entries_json', "TEXT NOT NULL DEFAULT '[]'");
+  await ensureColumn(
+    db,
+    'block_screenshots',
+    'division_benchmarks_json',
+    "TEXT NOT NULL DEFAULT '[]'"
+  );
   await ensureColumn(db, 'block_screenshots', 'discrepancies_json', "TEXT NOT NULL DEFAULT '[]'");
   await ensureColumn(
     db,

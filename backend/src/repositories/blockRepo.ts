@@ -9,6 +9,7 @@ import type {
   BlockComparisonDeltas,
   BlockScreenshotRecord,
   ClubTacticalReport,
+  ExtractedScreenshotEntry,
   GoalEvent,
   MatchBlockDetail,
   MatchBlockSummary,
@@ -18,6 +19,7 @@ import type {
   MatchTrendPoint,
   PlayerRatingEntry,
   PlayerSlot,
+  ScreenshotScope,
   ScreenshotScreenType,
   TacticalAnalysisReport,
   TacticalBreakdown,
@@ -83,7 +85,12 @@ interface ScreenshotRow {
   storage_path: string;
   size_bytes: number;
   screen_type: ScreenshotScreenType;
+  screen_title: string;
+  scope: ScreenshotScope;
+  match_number: number | null;
   confidence: 'high' | 'medium' | 'low' | null;
+  entries_json: string;
+  division_benchmarks_json: string;
   extracted_metrics_json: string | null;
   discrepancies_json: string;
   clarification_questions_json: string;
@@ -215,7 +222,12 @@ function mapScreenshotRow(row: ScreenshotRow): BlockScreenshotRecord {
     mimeType: row.mime_type,
     sizeBytes: Number(row.size_bytes),
     screenType: (row.screen_type || 'unknown') as ScreenshotScreenType,
+    screenTitle: row.screen_title ?? '',
+    scope: (row.scope || 'last_10_matches') as ScreenshotScope,
+    matchNumber: row.match_number ?? null,
     confidence: row.confidence ?? null,
+    entries: JSON.parse(row.entries_json || '[]') as ExtractedScreenshotEntry[],
+    divisionBenchmarks: JSON.parse(row.division_benchmarks_json || '[]') as string[],
     extractedMetrics: row.extracted_metrics_json
       ? (JSON.parse(row.extracted_metrics_json) as Record<string, unknown>)
       : null,
@@ -826,6 +838,7 @@ export class BlockRepository {
       mimeType: string;
       storagePath: string;
       sizeBytes: number;
+      matchNumber?: number | null;
     }
   ): Promise<{ record: BlockScreenshotRecord; replacedStoragePath: string | null } | null> {
     const exists = await this.db.queryOne<{ id: string }>(
@@ -849,13 +862,15 @@ export class BlockRepository {
 
     const id = `shot-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
+    const scope: ScreenshotScope = input.matchNumber ? 'single_match' : 'last_10_matches';
 
     await this.db.execute(
       `INSERT INTO block_screenshots (
         id, block_id, slot_index, original_filename, mime_type,
-        storage_path, size_bytes, screen_type, confidence, extracted_metrics_json,
+        storage_path, size_bytes, screen_type, screen_title, scope, match_number,
+        confidence, entries_json, division_benchmarks_json, extracted_metrics_json,
         discrepancies_json, clarification_questions_json, user_confirmed, updated_at, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'unknown', NULL, NULL, '[]', '[]', 0, $8, $9)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'unknown', '', $8, $9, NULL, '[]', '[]', NULL, '[]', '[]', 0, $10, $11)`,
       [
         id,
         blockId,
@@ -864,6 +879,8 @@ export class BlockRepository {
         input.mimeType,
         input.storagePath,
         input.sizeBytes,
+        scope,
+        input.matchNumber ?? null,
         now,
         now,
       ]
@@ -879,12 +896,39 @@ export class BlockRepository {
     };
   }
 
+  async getScreenshotById(
+    blockId: string,
+    screenshotId: string
+  ): Promise<{ id: string; storagePath: string; mimeType: string; originalFilename: string } | null> {
+    const row = await this.db.queryOne<{
+      id: string;
+      storage_path: string;
+      mime_type: string;
+      original_filename: string;
+    }>(
+      'SELECT id, storage_path, mime_type, original_filename FROM block_screenshots WHERE id = $1 AND block_id = $2',
+      [screenshotId, blockId]
+    );
+    if (!row) return null;
+    return {
+      id: row.id,
+      storagePath: row.storage_path,
+      mimeType: row.mime_type,
+      originalFilename: row.original_filename,
+    };
+  }
+
   async updateScreenshot(
     blockId: string,
     screenshotId: string,
     patch: {
       screenType?: ScreenshotScreenType;
+      screenTitle?: string;
+      scope?: ScreenshotScope;
+      matchNumber?: number | null;
       confidence?: 'high' | 'medium' | 'low';
+      entries?: ExtractedScreenshotEntry[];
+      divisionBenchmarks?: string[];
       extractedMetrics?: Record<string, unknown>;
       discrepancies?: string[];
       clarificationQuestions?: string[];
@@ -899,10 +943,26 @@ export class BlockRepository {
 
     const now = new Date().toISOString();
     const screenType = patch.screenType ?? existing.screen_type ?? 'unknown';
+    const screenTitle = patch.screenTitle ?? existing.screen_title ?? '';
+    const scope = patch.scope ?? existing.scope ?? 'last_10_matches';
+    const matchNumber =
+      patch.matchNumber !== undefined ? patch.matchNumber : existing.match_number;
     const confidence = patch.confidence ?? existing.confidence ?? null;
-    const extractedMetricsJson =
+    const entriesJson =
+      patch.entries !== undefined ? JSON.stringify(patch.entries) : existing.entries_json || '[]';
+    const divisionBenchmarksJson =
+      patch.divisionBenchmarks !== undefined
+        ? JSON.stringify(patch.divisionBenchmarks)
+        : existing.division_benchmarks_json || '[]';
+    const derivedMetrics =
       patch.extractedMetrics !== undefined
-        ? JSON.stringify(patch.extractedMetrics)
+        ? patch.extractedMetrics
+        : patch.entries !== undefined
+          ? Object.fromEntries(patch.entries.map((e) => [e.key, e.value]))
+          : undefined;
+    const extractedMetricsJson =
+      derivedMetrics !== undefined
+        ? JSON.stringify(derivedMetrics)
         : existing.extracted_metrics_json;
     const discrepanciesJson =
       patch.discrepancies !== undefined
@@ -918,16 +978,26 @@ export class BlockRepository {
     await this.db.execute(
       `UPDATE block_screenshots
        SET screen_type = $1,
-           confidence = $2,
-           extracted_metrics_json = $3,
-           discrepancies_json = $4,
-           clarification_questions_json = $5,
-           user_confirmed = $6,
-           updated_at = $7
-       WHERE id = $8 AND block_id = $9`,
+           screen_title = $2,
+           scope = $3,
+           match_number = $4,
+           confidence = $5,
+           entries_json = $6,
+           division_benchmarks_json = $7,
+           extracted_metrics_json = $8,
+           discrepancies_json = $9,
+           clarification_questions_json = $10,
+           user_confirmed = $11,
+           updated_at = $12
+       WHERE id = $13 AND block_id = $14`,
       [
         screenType,
+        screenTitle,
+        scope,
+        matchNumber,
         confidence,
+        entriesJson,
+        divisionBenchmarksJson,
         extractedMetricsJson,
         discrepanciesJson,
         clarificationQuestionsJson,

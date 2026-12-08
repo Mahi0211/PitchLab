@@ -279,11 +279,19 @@ describe('PitchLab Node.js API', () => {
 
     const boundary = '----PitchLabBoundary789';
     const chunks: Buffer[] = [];
+    const filenames = [
+      'dribbling-1.png',
+      'special-controls-2.png',
+      'goal-type-3.png',
+      'passing-4.png',
+      'defensive-5.png',
+      'analysis-6.png',
+    ];
     for (let slot = 1; slot <= 6; slot += 1) {
       chunks.push(
         Buffer.from(
           `--${boundary}\r\n` +
-            `Content-Disposition: form-data; name="slot${slot}"; filename="analysis-${slot}.png"\r\n` +
+            `Content-Disposition: form-data; name="slot${slot}"; filename="${filenames[slot - 1]}"\r\n` +
             `Content-Type: image/png\r\n\r\n`
         )
       );
@@ -301,12 +309,61 @@ describe('PitchLab Node.js API', () => {
       payload: Buffer.concat(chunks),
     });
     assert.equal(uploadRes.statusCode, 201);
-    assert.equal(uploadRes.json().screenshots.length, 6);
+    const uploadedShots = uploadRes.json().screenshots;
+    assert.equal(uploadedShots.length, 6);
+    assert.equal(uploadedShots[0].screenType, 'dribbling');
+    assert.equal(uploadedShots[1].screenType, 'special_controls');
+    assert.equal(uploadedShots[2].screenType, 'goal_type');
+    assert.equal(uploadedShots[5].screenType, 'unknown');
+
+    // Original image preview endpoint preserves uploaded image bytes
+    const imgRes = await app.inject({
+      method: 'GET',
+      url: `/api/blocks/${block2Id}/screenshots/${uploadedShots[0].id}/image`,
+    });
+    assert.equal(imgRes.statusCode, 200);
+    assert.equal(imgRes.headers['content-type'], 'image/png');
+
+    // Verify dynamic category-specific entries (Special Controls / Dribbling) before report synthesis
+    const scPatchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${block2Id}/screenshots/${uploadedShots[1].id}`,
+      payload: {
+        screenType: 'special_controls',
+        screenTitle: 'Special Controls (Last 10 Matches)',
+        entries: [
+          { key: 'callForPressure', label: 'Call for Pressure', value: 8, unit: 'count', divisionComparison: 'Near Div 2 avg' },
+          { key: 'cursorChange', label: 'Cursor Change', value: 12, unit: 'count' },
+          { key: 'oneTwoPassForwards', label: '1-2 Pass (Forwards)', value: 6, unit: 'count' },
+          { key: 'bringOutGk', label: 'Bring Out the GK', value: 0, unit: 'count' },
+        ],
+        divisionBenchmarks: ['Higher Call for Pressure than Div. 4 average.'],
+        userConfirmed: true,
+      },
+    });
+    assert.equal(scPatchRes.statusCode, 200);
+    assert.equal(scPatchRes.json().screenshot.entries.length, 4);
+    assert.equal(scPatchRes.json().screenshot.userConfirmed, true);
+
+    const dribPatchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${block2Id}/screenshots/${uploadedShots[0].id}`,
+      payload: {
+        screenType: 'dribbling',
+        entries: [
+          { key: 'normalDribblePct', label: 'Normal', value: 47, unit: '%' },
+          { key: 'dashDribblePct', label: 'Dash', value: 47, unit: '%' },
+          { key: 'finesseDribblePct', label: 'Finesse Dribble', value: 0, unit: '%' },
+        ],
+        userConfirmed: true,
+      },
+    });
+    assert.equal(dribPatchRes.statusCode, 200);
 
     const analyzeRes = await app.inject({
       method: 'POST',
       url: `/api/blocks/${block2Id}/analyze`,
-      payload: { previousBlockId: block1Id, focus: 'Evaluate half-space transitions' },
+      payload: { previousBlockId: block1Id, focus: 'Combine 10-match results with Dribbling & Special Controls' },
     });
     assert.equal(analyzeRes.statusCode, 201);
     const analysis = analyzeRes.json().analysis;
@@ -315,7 +372,10 @@ describe('PitchLab Node.js API', () => {
     assert.equal(analysis.comparison.winRateDelta, 70);
     assert.equal(analysis.comparison.possessionDelta, 10);
     assert.ok(analysis.zoneRecommendations.length >= 1);
-    assert.equal(analysis.zoneRecommendations[0].targetZoneId, 6);
+    assert.ok(analysis.structuredReport.scorecard.length === 7);
+    assert.equal(analysis.structuredReport.matchBreakdown.length, 10);
+    assert.ok(analysis.structuredReport.priorityRecommendations.length >= 2);
+    assert.ok(analysis.structuredReport.sections.specialControlsAndHabitsAnalysis.includes('Dash: 47%'));
 
     const detailRes = await app.inject({
       method: 'GET',
@@ -334,17 +394,16 @@ describe('PitchLab Node.js API', () => {
     assert.ok(detail.latestAnalysis.structuredReport.sections.executiveSummary);
     assert.ok(detail.latestAnalysis.structuredReport.recommendations.length >= 1);
 
-    // Screenshot extraction + discrepancy detection + confirmation (Phase 3)
+    // Screenshot re-scan & discrepancy detection + confirmation
     const extractRes = await app.inject({
       method: 'POST',
       url: `/api/blocks/${block2Id}/screenshots/extract`,
-      payload: {},
+      payload: { screenshotId: uploadedShots[5].id },
     });
     assert.equal(extractRes.statusCode, 200);
-    assert.equal(extractRes.json().extractedCount, 6);
-    const firstShot = extractRes.json().screenshots[0];
-    assert.equal(firstShot.screenType, 'match_record');
+    assert.equal(extractRes.json().extractedCount, 1);
 
+    const firstShot = uploadedShots[0];
     const conflictPatchRes = await app.inject({
       method: 'PATCH',
       url: `/api/blocks/${block2Id}/screenshots/${firstShot.id}`,

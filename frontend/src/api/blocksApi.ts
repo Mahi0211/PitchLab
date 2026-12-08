@@ -1,15 +1,21 @@
 import type {
   BlockScreenshotRecord,
+  ExtractedScreenshotEntry,
   MatchBlockDetail,
   MatchBlockListItem,
   MatchLogInput,
   MatchLogRecord,
   PlayerSlot,
+  ScreenshotScope,
   ScreenshotScreenType,
   TacticalAnalysisReport,
   TeamTacticsConfig,
 } from '../types/formation';
-import { requestJson } from './http';
+import { API_BASE, requestJson } from './http';
+
+export function getScreenshotImageUrl(blockId: string, screenshotId: string): string {
+  return `${API_BASE}/blocks/${encodeURIComponent(blockId)}/screenshots/${encodeURIComponent(screenshotId)}/image`;
+}
 
 export async function fetchBlocks(): Promise<MatchBlockListItem[]> {
   const data = await requestJson<{ blocks: MatchBlockListItem[] }>('/blocks');
@@ -86,14 +92,20 @@ export async function deleteMatchInBlock(
 
 export async function uploadBlockScreenshots(
   blockId: string,
-  files: Array<{ slotIndex: number; file: File }>
+  files: Array<{ slotIndex: number; file: File }>,
+  options?: { maxSlots?: number; matchNumber?: number | null; autoExtract?: boolean }
 ): Promise<{ screenshots: BlockScreenshotRecord[]; block: MatchBlockDetail | null }> {
   const formData = new FormData();
   for (const item of files) {
     formData.append(`slot${item.slotIndex}`, item.file, item.file.name);
   }
+  const params = new URLSearchParams();
+  if (options?.maxSlots) params.set('maxSlots', String(options.maxSlots));
+  if (options?.matchNumber) params.set('matchNumber', String(options.matchNumber));
+  if (options?.autoExtract === false) params.set('autoExtract', 'false');
+  const qs = params.toString();
   return requestJson<{ screenshots: BlockScreenshotRecord[]; block: MatchBlockDetail | null }>(
-    `/blocks/${encodeURIComponent(blockId)}/screenshots`,
+    `/blocks/${encodeURIComponent(blockId)}/screenshots${qs ? `?${qs}` : ''}`,
     {
       method: 'POST',
       body: formData,
@@ -120,7 +132,12 @@ export async function updateBlockScreenshot(
   screenshotId: string,
   payload: {
     screenType?: ScreenshotScreenType;
+    screenTitle?: string;
+    scope?: ScreenshotScope;
+    matchNumber?: number | null;
     confidence?: 'high' | 'medium' | 'low';
+    entries?: ExtractedScreenshotEntry[];
+    divisionBenchmarks?: string[];
     extractedMetrics?: Record<string, unknown>;
     discrepancies?: string[];
     clarificationQuestions?: string[];

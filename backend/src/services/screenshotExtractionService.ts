@@ -1,55 +1,86 @@
 import { z } from 'zod';
 import type { ServerConfig } from '../config.js';
 import { screenshotScreenTypeSchema } from '../domain/schemas.js';
-import type { MatchBlockDetail, ScreenshotScreenType } from '../domain/types.js';
+import type {
+  ExtractedScreenshotEntry,
+  MatchBlockDetail,
+  ScreenshotScope,
+  ScreenshotScreenType,
+} from '../domain/types.js';
 import type { ScreenshotStorageService } from './screenshotStorageService.js';
+
+const visionEntrySchema = z.object({
+  key: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(80),
+  value: z.union([z.number(), z.string(), z.null()]),
+  unit: z.string().trim().max(24).optional(),
+  divisionComparison: z.string().trim().max(160).optional(),
+  uncertain: z.boolean().optional(),
+});
 
 const visionExtractionSchema = z.object({
   screenType: screenshotScreenTypeSchema,
+  screenTitle: z.string().trim().max(120).default(''),
+  scope: z.enum(['last_10_matches', 'single_match', 'unknown']).default('last_10_matches'),
+  matchNumber: z.number().int().min(1).max(20).nullable().optional(),
   confidence: z.enum(['high', 'medium', 'low']),
-  extractedMetrics: z.record(z.union([z.number(), z.string(), z.boolean(), z.null()])),
+  entries: z.array(visionEntrySchema).max(32).default([]),
+  divisionBenchmarks: z.array(z.string().trim().max(240)).max(12).default([]),
   clarificationQuestions: z.array(z.string().trim().min(1)).max(8).default([]),
 });
 
 export interface ScreenshotExtractionOutput {
   provider: 'gemini' | 'heuristic';
   screenType: ScreenshotScreenType;
+  screenTitle: string;
+  scope: ScreenshotScope;
+  matchNumber: number | null;
   confidence: 'high' | 'medium' | 'low';
+  entries: ExtractedScreenshotEntry[];
+  divisionBenchmarks: string[];
   extractedMetrics: Record<string, unknown>;
   discrepancies: string[];
   clarificationQuestions: string[];
 }
 
-function inferScreenTypeFallback(filename: string, slotIndex: number): ScreenshotScreenType {
+function inferScreenTypeFallback(
+  filename: string
+): { screenType: ScreenshotScreenType; screenTitle: string } {
   const lower = filename.toLowerCase();
+  if (lower.includes('dribbl')) {
+    return { screenType: 'dribbling', screenTitle: 'Dribbling Command Usage (Last 10 Matches)' };
+  }
+  if (lower.includes('special') || lower.includes('control') || lower.includes('cursor')) {
+    return { screenType: 'special_controls', screenTitle: 'Special Controls Usage (Last 10 Matches)' };
+  }
+  if (lower.includes('conced') && lower.includes('type')) {
+    return { screenType: 'conceded_goal_type', screenTitle: 'Goals Conceded Type Ratio' };
+  }
+  if (lower.includes('goal') || lower.includes('type')) {
+    return { screenType: 'goal_type', screenTitle: 'Goal Type Ratio (Last 10 Matches)' };
+  }
   if (lower.includes('record') || lower.includes('result') || lower.includes('history')) {
-    return 'match_record';
+    return { screenType: 'match_record', screenTitle: 'Match Record Summary' };
   }
-  if (lower.includes('attack') || lower.includes('shot') || lower.includes('goal')) {
-    return 'attacking';
+  if (lower.includes('pass') && !lower.includes('poss')) {
+    return { screenType: 'passing', screenTitle: 'Passing Analysis' };
   }
-  if (lower.includes('poss') || lower.includes('pass')) {
-    return 'possession_passing';
+  if (lower.includes('attack') || lower.includes('shot')) {
+    return { screenType: 'attacking', screenTitle: 'Attacking & Shooting Analysis' };
+  }
+  if (lower.includes('poss')) {
+    return { screenType: 'possession_passing', screenTitle: 'Possession & Passing Analysis' };
   }
   if (lower.includes('def') || lower.includes('tackle') || lower.includes('intercept')) {
-    return 'defensive';
+    return { screenType: 'defensive', screenTitle: 'Defensive Actions Analysis' };
   }
-  if (lower.includes('heat') || lower.includes('zone') || lower.includes('map')) {
-    return 'heatmap_zones';
+  if (lower.includes('heat') || lower.includes('zone') || lower.includes('area')) {
+    return { screenType: 'heatmap_zones', screenTitle: 'Attacking / Action Areas' };
   }
   if (lower.includes('rating') || lower.includes('player') || lower.includes('mvp')) {
-    return 'player_ratings';
+    return { screenType: 'player_ratings', screenTitle: 'Player Ratings' };
   }
-
-  const slotFallback: Record<number, ScreenshotScreenType> = {
-    1: 'match_record',
-    2: 'attacking',
-    3: 'possession_passing',
-    4: 'defensive',
-    5: 'heatmap_zones',
-    6: 'player_ratings',
-  };
-  return slotFallback[slotIndex] ?? 'unknown';
+  return { screenType: 'unknown', screenTitle: 'Pending eFootball Screen Classification' };
 }
 
 function numericField(
@@ -64,6 +95,18 @@ function numericField(
     }
   }
   return null;
+}
+
+export function entriesToMetricsMap(
+  entries: readonly ExtractedScreenshotEntry[]
+): Record<string, unknown> {
+  const map: Record<string, unknown> = {};
+  for (const entry of entries) {
+    if (entry.value !== undefined) {
+      map[entry.key] = entry.value;
+    }
+  }
+  return map;
 }
 
 export function detectScreenshotDiscrepancies(
@@ -147,28 +190,22 @@ export async function extractScreenshotInsights(params: {
   config: ServerConfig;
 }): Promise<ScreenshotExtractionOutput> {
   const { block, screenshotFile, storageService, config } = params;
-  const fallbackScreenType = inferScreenTypeFallback(
-    screenshotFile.originalFilename,
-    screenshotFile.slotIndex
-  );
+  const fallback = inferScreenTypeFallback(screenshotFile.originalFilename);
 
   if (!config.geminiApiKey) {
-    const metrics: Record<string, unknown> = {
-      screenHint: fallbackScreenType,
-      possessionPct: null,
-      shots: null,
-      passAccuracyPct: null,
-      tackles: null,
-      avgRating: null,
-    };
     return {
       provider: 'heuristic',
-      screenType: fallbackScreenType,
+      screenType: fallback.screenType,
+      screenTitle: fallback.screenTitle,
+      scope: 'last_10_matches',
+      matchNumber: null,
       confidence: 'low',
-      extractedMetrics: metrics,
+      entries: [],
+      divisionBenchmarks: [],
+      extractedMetrics: {},
       discrepancies: [],
       clarificationQuestions: [
-        'Gemini Vision API key is not configured locally. Review the detected screen category and enter/confirm any visible numbers manually.',
+        'Gemini Vision API key is not configured in this environment. Select the eFootball screen category and enter the visible metrics below.',
       ],
     };
   }
@@ -176,21 +213,47 @@ export async function extractScreenshotInsights(params: {
   try {
     const bytes = await storageService.readScreenshot(screenshotFile.storagePath);
     const prompt = [
-      'You are an eFootball statistics OCR & verification assistant.',
-      'Perform a strict TWO-STAGE inspection of this uploaded eFootball screenshot:',
-      'Stage 1 (Classify): Determine what screen type it shows from:',
-      '  - match_record (last 10 matches W/D/L results, scorelines)',
-      '  - attacking (shots, shots on target, goals, xG, attacking zones)',
-      '  - possession_passing (possession %, passes attempted/completed, pass accuracy %)',
-      '  - defensive (tackles, interceptions, clearances, goals conceded)',
-      '  - heatmap_zones (pitch heatmap, action zones, left/center/right wing shares)',
-      '  - player_ratings (individual player match ratings, MVP, assists)',
-      '  - unknown (cannot classify clearly)',
-      'Stage 2 (Extract Without Guessing): Extract ONLY clearly legible numbers using standard keys where visible:',
-      '  possessionPct, shots, shotsOnTarget, goalsFor, goalsAgainst, totalPasses, passAccuracyPct, tackles, interceptions, clearances, avgRating, wins, draws, losses, dominantChannel.',
-      'CRITICAL RULE: NEVER guess or fabricate blurry or cropped values. Omit unreadable metrics or set them to null, and ask concrete questions in clarificationQuestions.',
-      `Context: Block "${block.name}", Formation "${block.formationName}", ${block.summary.matchesPlayed} logged matches.`,
-      'Return strict JSON: { "screenType": string, "confidence": "high"|"medium"|"low", "extractedMetrics": { ... }, "clarificationQuestions": string[] }',
+      'You are an expert eFootball screenshot OCR & data extraction analyst.',
+      'Perform TWO STAGES on this uploaded eFootball Analysis screenshot:',
+      '',
+      'STAGE 1 — CLASSIFY THE SCREEN:',
+      'Pick the exact screenType from:',
+      '  - dribbling (Dribbling command usage: Normal, Dash, Finesse Dribble, Neutral)',
+      '  - special_controls (Special Controls: Call for Pressure, Cursor Change, 1-2 Pass (Forwards), Bring Out the GK)',
+      '  - goal_type (Goal Type ratio in last 10 matches: Low Through Ball, Chipped Through Ball, Cross, Low Cross, Low Pass, Dribbling, Set Piece, Right After Stealing, Rebound, Others)',
+      '  - conceded_goal_type (Goal Type Conceded ratio)',
+      '  - passing (Passing command usage / pass types / pass completion)',
+      '  - attacking (Attacking / Shooting stats / shots / conversion)',
+      '  - possession_passing (Possession & passing summary)',
+      '  - defensive (Defensive stats / tackles / interceptions / clearances)',
+      '  - heatmap_zones (Attacking areas / pitch zones)',
+      '  - match_record (Last 10 matches W/D/L results)',
+      '  - player_ratings (Individual player ratings)',
+      '  - unknown (Cannot classify clearly)',
+      '',
+      'STAGE 2 — DYNAMIC METRIC EXTRACTION (ZERO HALLUCINATION):',
+      'CRITICAL RULES:',
+      '1. Extract ONLY the metrics that actually appear on THIS screenshot. Do NOT force unrelated stats like goals/possession/shots if the screenshot shows Dribbling, Special Controls, or Goal Type.',
+      '2. In eFootball comparison bar charts: the WHITE bar is "You" (with your exact number/percentage above it). Colored bars (Blue = Div. 4, Green = Div. 3, Orange = Div. 2, Red = Div. 1) are DIVISION AVERAGES.',
+      '3. NEVER output a colored Division bar height/value inside "value"! Put ONLY YOUR ("You") value in `entry.value`, and describe how your bar compares against Div. 4/3/2/1 bars in `entry.divisionComparison` (e.g., "Higher than Div. 4 & Div. 3, below Div. 2 & Div. 1") + summarize key Division bar takeaways in `divisionBenchmarks[]`.',
+      '4. In stacked ratio legends (e.g., Goal Type), extract EVERY listed item with its exact printed percentage (`Low Through Ball` -> 26, `Low Pass` -> 33, `Set Piece` -> 20, `Dribbling` -> 13, `Rebound` -> 6, `Cross` -> 0, etc.).',
+      '5. If any value is cropped, blurry, or lacks a printed number, set `value: null`, `uncertain: true`, and add a question in `clarificationQuestions[]`.',
+      '',
+      `Experiment Context: "${block.name}", Formation "${block.formationName}" (${block.teamTactics.teamPlaystyle}), ${block.summary.matchesPlayed}/${block.targetMatches} logged matches.`,
+      '',
+      'Return STRICT JSON matching:',
+      '{',
+      '  "screenType": string,',
+      '  "screenTitle": string,',
+      '  "scope": "last_10_matches" | "single_match" | "unknown",',
+      '  "matchNumber": number | null,',
+      '  "confidence": "high" | "medium" | "low",',
+      '  "entries": [',
+      '    { "key": "camelCaseKey", "label": "Visible Label", "value": number|string|null, "unit": "%|count|avg", "divisionComparison": "optional string", "uncertain": boolean }',
+      '  ],',
+      '  "divisionBenchmarks": ["short comparison sentence vs Div 4/3/2/1 bars if shown"],',
+      '  "clarificationQuestions": ["only if blurry/unreadable"]',
+      '}',
     ].join('\n');
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -239,26 +302,36 @@ export async function extractScreenshotInsights(params: {
       throw new Error('Invalid vision extraction JSON');
     }
 
-    const discrepancies = detectScreenshotDiscrepancies(block, parsed.data.extractedMetrics);
+    const extractedMetrics = entriesToMetricsMap(parsed.data.entries);
+    const discrepancies = detectScreenshotDiscrepancies(block, extractedMetrics);
+
     return {
       provider: 'gemini',
       screenType: parsed.data.screenType,
+      screenTitle: parsed.data.screenTitle || fallback.screenTitle,
+      scope: parsed.data.scope,
+      matchNumber: parsed.data.matchNumber ?? null,
       confidence: parsed.data.confidence,
-      extractedMetrics: parsed.data.extractedMetrics,
+      entries: parsed.data.entries,
+      divisionBenchmarks: parsed.data.divisionBenchmarks,
+      extractedMetrics,
       discrepancies,
       clarificationQuestions: parsed.data.clarificationQuestions,
     };
   } catch {
     return {
       provider: 'heuristic',
-      screenType: fallbackScreenType,
+      screenType: fallback.screenType,
+      screenTitle: fallback.screenTitle,
+      scope: 'last_10_matches',
+      matchNumber: null,
       confidence: 'low',
-      extractedMetrics: {
-        screenHint: fallbackScreenType,
-      },
+      entries: [],
+      divisionBenchmarks: [],
+      extractedMetrics: {},
       discrepancies: [],
       clarificationQuestions: [
-        'Automatic vision extraction could not parse clear figures from this image. Verify screen type and enter values manually.',
+        'Automatic Vision extraction could not read clear metrics from this screenshot. Verify screen type and enter values manually below.',
       ],
     };
   }

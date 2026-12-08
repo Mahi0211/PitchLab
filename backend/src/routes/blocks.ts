@@ -9,6 +9,7 @@ import {
 import type { BlockRepository } from '../repositories/blockRepo.js';
 import {
   detectScreenshotDiscrepancies,
+  entriesToMetricsMap,
   extractScreenshotInsights,
 } from '../services/screenshotExtractionService.js';
 import type { ScreenshotStorageService } from '../services/screenshotStorageService.js';
@@ -21,12 +22,12 @@ const ALLOWED_IMAGE_MIMES = new Map<string, string>([
   ['image/webp', 'webp'],
 ]);
 
-function parseSlotIndex(fieldname: string, fallbackSlot: number): number {
-  const match = fieldname.match(/([1-6])/);
+function parseSlotIndex(fieldname: string, fallbackSlot: number, maxSlots: number): number {
+  const match = fieldname.match(/(\d+)/);
   if (match) {
-    return Number(match[1]);
+    return Math.max(1, Math.min(maxSlots, Number(match[1])));
   }
-  return fallbackSlot;
+  return Math.max(1, Math.min(maxSlots, fallbackSlot));
 }
 
 export function registerBlockRoutes(
@@ -132,75 +133,136 @@ export function registerBlockRoutes(
     }
   );
 
-  app.post<{ Params: { id: string } }>(
-    '/api/blocks/:id/screenshots',
-    async (request, reply) => {
-      const existing = await blockRepo.getBlockDetail(request.params.id);
-      if (!existing) {
-        return reply.code(404).send({ error: 'Match block not found' });
-      }
+  app.post<{
+    Params: { id: string };
+    Querystring: { autoExtract?: string; maxSlots?: string; matchNumber?: string };
+  }>('/api/blocks/:id/screenshots', async (request, reply) => {
+    const existing = await blockRepo.getBlockDetail(request.params.id);
+    if (!existing) {
+      return reply.code(404).send({ error: 'Match block not found' });
+    }
 
-      if (!request.isMultipart()) {
-        return reply.code(400).send({
-          error: 'Expected multipart/form-data with up to 6 eFootball screenshot files',
-        });
-      }
-
-      const uploaded = [];
-      let nextSlot = Math.min(6, existing.screenshots.length + 1);
-
-      for await (const part of request.files()) {
-        if (uploaded.length >= 6) {
-          await part.toBuffer();
-          return reply.code(400).send({ error: 'Maximum 6 screenshots per upload' });
-        }
-
-        const ext = ALLOWED_IMAGE_MIMES.get(part.mimetype.toLowerCase());
-        if (!ext) {
-          await part.toBuffer();
-          return reply.code(400).send({
-            error: `Unsupported image type "${part.mimetype}". Allowed: PNG, JPEG, WebP.`,
-          });
-        }
-
-        const buffer = await part.toBuffer();
-        const slotIndex = Math.max(1, Math.min(6, parseSlotIndex(part.fieldname, nextSlot)));
-        nextSlot = slotIndex < 6 ? slotIndex + 1 : 6;
-
-        const storagePath = await storageService.saveScreenshot({
-          blockId: existing.id,
-          slotIndex,
-          ext,
-          mimeType: part.mimetype,
-          buffer,
-        });
-
-        const stored = await blockRepo.upsertScreenshot(existing.id, {
-          slotIndex,
-          originalFilename: part.filename || `slot-${slotIndex}.${ext}`,
-          mimeType: part.mimetype,
-          storagePath,
-          sizeBytes: buffer.byteLength,
-        });
-
-        if (stored) {
-          if (stored.replacedStoragePath) {
-            await storageService.deleteScreenshot(stored.replacedStoragePath).catch(() => undefined);
-          }
-          uploaded.push(stored.record);
-        }
-      }
-
-      if (uploaded.length === 0) {
-        return reply.code(400).send({ error: 'No screenshot files provided' });
-      }
-
-      const block = await blockRepo.getBlockDetail(existing.id);
-      return reply.code(201).send({
-        uploaded,
-        screenshots: block?.screenshots ?? uploaded,
-        block,
+    if (!request.isMultipart()) {
+      return reply.code(400).send({
+        error: 'Expected multipart/form-data with eFootball screenshot files',
       });
+    }
+
+    const parsedMax = Number(request.query.maxSlots);
+    const maxSlots = Number.isFinite(parsedMax)
+      ? Math.max(1, Math.min(12, Math.round(parsedMax)))
+      : 6;
+    const parsedMatchNum = Number(request.query.matchNumber);
+    const scopedMatchNum =
+      Number.isFinite(parsedMatchNum) && parsedMatchNum >= 1 ? Math.round(parsedMatchNum) : null;
+    const shouldAutoExtract = request.query.autoExtract !== 'false';
+
+    const uploaded = [];
+    let nextSlot = Math.min(maxSlots, existing.screenshots.length + 1);
+
+    for await (const part of request.files()) {
+      if (uploaded.length >= maxSlots) {
+        await part.toBuffer();
+        return reply.code(400).send({ error: `Maximum ${maxSlots} screenshots per upload` });
+      }
+
+      const ext = ALLOWED_IMAGE_MIMES.get(part.mimetype.toLowerCase());
+      if (!ext) {
+        await part.toBuffer();
+        return reply.code(400).send({
+          error: `Unsupported image type "${part.mimetype}". Allowed: PNG, JPEG, WebP.`,
+        });
+      }
+
+      const buffer = await part.toBuffer();
+      const slotIndex = parseSlotIndex(part.fieldname, nextSlot, maxSlots);
+      nextSlot = slotIndex < maxSlots ? slotIndex + 1 : maxSlots;
+
+      const storagePath = await storageService.saveScreenshot({
+        blockId: existing.id,
+        slotIndex,
+        ext,
+        mimeType: part.mimetype,
+        buffer,
+      });
+
+      const stored = await blockRepo.upsertScreenshot(existing.id, {
+        slotIndex,
+        originalFilename: part.filename || `slot-${slotIndex}.${ext}`,
+        mimeType: part.mimetype,
+        storagePath,
+        sizeBytes: buffer.byteLength,
+        matchNumber: scopedMatchNum,
+      });
+
+      if (stored) {
+        if (stored.replacedStoragePath) {
+          await storageService.deleteScreenshot(stored.replacedStoragePath).catch(() => undefined);
+        }
+
+        let record = stored.record;
+        if (shouldAutoExtract) {
+          const extracted = await extractScreenshotInsights({
+            block: existing,
+            screenshotFile: {
+              slotIndex,
+              storagePath,
+              mimeType: part.mimetype,
+              originalFilename: record.originalFilename,
+            },
+            storageService,
+            config,
+          });
+          const updated = await blockRepo.updateScreenshot(existing.id, record.id, {
+            screenType: extracted.screenType,
+            screenTitle: extracted.screenTitle,
+            scope: scopedMatchNum ? 'single_match' : extracted.scope,
+            matchNumber: scopedMatchNum ?? extracted.matchNumber,
+            confidence: extracted.confidence,
+            entries: extracted.entries,
+            divisionBenchmarks: extracted.divisionBenchmarks,
+            extractedMetrics: extracted.extractedMetrics,
+            discrepancies: extracted.discrepancies,
+            clarificationQuestions: extracted.clarificationQuestions,
+            userConfirmed: false,
+          });
+          if (updated) record = updated;
+        }
+        uploaded.push(record);
+      }
+    }
+
+    if (uploaded.length === 0) {
+      return reply.code(400).send({ error: 'No screenshot files provided' });
+    }
+
+    const block = await blockRepo.getBlockDetail(existing.id);
+    return reply.code(201).send({
+      uploaded,
+      screenshots: block?.screenshots ?? uploaded,
+      block,
+    });
+  });
+
+  app.get<{ Params: { id: string; screenshotId: string } }>(
+    '/api/blocks/:id/screenshots/:screenshotId/image',
+    async (request, reply) => {
+      const file = await blockRepo.getScreenshotById(
+        request.params.id,
+        request.params.screenshotId
+      );
+      if (!file) {
+        return reply.code(404).send({ error: 'Screenshot not found' });
+      }
+
+      try {
+        const buffer = await storageService.readScreenshot(file.storagePath);
+        reply.header('Content-Type', file.mimeType || 'image/png');
+        reply.header('Cache-Control', 'private, max-age=300');
+        return reply.send(buffer);
+      } catch {
+        return reply.code(404).send({ error: 'Screenshot image file missing' });
+      }
     }
   );
 
@@ -232,7 +294,12 @@ export function registerBlockRoutes(
         });
         await blockRepo.updateScreenshot(block.id, file.id, {
           screenType: extracted.screenType,
+          screenTitle: extracted.screenTitle,
+          scope: extracted.scope,
+          matchNumber: extracted.matchNumber,
           confidence: extracted.confidence,
+          entries: extracted.entries,
+          divisionBenchmarks: extracted.divisionBenchmarks,
           extractedMetrics: extracted.extractedMetrics,
           discrepancies: extracted.discrepancies,
           clarificationQuestions: extracted.clarificationQuestions,
@@ -265,9 +332,13 @@ export function registerBlockRoutes(
         return reply.code(404).send({ error: 'Match block not found' });
       }
 
+      const derivedMetrics =
+        parsed.data.extractedMetrics ??
+        (parsed.data.entries ? entriesToMetricsMap(parsed.data.entries) : undefined);
+
       const recomputedDiscrepancies =
-        parsed.data.extractedMetrics !== undefined && parsed.data.discrepancies === undefined
-          ? detectScreenshotDiscrepancies(block, parsed.data.extractedMetrics)
+        derivedMetrics !== undefined && parsed.data.discrepancies === undefined
+          ? detectScreenshotDiscrepancies(block, derivedMetrics)
           : parsed.data.discrepancies;
 
       const updated = await blockRepo.updateScreenshot(
@@ -275,6 +346,7 @@ export function registerBlockRoutes(
         request.params.screenshotId,
         {
           ...parsed.data,
+          extractedMetrics: derivedMetrics,
           discrepancies: recomputedDiscrepancies,
         }
       );

@@ -42,7 +42,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
 
   await app.register(multipart, {
     limits: {
-      files: 6,
+      files: 12,
       fileSize: 10 * 1024 * 1024,
     },
   });
