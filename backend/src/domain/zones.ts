@@ -1,4 +1,4 @@
-import type { PitchZoneDefinition } from './types.js';
+import type { PitchZoneDefinition, ZonePositionOption } from './types.js';
 
 export const PITCH_TOUCHLINE_INSET = 2.5;
 
@@ -64,21 +64,29 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 5,
     name: 'Left Wide Progression Channel',
-    shortRole: 'Advancing Left Fullback',
-    tacticalMeaning: 'Advancing left fullback',
+    shortRole: 'Advancing Left Fullback / LMF',
+    tacticalMeaning: 'Shared zone for Advancing Left Back (LB) or Left Midfielder (LMF)',
     channel: 'Left Wide Channel',
     level: 'Build-Up / Defensive Midfield Line',
     position: { code: 'LB', role: 'Left Back', cat: 'DF' },
+    allowedPositions: [
+      { code: 'LB', role: 'Left Back', cat: 'DF' },
+      { code: 'LMF', role: 'Left Midfielder', cat: 'MF' },
+    ],
     rect: { left: 0, top: 50, width: 24, height: 16.6 },
   },
   {
     id: 6,
     name: 'Left Defensive Half-Space',
-    shortRole: 'Inverted Fullback / Supporting Pivot',
-    tacticalMeaning: 'Inverted fullback / supporting pivot',
+    shortRole: 'Pivot (DMF) / Deep CMF',
+    tacticalMeaning: 'Shared zone for Defensive Midfielder (DMF) or Center Midfielder (CMF)',
     channel: 'Left Half-Space',
     level: 'Build-Up / Defensive Midfield Line',
     position: { code: 'DMF', role: 'Defensive Midfielder', cat: 'MF' },
+    allowedPositions: [
+      { code: 'DMF', role: 'Defensive Midfielder', cat: 'MF' },
+      { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+    ],
     rect: { left: 24, top: 50, width: 14, height: 33.2 },
   },
   {
@@ -94,11 +102,15 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 8,
     name: 'Right Defensive Half-Space',
-    shortRole: 'Inverted Fullback / Supporting Pivot',
-    tacticalMeaning: 'Inverted fullback / supporting pivot',
+    shortRole: 'Pivot (DMF) / Deep CMF',
+    tacticalMeaning: 'Shared zone for Defensive Midfielder (DMF) or Center Midfielder (CMF)',
     channel: 'Right Half-Space',
     level: 'Build-Up / Defensive Midfield Line',
     position: { code: 'DMF', role: 'Defensive Midfielder', cat: 'MF' },
+    allowedPositions: [
+      { code: 'DMF', role: 'Defensive Midfielder', cat: 'MF' },
+      { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+    ],
     rect: { left: 62, top: 50, width: 14, height: 33.2 },
   },
   {
@@ -114,11 +126,15 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 10,
     name: 'Right Wide Progression Channel',
-    shortRole: 'Advancing Right Fullback',
-    tacticalMeaning: 'Advancing right fullback',
+    shortRole: 'Advancing Right Fullback / RMF',
+    tacticalMeaning: 'Shared zone for Advancing Right Back (RB) or Right Midfielder (RMF)',
     channel: 'Right Wide Channel',
     level: 'Build-Up / Defensive Midfield Line',
     position: { code: 'RB', role: 'Right Back', cat: 'DF' },
+    allowedPositions: [
+      { code: 'RB', role: 'Right Back', cat: 'DF' },
+      { code: 'RMF', role: 'Right Midfielder', cat: 'MF' },
+    ],
     rect: { left: 76, top: 50, width: 24, height: 16.6 },
   },
 
@@ -146,11 +162,15 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 13,
     name: 'Left Attacking Half-Space',
-    shortRole: 'Left No. 8 / Inside Forward',
-    tacticalMeaning: 'Left attacking midfielder / left-sided No. 8 or No. 10',
+    shortRole: 'Left No. 8 (CMF) / Left No. 10 (AMF)',
+    tacticalMeaning: 'Shared zone for Center Midfielder (CMF) or Attacking Midfielder (AMF)',
     channel: 'Left Half-Space',
     level: 'Advanced Midfield / Attacking Line',
     position: { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+    allowedPositions: [
+      { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+      { code: 'AMF', role: 'Attacking Midfielder', cat: 'MF' },
+    ],
     rect: { left: 24, top: 16.8, width: 14, height: 33.2 },
   },
   {
@@ -166,11 +186,15 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 15,
     name: 'Right Attacking Half-Space',
-    shortRole: 'Right No. 8 / Inside Forward',
-    tacticalMeaning: 'Right attacking midfielder / right-sided No. 8 or No. 10',
+    shortRole: 'Right No. 8 (CMF) / Right No. 10 (AMF)',
+    tacticalMeaning: 'Shared zone for Center Midfielder (CMF) or Attacking Midfielder (AMF)',
     channel: 'Right Half-Space',
     level: 'Advanced Midfield / Attacking Line',
     position: { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+    allowedPositions: [
+      { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+      { code: 'AMF', role: 'Attacking Midfielder', cat: 'MF' },
+    ],
     rect: { left: 62, top: 16.8, width: 14, height: 33.2 },
   },
   {
@@ -233,6 +257,44 @@ const ZONE_BY_ID = new Map<number, PitchZoneDefinition>(
 
 export function getZoneById(zoneId: number): PitchZoneDefinition | undefined {
   return ZONE_BY_ID.get(zoneId);
+}
+
+const ROLE_CODE_ALIASES: Record<string, string> = {
+  CM: 'CMF',
+  CDM: 'DMF',
+  CAM: 'AMF',
+  LM: 'LMF',
+  RM: 'RMF',
+  LW: 'LWF',
+  RW: 'RWF',
+  ST: 'CF',
+};
+
+export function normalizeRoleCode(code?: string): string {
+  if (!code) return '';
+  const upper = code.trim().toUpperCase();
+  return ROLE_CODE_ALIASES[upper] ?? upper;
+}
+
+export function getZoneAllowedPositions(zone: PitchZoneDefinition): readonly ZonePositionOption[] {
+  return zone.allowedPositions && zone.allowedPositions.length > 0
+    ? zone.allowedPositions
+    : [zone.position];
+}
+
+export function resolveZonePosition(
+  zone: PitchZoneDefinition,
+  currentCode?: string
+): ZonePositionOption {
+  const options = getZoneAllowedPositions(zone);
+  const canonical = normalizeRoleCode(currentCode);
+  if (canonical) {
+    const match = options.find((opt) => opt.code.toUpperCase() === canonical);
+    if (match) {
+      return match;
+    }
+  }
+  return zone.position;
 }
 
 /** Converts pitch-canvas coordinates (0..100) into touchline-box coordinates (0..100). */

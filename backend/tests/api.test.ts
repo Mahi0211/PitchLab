@@ -6,6 +6,7 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import type { PlayerSlot, TeamTacticsConfig } from '../src/domain/types.js';
 import { buildApp } from '../src/app.js';
+import { getZoneAllowedPositions, getZoneById, resolveZonePosition } from '../src/domain/zones.js';
 import { callGeminiGenerateContent } from '../src/services/geminiClient.js';
 
 const SAMPLE_PLAYERS: PlayerSlot[] = [
@@ -759,5 +760,90 @@ describe('PitchLab Node.js API', () => {
       await localApp.close();
       await fs.rm(localUploadDir, { recursive: true, force: true });
     }
+  });
+
+  it('supports shared multi-role mappings in zones 5, 6, 8, 10, 13, and 15', async () => {
+    const zone5 = getZoneById(5)!;
+    const zone6 = getZoneById(6)!;
+    const zone8 = getZoneById(8)!;
+    const zone10 = getZoneById(10)!;
+    const zone13 = getZoneById(13)!;
+    const zone15 = getZoneById(15)!;
+
+    assert.deepEqual(
+      getZoneAllowedPositions(zone6).map((p) => p.code),
+      ['DMF', 'CMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone8).map((p) => p.code),
+      ['DMF', 'CMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone13).map((p) => p.code),
+      ['CMF', 'AMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone15).map((p) => p.code),
+      ['CMF', 'AMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone5).map((p) => p.code),
+      ['LB', 'LMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone10).map((p) => p.code),
+      ['RB', 'RMF']
+    );
+
+    // Kante DMF -> CMF in Z6/Z8; CMF/AMF in Z13/Z15; LB/LMF in Z5; RB/RMF in Z10
+    assert.equal(resolveZonePosition(zone6, 'CMF').code, 'CMF');
+    assert.equal(resolveZonePosition(zone8, 'DMF').code, 'DMF');
+    assert.equal(resolveZonePosition(zone6, 'CF').code, 'DMF');
+    assert.equal(resolveZonePosition(zone13, 'AMF').code, 'AMF');
+    assert.equal(resolveZonePosition(zone15, 'CAM').code, 'AMF');
+    assert.equal(resolveZonePosition(zone5, 'LMF').code, 'LMF');
+    assert.equal(resolveZonePosition(zone10, 'RM').code, 'RMF');
+
+    // Saving a formation with switched roles inside shared zones preserves codes & updates breakdown
+    const sharedPlayers: PlayerSlot[] = SAMPLE_PLAYERS.map((p) => {
+      if (p.id === 5) {
+        return { ...p, code: 'RMF', role: 'Right Midfielder', cat: 'MF', x: 84, y: 58 }; // Zone 10 as RMF
+      }
+      if (p.id === 7) {
+        return { ...p, code: 'AMF', role: 'Attacking Midfielder', cat: 'MF', x: 32, y: 38 }; // Zone 13 as AMF
+      }
+      if (p.id === 8) {
+        return { ...p, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 66, y: 58 }; // Zone 8 as CMF
+      }
+      return p;
+    });
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/formations',
+      payload: {
+        name: 'Shared Zone Hybrid',
+        players: sharedPlayers,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const saved = createRes.json().formation;
+    const savedRmf = saved.players.find((p: PlayerSlot) => p.id === 5);
+    const savedAmf = saved.players.find((p: PlayerSlot) => p.id === 7);
+    const savedCmf = saved.players.find((p: PlayerSlot) => p.id === 8);
+    assert.equal(savedRmf.zoneId, 10);
+    assert.equal(savedRmf.code, 'RMF');
+    assert.equal(savedAmf.zoneId, 13);
+    assert.equal(savedAmf.code, 'AMF');
+    assert.equal(savedCmf.zoneId, 8);
+    assert.equal(savedCmf.code, 'CMF');
+    assert.equal(saved.tacticalBreakdown.midfielders.roles[2].count, 1); // L-RMF = 1
+
+    const delRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/formations/${saved.id}`,
+    });
+    assert.equal(delRes.statusCode, 200);
   });
 });

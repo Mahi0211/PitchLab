@@ -1,5 +1,14 @@
-import { getZoneAtCoords } from '../data/zones';
-import type { PlayerSlot, TacticalBreakdown, TeamTacticsConfig } from '../types/formation';
+import {
+  getZoneAllowedPositions,
+  getZoneAtCoords,
+  normalizeRoleCode,
+} from '../data/zones';
+import type {
+  PlayerSlot,
+  TacticalBreakdown,
+  TeamTacticsConfig,
+  ZonePositionOption,
+} from '../types/formation';
 import { SquadSummaryStrip } from './SquadSummaryStrip';
 
 interface TacticalStatusBarProps {
@@ -12,6 +21,7 @@ interface TacticalStatusBarProps {
   totalPlayers: number;
   teamTactics: TeamTacticsConfig;
   breakdown: TacticalBreakdown;
+  onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onSavePosition: () => void;
   onCloneVersion: () => void;
   onStartExperiment: () => void;
@@ -27,11 +37,15 @@ export function TacticalStatusBar({
   totalPlayers,
   teamTactics,
   breakdown,
+  onChangePlayerRole,
   onSavePosition,
   onCloneVersion,
   onStartExperiment,
 }: TacticalStatusBarProps) {
   const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
+  const zoneAllowedPositions =
+    selectedPlayer.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
+  const canonicalSelectedCode = normalizeRoleCode(selectedPlayer.code);
   const canSave = pendingPositionSave || (isCustomSelected && isDirty);
   const saveLabel = isCustomSelected ? 'Save Changes' : 'Save Position';
 
@@ -126,6 +140,32 @@ export function TacticalStatusBar({
               Z{currentZone.id} · {currentZone.name}
             </span>
           </div>
+          {zoneAllowedPositions.length > 1 && (
+            <div className="flex items-center justify-between gap-2 bg-dark-surface-dim border border-dark-primary/35 rounded px-2.5 py-1.5">
+              <span className="font-label text-[10px] text-dark-secondary uppercase tracking-wider">
+                Z{currentZone.id} Position
+              </span>
+              <div className="flex items-center gap-1.5">
+                {zoneAllowedPositions.map((option) => {
+                  const isActive = canonicalSelectedCode === option.code.toUpperCase();
+                  return (
+                    <button
+                      key={option.code}
+                      type="button"
+                      onClick={() => onChangePlayerRole(selectedPlayer.id, option)}
+                      className={`px-2 py-0.5 rounded font-headline text-[11px] font-bold transition-colors ${
+                        isActive
+                          ? 'bg-dark-primary text-dark-on-primary'
+                          : 'bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
+                      }`}
+                    >
+                      {option.code}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-gutter-sm">
             <div className="bg-dark-surface-dim border border-dark-outline-variant rounded px-gutter-sm py-1.5 flex items-center justify-between">
               <span className="font-label text-label-sm text-dark-on-surface-variant">X</span>

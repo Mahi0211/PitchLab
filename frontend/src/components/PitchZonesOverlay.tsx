@@ -1,4 +1,8 @@
-import { PITCH_ZONES } from '../data/zones';
+import {
+  PITCH_ZONES,
+  getZoneAllowedPositions,
+  resolveZonePosition,
+} from '../data/zones';
 import type { PitchZoneDefinition, PlayerSlot } from '../types/formation';
 
 interface PitchZonesOverlayProps {
@@ -16,7 +20,12 @@ export function PitchZonesOverlay({
 
   const isTopHalf = draggedPlayer.y < 50;
   const isGK = draggedPlayer.cat === 'GK';
-  const nextPositionCode = isGK ? 'GK' : activeZone.position.code;
+  const resolvedPosition = isGK
+    ? { code: 'GK', role: 'Goalkeeper', cat: 'GK' as const }
+    : resolveZonePosition(activeZone, draggedPlayer.code);
+  const nextPositionCode = resolvedPosition.code;
+  const allowedPositions = isGK ? [] : getZoneAllowedPositions(activeZone);
+  const hasMultipleRoles = allowedPositions.length > 1;
 
   return (
     <>
@@ -98,6 +107,11 @@ export function PitchZonesOverlay({
             {isGK && (
               <span className="font-mono text-[9px] text-dark-on-surface-variant uppercase">
                 GK Locked
+              </span>
+            )}
+            {hasMultipleRoles && (
+              <span className="font-mono text-[9px] text-dark-secondary uppercase whitespace-nowrap">
+                {allowedPositions.map((o) => o.code).join(' / ')}
               </span>
             )}
           </div>

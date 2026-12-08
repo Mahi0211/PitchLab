@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_SKILLS_PER_PLAYER } from '../data/formations';
 import { POSITION_FILTERS, SKILLS_CATALOG } from '../data/skills';
 import {
+  getZoneAllowedPositions,
+  getZoneAtCoords,
+  normalizeRoleCode,
+} from '../data/zones';
+import {
   ATTACKING_APPROACHES,
   BUILD_UP_APPROACHES,
   DEFENSIVE_APPROACHES,
@@ -21,6 +26,7 @@ import type {
   TeamPlaystyle,
   TeamTacticsConfig,
   TempoLevel,
+  ZonePositionOption,
 } from '../types/formation';
 
 type SidebarPanelMode = 'skills' | 'instructions' | 'team';
@@ -29,6 +35,7 @@ interface SkillSidebarProps {
   selectedPlayer: PlayerSlot;
   activeSkillFilter: SkillFilter;
   teamTactics: TeamTacticsConfig;
+  onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onChangeSkillFilter: (filter: SkillFilter) => void;
   onToggleSkill: (skillName: string) => void;
   onToggleInstruction: (instructionName: string) => void;
@@ -39,6 +46,7 @@ export function SkillSidebar({
   selectedPlayer,
   activeSkillFilter,
   teamTactics,
+  onChangePlayerRole,
   onChangeSkillFilter,
   onToggleSkill,
   onToggleInstruction,
@@ -56,6 +64,10 @@ export function SkillSidebar({
   const assignedSkillSet = new Set(selectedPlayer.skills);
   const playerInstructions = selectedPlayer.instructions ?? [];
   const assignedInstructionSet = new Set(playerInstructions);
+  const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
+  const zoneAllowedPositions =
+    selectedPlayer.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
+  const canonicalSelectedCode = normalizeRoleCode(selectedPlayer.code);
 
   const filteredSkills =
     activeSkillFilter === 'ALL'
@@ -98,6 +110,35 @@ export function SkillSidebar({
             {selectedPlayer.x.toFixed(1)}%, {selectedPlayer.y.toFixed(1)}%
           </span>
         </header>
+
+        {/* Shared Zone Position Switcher (Zones 5, 6, 8, 10, 13, 15) */}
+        {zoneAllowedPositions.length > 1 && (
+          <div className="flex items-center justify-between gap-2 pt-gutter-xs border-t border-dark-outline-variant/60">
+            <span className="font-label text-[10px] text-dark-secondary uppercase tracking-wider">
+              Zone {currentZone.id} Role
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {zoneAllowedPositions.map((option) => {
+                const isActive = canonicalSelectedCode === option.code.toUpperCase();
+                return (
+                  <button
+                    key={option.code}
+                    type="button"
+                    onClick={() => onChangePlayerRole(selectedPlayer.id, option)}
+                    title={`Switch player to ${option.code} (${option.role})`}
+                    className={`px-2.5 py-0.5 rounded font-headline text-[11px] font-bold transition-colors ${
+                      isActive
+                        ? 'bg-dark-primary text-dark-on-primary border border-dark-primary'
+                        : 'bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface hover:border-dark-primary/50'
+                    }`}
+                  >
+                    {option.code}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Assigned Skills on Selected Player + 5-segment progress indicator */}
         <div className="flex flex-col gap-gutter-xs">

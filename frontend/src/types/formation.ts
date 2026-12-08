@@ -119,6 +119,12 @@ export interface PitchZoneRect {
   height: number;
 }
 
+export interface ZonePositionOption {
+  code: string;
+  role: string;
+  cat: PositionCategory;
+}
+
 export interface PitchZoneDefinition {
   id: number;
   name: string;
@@ -126,11 +132,8 @@ export interface PitchZoneDefinition {
   tacticalMeaning: string;
   channel: PitchChannelName;
   level: PitchLevelName;
-  position: {
-    code: string;
-    role: string;
-    cat: PositionCategory;
-  };
+  position: ZonePositionOption;
+  allowedPositions?: readonly ZonePositionOption[];
   rect: PitchZoneRect;
 }
 

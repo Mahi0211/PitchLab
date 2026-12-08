@@ -29,7 +29,7 @@ import {
   MAX_INSTRUCTIONS_PER_PLAYER,
   applyPlaystylePreset,
 } from './data/tacticsCatalog';
-import { getZoneAtCoords } from './data/zones';
+import { getZoneAtCoords, resolveZonePosition } from './data/zones';
 import type {
   FormationMap,
   MatchBlockListItem,
@@ -39,6 +39,7 @@ import type {
   TeamPlaystyle,
   TeamTacticsConfig,
   WorkspaceTab,
+  ZonePositionOption,
 } from './types/formation';
 import { loadCustomFormations, persistCustomFormations } from './utils/storage';
 import { computeTacticalBreakdown, normalizeTeamTactics } from './utils/tactics';
@@ -172,20 +173,21 @@ export function App() {
           if (player.cat === 'GK') {
             return { ...player, x, y, zoneId: zone.id };
           }
+          const resolvedPos = resolveZonePosition(zone, player.code);
           return {
             ...player,
             x,
             y,
-            code: zone.position.code,
-            role: zone.position.role,
-            cat: zone.position.cat,
+            code: resolvedPos.code,
+            role: resolvedPos.role,
+            cat: resolvedPos.cat,
             zoneId: zone.id,
           };
         })
       );
 
       if (target && target.cat !== 'GK' && id === selectedPlayerId) {
-        setActiveSkillFilter(zone.position.cat);
+        setActiveSkillFilter(resolveZonePosition(zone, target.code).cat);
       }
     },
     [players, selectedPlayerId]
@@ -198,6 +200,31 @@ export function App() {
       setPendingPositionSave(true);
     }
   }, []);
+
+  const handleChangePlayerRole = useCallback(
+    (id: number, option: ZonePositionOption) => {
+      setPlayers((prev) =>
+        prev.map((player) =>
+          player.id === id
+            ? {
+                ...player,
+                code: option.code,
+                role: option.role,
+                cat: option.cat,
+                zoneId: getZoneAtCoords(player.x, player.y).id,
+              }
+            : player
+        )
+      );
+      if (id === selectedPlayerId) {
+        setActiveSkillFilter(option.cat);
+      }
+      setIsDirty(true);
+      setPendingPositionSave(true);
+      showToast(`Assigned slot #${id} to ${option.code} (${option.role})`);
+    },
+    [selectedPlayerId, showToast]
+  );
 
   const handleSavePosition = useCallback(async () => {
     if (isCustomSelected) {
@@ -505,6 +532,7 @@ export function App() {
             selectedPlayer={selectedPlayer}
             activeSkillFilter={activeSkillFilter}
             teamTactics={teamTactics}
+            onChangePlayerRole={handleChangePlayerRole}
             onChangeSkillFilter={setActiveSkillFilter}
             onToggleSkill={handleToggleSkill}
             onToggleInstruction={handleToggleInstruction}
@@ -534,6 +562,7 @@ export function App() {
             totalPlayers={players.length}
             teamTactics={teamTactics}
             breakdown={tacticalBreakdown}
+            onChangePlayerRole={handleChangePlayerRole}
             onSavePosition={handleSavePosition}
             onCloneVersion={handleCloneVersion}
             onStartExperiment={() => setIsStartExperimentModalOpen(true)}
