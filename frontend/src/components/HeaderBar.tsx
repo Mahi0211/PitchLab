@@ -14,11 +14,11 @@ interface HeaderBarProps {
   onDeleteCustomFormation: () => void;
 }
 
-const WORKSPACE_TABS: readonly { id: WorkspaceTab; label: string }[] = [
-  { id: 'lab', label: 'Formation Lab' },
-  { id: 'experiments', label: 'Experiments' },
-  { id: 'analytics', label: 'Compare & Diff' },
-  { id: 'memory', label: 'Tactical Memory' },
+const WORKSPACE_TABS: readonly { id: WorkspaceTab; label: string; icon: string }[] = [
+  { id: 'lab', label: 'Formation Lab', icon: 'tune' },
+  { id: 'experiments', label: 'Experiments', icon: 'science' },
+  { id: 'analytics', label: 'Compare & Diff', icon: 'compare_arrows' },
+  { id: 'memory', label: 'Tactical Memory', icon: 'psychology' },
 ];
 
 export function HeaderBar({
@@ -41,9 +41,9 @@ export function HeaderBar({
       <div className="w-full flex flex-wrap items-center justify-between gap-gutter-md">
         {/* Brand */}
         <div className="flex items-center gap-gutter-md">
-          <div className="w-9 h-9 rounded bg-dark-primary flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-[#0D261A] border border-dark-primary/45 flex items-center justify-center shrink-0">
             <span
-              className="material-symbols-outlined text-dark-on-primary text-headline-md"
+              className="material-symbols-outlined text-dark-primary text-headline-md"
               aria-hidden="true"
             >
               sports_soccer
@@ -54,8 +54,8 @@ export function HeaderBar({
               <h1 className="font-headline text-headline-md text-dark-on-surface leading-tight">
                 eFootball Formation Maker
               </h1>
-              <span className="px-2 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[10px] font-semibold tracking-wider text-dark-secondary uppercase">
-                Tactical HUD
+              <span className="px-2 py-0.5 rounded bg-[#0E291C] border border-dark-primary/35 font-mono text-[10px] font-semibold tracking-wider text-dark-primary uppercase">
+                Tactical Intelligence
               </span>
             </div>
             <p className="font-body text-body-sm text-dark-on-surface-variant text-pretty">
@@ -83,6 +83,9 @@ export function HeaderBar({
                     : 'text-dark-on-surface-variant hover:text-dark-on-surface'
                 }`}
               >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  {tab.icon}
+                </span>
                 <span>{tab.label}</span>
                 {tab.id === 'experiments' && experimentCount > 0 && (
                   <span

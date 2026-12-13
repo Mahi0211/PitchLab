@@ -162,8 +162,8 @@ export function ExperimentsView({
   if (blocks.length === 0) {
     return (
       <main className="flex-1 w-full px-page-margin py-gutter-xl flex items-center justify-center">
-        <div className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-xl max-w-lg w-full flex flex-col items-center text-center gap-gutter-md">
-          <div className="w-12 h-12 rounded-md bg-dark-primary-container border border-dark-primary/40 flex items-center justify-center text-dark-primary">
+        <div className="bg-dark-surface-container-low border border-dark-outline-variant rounded-xl p-gutter-xl max-w-lg w-full flex flex-col items-center text-center gap-gutter-md">
+          <div className="w-12 h-12 rounded-lg bg-dark-primary-container border border-dark-primary/40 flex items-center justify-center text-dark-primary">
             <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">
               science
             </span>
@@ -179,14 +179,14 @@ export function ExperimentsView({
             <button
               type="button"
               onClick={onOpenStartModal}
-              className="px-gutter-lg py-gutter-sm rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold"
+              className="px-gutter-lg py-gutter-sm rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold"
             >
               Start Experiment From Current Setup
             </button>
             <button
               type="button"
               onClick={onGoToLab}
-              className="px-gutter-lg py-gutter-sm rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-lg"
+              className="px-gutter-lg py-gutter-sm rounded-lg bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-lg"
             >
               Back to Formation Lab
             </button>
@@ -197,21 +197,29 @@ export function ExperimentsView({
   }
 
   const isCompleted = Boolean(detail && detail.summary.matchesPlayed >= detail.targetMatches);
+  const progressPct = detail
+    ? Math.round((detail.summary.matchesPlayed / Math.max(1, detail.targetMatches)) * 100)
+    : 0;
 
   return (
-    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[310px_minmax(0,1fr)] gap-gutter-md items-start">
+    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[336px_minmax(0,1fr)] gap-gutter-lg items-start">
       {/* Left List of Experiments */}
-      <aside className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-        <div className="flex items-center justify-between gap-gutter-sm">
-          <h2 className="font-headline text-title-sm text-dark-on-surface">
-            10-Match Experiments
-          </h2>
+      <aside className="bg-dark-surface-container-low border border-dark-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        <div className="flex items-start justify-between gap-gutter-sm">
+          <div className="flex flex-col">
+            <h2 className="font-headline text-title-md text-dark-on-surface">
+              10-Match Experiments
+            </h2>
+            <span className="font-body text-[12px] text-dark-on-surface-variant">
+              Select an active or completed block
+            </span>
+          </div>
           <button
             type="button"
             onClick={onOpenStartModal}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90 shrink-0"
           >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               add
             </span>
             <span>New</span>
@@ -222,15 +230,16 @@ export function ExperimentsView({
           {blocks.map((block) => {
             const isSelected = block.id === selectedBlockId;
             const blockDone = block.status === 'completed';
+            const resultsByMatch = block.summary.trendSeries ?? [];
             return (
               <button
                 key={block.id}
                 type="button"
                 onClick={() => setSelectedBlockId(block.id)}
-                className={`text-left rounded p-gutter-md border transition-colors duration-state-change flex flex-col gap-gutter-xs ${
+                className={`text-left rounded-lg p-gutter-md border transition-colors duration-state-change flex flex-col gap-2 ${
                   isSelected
-                    ? 'bg-[#12291E] border-dark-primary'
-                    : 'bg-dark-surface-container hover:bg-dark-surface-bright border-dark-outline-variant'
+                    ? 'bg-[#0D2117] border-dark-primary/80 shadow-[0_0_0_1px_rgba(26,232,133,0.18)]'
+                    : 'bg-[#0F1713] hover:bg-dark-surface-container border-dark-outline-variant'
                 }`}
               >
                 <div className="flex items-center justify-between gap-gutter-sm">
@@ -238,23 +247,45 @@ export function ExperimentsView({
                     {block.name}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full font-mono text-[10px] tabular-nums shrink-0 ${
+                    className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
                       blockDone
-                        ? 'bg-dark-primary text-dark-on-primary font-semibold'
-                        : 'bg-dark-secondary-container text-dark-on-secondary-container'
+                        ? 'bg-[#122E20] border border-dark-primary/35 text-dark-primary'
+                        : 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
                     }`}
                   >
                     {block.summary.matchesPlayed}/{block.targetMatches}
                   </span>
                 </div>
+
                 <span className="font-mono text-[11px] text-dark-on-surface-variant truncate">
                   {block.formationName} · {block.teamTactics.teamPlaystyle}
                 </span>
-                <div className="flex items-center justify-between font-mono text-[11px] pt-1">
-                  <span className="text-dark-on-primary-container">
+
+                {/* 10-Segment Match Outcome Strip */}
+                <div
+                  className="grid gap-1 pt-0.5"
+                  style={{ gridTemplateColumns: `repeat(${block.targetMatches}, minmax(0, 1fr))` }}
+                  aria-hidden="true"
+                >
+                  {Array.from({ length: block.targetMatches }, (_, idx) => {
+                    const matchOutcome = resultsByMatch[idx]?.result;
+                    const segClass =
+                      matchOutcome === 'W'
+                        ? 'bg-dark-primary'
+                        : matchOutcome === 'D'
+                          ? 'bg-dark-secondary'
+                          : matchOutcome === 'L'
+                            ? 'bg-[#D95367]'
+                            : 'bg-[#1C2822]';
+                    return <span key={idx} className={`h-1.5 rounded-full ${segClass}`} />;
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between font-mono text-[11px] pt-0.5">
+                  <span className="text-dark-primary">
                     {block.summary.wins}W-{block.summary.draws}D-{block.summary.losses}L
                   </span>
-                  <span className="text-dark-secondary">
+                  <span className="text-dark-on-surface-variant">
                     {block.screenshotCount}/6 screens
                   </span>
                 </div>
@@ -265,30 +296,31 @@ export function ExperimentsView({
       </aside>
 
       {/* Right Experiment Detail */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md min-w-0">
+      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg min-w-0">
         {loadingDetail || !detail ? (
           <div className="py-12 text-center font-body text-body-md text-dark-on-surface-variant">
             Loading experiment details...
           </div>
         ) : (
           <>
-            <header className="flex flex-wrap items-start justify-between gap-gutter-md border-b border-dark-outline-variant pb-gutter-md">
-              <div className="flex flex-col gap-1">
+            {/* Top Title & Action Header */}
+            <header className="flex flex-wrap items-start justify-between gap-gutter-md">
+              <div className="flex flex-col gap-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-gutter-sm">
-                  <h2 className="font-headline text-headline-md text-dark-on-surface">
+                  <h2 className="font-headline text-headline-lg text-dark-on-surface">
                     {detail.name}
                   </h2>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${
+                    className={`px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${
                       isCompleted
-                        ? 'bg-dark-primary text-dark-on-primary font-semibold'
-                        : 'bg-dark-secondary-container text-dark-on-secondary-container'
+                        ? 'bg-[#122E20] border border-dark-primary/35 text-dark-primary'
+                        : 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
                     }`}
                   >
                     {isCompleted ? 'Completed (10/10)' : 'In Progress'}
                   </span>
                 </div>
-                <span className="font-mono text-mono-sm text-dark-on-primary-container">
+                <span className="font-mono text-mono-sm text-dark-primary/90">
                   Locked Formation: {detail.formationName} · {detail.teamTactics.teamPlaystyle}
                 </span>
                 {detail.notes && (
@@ -298,30 +330,12 @@ export function ExperimentsView({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-gutter-sm font-mono text-mono-sm">
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-1.5">
-                  <div className="text-[10px] text-dark-on-surface-variant uppercase">Progress</div>
-                  <div className="text-title-sm text-dark-on-surface tabular-nums">
-                    {detail.summary.matchesPlayed}/{detail.targetMatches}
-                  </div>
-                </div>
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-1.5">
-                  <div className="text-[10px] text-dark-on-surface-variant uppercase">Points</div>
-                  <div className="text-title-sm text-dark-primary tabular-nums">
-                    {detail.summary.wins * 3 + detail.summary.draws} pts
-                  </div>
-                </div>
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-1.5">
-                  <div className="text-[10px] text-dark-on-surface-variant uppercase">GF / GA</div>
-                  <div className="text-title-sm text-dark-on-surface tabular-nums">
-                    {detail.summary.goalsFor} / {detail.summary.goalsAgainst}
-                  </div>
-                </div>
+              <div className="flex items-center gap-2 shrink-0">
                 {!isCompleted && (
                   <button
                     type="button"
                     onClick={openNewMatchModal}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       add_circle
@@ -333,7 +347,7 @@ export function ExperimentsView({
                   type="button"
                   onClick={handleDeleteExperiment}
                   title="Delete experiment"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-error"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#0F1713] border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-error"
                 >
                   <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                     delete
@@ -342,56 +356,144 @@ export function ExperimentsView({
               </div>
             </header>
 
-            {/* 10-Match Progress Slots */}
-            <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
-              {Array.from({ length: detail.targetMatches }, (_, idx) => {
-                const matchNum = idx + 1;
-                const match = detail.matches[idx];
-                const isNextEmpty = !match && idx === detail.matches.length;
-                return (
-                  <button
-                    key={matchNum}
-                    type="button"
-                    disabled={!match && !isNextEmpty}
-                    onClick={() => {
-                      if (match) {
-                        openEditMatchModal(match);
-                      } else if (isNextEmpty) {
-                        openNewMatchModal();
-                      }
-                    }}
-                    title={
-                      match
-                        ? `Click to edit Match #${matchNum}`
-                        : isNextEmpty
-                          ? `Click to log Match #${matchNum}`
-                          : `Match #${matchNum}`
-                    }
-                    className={`rounded border p-2 flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                      match
-                        ? match.result === 'W'
-                          ? 'bg-[#12291E] border-dark-primary text-dark-primary hover:bg-[#173627] cursor-pointer'
-                          : match.result === 'D'
-                            ? 'bg-dark-secondary-container border-[#6E4B14] text-dark-on-secondary-container hover:opacity-90 cursor-pointer'
-                            : 'bg-dark-tertiary-container/40 border-dark-tertiary-container text-dark-tertiary hover:opacity-90 cursor-pointer'
-                        : isNextEmpty
-                          ? 'bg-dark-surface-dim border-dark-primary/45 text-dark-on-surface-variant hover:border-dark-primary cursor-pointer'
-                          : 'bg-dark-surface-dim border-dark-outline-variant text-dark-outline cursor-default'
-                    }`}
-                  >
-                    <span className="font-mono text-[10px]">M{matchNum}</span>
-                    <span className="font-headline text-title-sm font-bold tabular-nums">
-                      {match ? `${match.goalsFor}-${match.goalsAgainst}` : '—'}
-                    </span>
-                  </button>
-                );
-              })}
+            {/* 5-Card KPI Metrics Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-gutter-sm">
+              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-2">
+                <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+                  Progress
+                </span>
+                <span className="font-headline text-headline-md text-dark-on-surface font-bold tabular-nums">
+                  {detail.summary.matchesPlayed}/{detail.targetMatches}
+                </span>
+                <div className="w-full h-1 rounded-full bg-[#1C2822] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-dark-primary transition-all duration-300"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+                <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+                  Points
+                </span>
+                <span className="font-headline text-headline-md text-dark-primary font-bold tabular-nums">
+                  {detail.summary.wins * 3 + detail.summary.draws} pts
+                </span>
+                <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                  of {detail.targetMatches * 3} max
+                </span>
+              </div>
+
+              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+                <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+                  GF / GA
+                </span>
+                <span className="font-headline text-headline-md text-dark-on-surface font-bold tabular-nums">
+                  {detail.summary.goalsFor} / {detail.summary.goalsAgainst}
+                </span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    detail.summary.goalDifference >= 0 ? 'text-dark-primary' : 'text-[#F26B7A]'
+                  }`}
+                >
+                  {detail.summary.goalDifference >= 0 ? '+' : ''}
+                  {detail.summary.goalDifference} GD
+                </span>
+              </div>
+
+              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+                <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+                  Record
+                </span>
+                <span className="font-headline text-headline-md text-dark-on-surface font-bold tabular-nums">
+                  {detail.summary.wins}W-{detail.summary.draws}D-{detail.summary.losses}L
+                </span>
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    detail.summary.winRatePct >= 50 ? 'text-dark-primary' : 'text-dark-secondary'
+                  }`}
+                >
+                  {detail.summary.winRatePct}% WR
+                </span>
+              </div>
+
+              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+                <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+                  Completion
+                </span>
+                <span
+                  className={`font-headline text-headline-md font-bold tabular-nums ${
+                    progressPct >= 100 ? 'text-dark-primary' : 'text-dark-secondary'
+                  }`}
+                >
+                  {progressPct}%
+                </span>
+                <span className="font-mono text-[11px] text-dark-on-surface-variant tabular-nums">
+                  {detail.screenshots.length}/6 screens
+                </span>
+              </div>
             </div>
 
-            {/* Experiment Workspace Sub-Tabs */}
+            {/* Match Progression Timeline */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="uppercase tracking-wider text-dark-on-surface-variant">
+                  Match Progression Timeline
+                </span>
+                <span className="text-dark-on-surface-variant">Click any slot to inspect</span>
+              </div>
+
+              <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+                {Array.from({ length: detail.targetMatches }, (_, idx) => {
+                  const matchNum = idx + 1;
+                  const match = detail.matches[idx];
+                  const isNextEmpty = !match && idx === detail.matches.length;
+                  return (
+                    <button
+                      key={matchNum}
+                      type="button"
+                      disabled={!match && !isNextEmpty}
+                      onClick={() => {
+                        if (match) {
+                          openEditMatchModal(match);
+                        } else if (isNextEmpty) {
+                          openNewMatchModal();
+                        }
+                      }}
+                      title={
+                        match
+                          ? `Click to inspect or edit Match #${matchNum}`
+                          : isNextEmpty
+                            ? `Click to log Match #${matchNum}`
+                            : `Match #${matchNum}`
+                      }
+                      className={`rounded-lg border py-2.5 px-2 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                        match
+                          ? match.result === 'W'
+                            ? 'bg-[#0E2419] border-dark-primary text-dark-primary hover:bg-[#133223] cursor-pointer'
+                            : match.result === 'D'
+                              ? 'bg-dark-secondary-container/70 border-[#855A18] text-dark-on-secondary-container hover:opacity-90 cursor-pointer'
+                              : 'bg-[#281318] border-[#78313D] text-[#F27988] hover:opacity-90 cursor-pointer'
+                          : isNextEmpty
+                            ? 'bg-[#0F1713] border-dark-outline hover:border-dark-primary/70 text-dark-on-surface-variant cursor-pointer'
+                            : 'bg-[#0C120F] border-dark-outline-variant/80 text-dark-on-surface-variant/60 cursor-default'
+                      }`}
+                    >
+                      <span className="font-mono text-[10px]">M{matchNum}</span>
+                      <span className="font-headline text-title-sm font-bold tabular-nums">
+                        {match ? `${match.goalsFor}-${match.goalsAgainst}` : '—'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Segmented Pill Sub-Tab Bar */}
             <nav
               aria-label="Experiment workbench sections"
-              className="flex flex-wrap gap-1.5 border-b border-dark-outline-variant pb-gutter-sm"
+              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-dark-surface-dim border border-dark-outline-variant self-start"
             >
               {(
                 [
@@ -407,10 +509,10 @@ export function ExperimentsView({
                     key={tabItem.id}
                     type="button"
                     onClick={() => setSubTab(tabItem.id)}
-                    className={`px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${
+                    className={`px-3.5 py-1.5 rounded-full font-label text-label-sm transition-colors ${
                       active
                         ? 'bg-dark-primary text-dark-on-primary font-semibold'
-                        : 'bg-dark-surface-container text-dark-on-surface-variant hover:text-dark-on-surface'
+                        : 'text-dark-on-surface-variant hover:text-dark-on-surface'
                     }`}
                   >
                     {tabItem.label}
@@ -422,7 +524,7 @@ export function ExperimentsView({
             {subTab === 'matches' && (
               <div className="flex flex-col gap-gutter-sm">
                 {detail.matches.length === 0 ? (
-                  <div className="bg-dark-surface-dim border border-dark-outline-variant rounded p-gutter-lg text-center flex flex-col items-center gap-2">
+                  <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-xl text-center flex flex-col items-center gap-2">
                     <span className="font-headline text-title-sm text-dark-on-surface">
                       No Matches Logged Yet
                     </span>
@@ -433,101 +535,165 @@ export function ExperimentsView({
                     <button
                       type="button"
                       onClick={openNewMatchModal}
-                      className="mt-1 px-4 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+                      className="mt-1 px-4 py-1.5 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
                     >
                       Log Match 1/{detail.targetMatches}
                     </button>
                   </div>
                 ) : (
-                  detail.matches.map((m) => (
-                    <article
-                      key={m.id}
-                      className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-1.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
-                              m.result === 'W'
-                                ? 'bg-[#12291E] text-dark-primary'
-                                : m.result === 'D'
-                                  ? 'bg-dark-secondary-container text-dark-on-secondary-container'
-                                  : 'bg-dark-tertiary-container/40 text-dark-tertiary'
-                            }`}
-                          >
-                            M{m.matchNumber} · {m.result} {m.goalsFor}-{m.goalsAgainst}
-                          </span>
-                          <span className="font-headline text-title-sm text-dark-on-surface">
-                            vs {m.opponent}
-                          </span>
-                          {m.opponentFormation && (
-                            <span className="font-mono text-[11px] text-dark-on-surface-variant">
-                              ({m.opponentFormation})
-                            </span>
-                          )}
-                        </div>
+                  detail.matches.map((m) => {
+                    const statCells: Array<{
+                      label: string;
+                      value: string;
+                      tone: 'emerald' | 'neutral' | 'amber' | 'danger';
+                    }> = [];
 
-                        <div className="flex items-center gap-3 font-mono text-[11px] text-dark-on-surface-variant">
-                          <span>{m.completenessScore}% data</span>
-                          {!m.notes && (
+                    if (typeof m.possessionPct === 'number') {
+                      statCells.push({
+                        label: 'Possession',
+                        value: `${m.possessionPct}%`,
+                        tone: 'emerald',
+                      });
+                    }
+                    if (typeof m.shots === 'number') {
+                      statCells.push({
+                        label: 'Shots',
+                        value: `${m.shots} (${m.shotsOnTarget ?? '?'} SOT)`,
+                        tone: 'neutral',
+                      });
+                    }
+                    if (typeof m.passAccuracyPct === 'number') {
+                      statCells.push({
+                        label: 'Pass Acc',
+                        value: `${m.passAccuracyPct}%`,
+                        tone: 'emerald',
+                      });
+                    }
+                    if (typeof m.tackles === 'number') {
+                      statCells.push({
+                        label: 'Tackles',
+                        value: `${m.tackles}`,
+                        tone: 'neutral',
+                      });
+                    }
+                    if (typeof m.avgRating === 'number') {
+                      statCells.push({
+                        label: 'Rating',
+                        value: `${m.avgRating}`,
+                        tone: 'amber',
+                      });
+                    }
+                    if (m.scoredGoals.length > 0) {
+                      statCells.push({
+                        label: 'Scored Zones',
+                        value: m.scoredGoals.map((g) => `Z${g.zoneId}`).join(', '),
+                        tone: 'emerald',
+                      });
+                    }
+                    if (m.concededGoals.length > 0) {
+                      statCells.push({
+                        label: 'Conceded Zones',
+                        value: m.concededGoals.map((g) => `Z${g.zoneId}`).join(', '),
+                        tone: 'danger',
+                      });
+                    }
+
+                    return (
+                      <article
+                        key={m.id}
+                        className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
+                                m.result === 'W'
+                                  ? 'bg-[#122E20] border border-dark-primary/35 text-dark-primary'
+                                  : m.result === 'D'
+                                    ? 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
+                                    : 'bg-[#281318] border border-[#78313D] text-[#F27988]'
+                              }`}
+                            >
+                              M{m.matchNumber} · {m.result} {m.goalsFor}-{m.goalsAgainst}
+                            </span>
+                            <span className="font-headline text-title-sm text-dark-on-surface">
+                              vs {m.opponent}
+                            </span>
+                            {m.opponentFormation && (
+                              <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                                ({m.opponentFormation})
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 font-mono text-[11px] text-dark-on-surface-variant">
+                            <span className="text-dark-primary font-semibold">
+                              {m.completenessScore}% data
+                            </span>
+                            {!m.notes && (
+                              <button
+                                type="button"
+                                onClick={() => openEditMatchModal(m, 'notes')}
+                                className="text-dark-secondary hover:underline"
+                              >
+                                + Note
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => openEditMatchModal(m, 'notes')}
-                              className="text-dark-secondary hover:underline"
+                              onClick={() => openEditMatchModal(m, 'stats')}
+                              aria-label={`Edit match ${m.matchNumber}`}
+                              className="text-dark-on-surface hover:text-dark-primary"
                             >
-                              + Note
+                              Edit
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => openEditMatchModal(m, 'stats')}
-                            aria-label={`Edit match ${m.matchNumber}`}
-                            className="text-dark-primary hover:underline"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteMatch(m.id, m.matchNumber)}
-                            aria-label={`Delete match ${m.matchNumber}`}
-                            className="text-dark-on-surface-variant hover:text-dark-error"
-                          >
-                            Delete
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMatch(m.id, m.matchNumber)}
+                              aria-label={`Delete match ${m.matchNumber}`}
+                              className="text-dark-on-surface-variant hover:text-dark-error"
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap gap-3 font-mono text-[11px] text-dark-on-primary-container">
-                        {typeof m.possessionPct === 'number' && <span>Poss: {m.possessionPct}%</span>}
-                        {typeof m.shots === 'number' && (
-                          <span>
-                            Shots: {m.shots} ({m.shotsOnTarget ?? '?'} SOT)
-                          </span>
+                        {statCells.length > 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                            {statCells.map((cell) => {
+                              const valueClass =
+                                cell.tone === 'emerald'
+                                  ? 'text-dark-primary'
+                                  : cell.tone === 'amber'
+                                    ? 'text-dark-secondary'
+                                    : cell.tone === 'danger'
+                                      ? 'text-[#F27988]'
+                                      : 'text-dark-on-surface';
+                              return (
+                                <div
+                                  key={cell.label}
+                                  className="bg-dark-surface-dim/80 border border-dark-outline-variant/80 rounded-md px-3 py-2 flex flex-col gap-0.5"
+                                >
+                                  <span className="font-body text-[11px] text-dark-on-surface-variant">
+                                    {cell.label}
+                                  </span>
+                                  <span className={`font-mono text-[13px] font-bold tabular-nums ${valueClass}`}>
+                                    {cell.value}
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
                         )}
-                        {typeof m.passAccuracyPct === 'number' && (
-                          <span>Pass Acc: {m.passAccuracyPct}%</span>
-                        )}
-                        {typeof m.tackles === 'number' && <span>Tackles: {m.tackles}</span>}
-                        {typeof m.avgRating === 'number' && <span>Rating: {m.avgRating}</span>}
-                        {m.scoredGoals.length > 0 && (
-                          <span>
-                            Scored Zones: {m.scoredGoals.map((g) => `Z${g.zoneId}`).join(', ')}
-                          </span>
-                        )}
-                        {m.concededGoals.length > 0 && (
-                          <span className="text-dark-tertiary">
-                            Conceded Zones: {m.concededGoals.map((g) => `Z${g.zoneId}`).join(', ')}
-                          </span>
-                        )}
-                      </div>
 
-                      {m.notes && (
-                        <p className="font-body text-body-sm text-dark-on-surface-variant">
-                          “{m.notes}”
-                        </p>
-                      )}
-                    </article>
-                  ))
+                        {m.notes && (
+                          <blockquote className="border-l-2 border-dark-outline pl-3 py-0.5 font-body text-body-sm text-dark-on-surface-variant">
+                            &ldquo;{m.notes}&rdquo;
+                          </blockquote>
+                        )}
+                      </article>
+                    );
+                  })
                 )}
               </div>
             )}
@@ -552,7 +718,7 @@ export function ExperimentsView({
 
             {subTab === 'tactics' && (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md">
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
                     Locked Team Tactics Snapshot
                   </span>
@@ -595,7 +761,7 @@ export function ExperimentsView({
                   </div>
                 </div>
 
-                <div className="bg-dark-surface-container border border-dark-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
                     Locked Squad Shape &amp; Player Instructions
                   </span>
