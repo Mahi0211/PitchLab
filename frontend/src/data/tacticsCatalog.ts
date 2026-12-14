@@ -33,6 +33,8 @@ export const PLAYER_ATTACKING_PLAYSTYLES: readonly string[] = [
   'Full-back Finisher',
   'Offensive Goalkeeper',
   'Defensive Goalkeeper',
+  'Basic',
+  'None',
 ];
 
 export const PLAYER_DEFENDING_PLAYSTYLES: readonly string[] = [
@@ -46,6 +48,8 @@ export const PLAYER_DEFENDING_PLAYSTYLES: readonly string[] = [
   'Covering',
   'Counter Target',
   'Track Back',
+  'Basic',
+  'None',
 ];
 
 export const PLAYSTYLE_PRESETS: Record<TeamPlaystyle, TeamTacticsConfig> = {
