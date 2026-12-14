@@ -357,14 +357,14 @@ export function PostMatchModal({
       notes: goalNotes.trim().slice(0, 500) || undefined,
       ...(goalDraftKind === 'scored'
         ? {
-            scorerCode: goalScorerCode || undefined,
-            assistCode: goalAssistCode || undefined,
-            buildUpPattern: goalBuildUp,
-          }
+          scorerCode: goalScorerCode || undefined,
+          assistCode: goalAssistCode || undefined,
+          buildUpPattern: goalBuildUp,
+        }
         : {
-            concedeCause: goalConcedeCause,
-            involvedPlayerCodes: goalScorerCode ? [goalScorerCode] : undefined,
-          }),
+          concedeCause: goalConcedeCause,
+          involvedPlayerCodes: goalScorerCode ? [goalScorerCode] : undefined,
+        }),
     };
 
     if (goalDraftKind === 'scored') {
@@ -380,24 +380,24 @@ export function PostMatchModal({
     e.preventDefault();
     const cleanedRatings = includePlayerRatings
       ? playerRows.slice(0, 23).map((row) => ({
-          ...row,
-          playerName: row.playerName?.trim() || undefined,
-          playerPlaystyle: row.playerPlaystyle?.trim() || undefined,
-          replacedPlayerName: row.replacedPlayerName?.trim() || undefined,
-          switchedPositions:
-            row.switchedPositions && row.switchedPositions.length > 0
-              ? row.switchedPositions
-              : undefined,
-          rating: Math.max(0, Math.min(10, Number.isFinite(row.rating) ? row.rating : 6.5)),
-          goals: Math.max(0, Math.min(50, Math.round(row.goals ?? 0))),
-          assists: Math.max(0, Math.min(50, Math.round(row.assists ?? 0))),
-          keyPasses: Math.max(0, Math.min(50, Math.round(row.keyPasses ?? 0))),
-          defensiveContributions:
-            row.defensiveContributions !== undefined
-              ? Math.max(0, Math.min(100, Math.round(row.defensiveContributions)))
-              : undefined,
-          observation: row.observation?.trim().slice(0, 500) || undefined,
-        }))
+        ...row,
+        playerName: row.playerName?.trim() || undefined,
+        playerPlaystyle: row.playerPlaystyle?.trim() || undefined,
+        replacedPlayerName: row.replacedPlayerName?.trim() || undefined,
+        switchedPositions:
+          row.switchedPositions && row.switchedPositions.length > 0
+            ? row.switchedPositions
+            : undefined,
+        rating: Math.max(0, Math.min(10, Number.isFinite(row.rating) ? row.rating : 6.5)),
+        goals: Math.max(0, Math.min(50, Math.round(row.goals ?? 0))),
+        assists: Math.max(0, Math.min(50, Math.round(row.assists ?? 0))),
+        keyPasses: Math.max(0, Math.min(50, Math.round(row.keyPasses ?? 0))),
+        defensiveContributions:
+          row.defensiveContributions !== undefined
+            ? Math.max(0, Math.min(100, Math.round(row.defensiveContributions)))
+            : undefined,
+        observation: row.observation?.trim().slice(0, 500) || undefined,
+      }))
       : undefined;
 
     onSubmitMatch({
@@ -493,11 +493,10 @@ export function PostMatchModal({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${
-                  active
+                className={`px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${active
                     ? 'bg-dark-primary text-dark-on-primary font-semibold'
                     : 'bg-dark-surface-container text-dark-on-surface-variant hover:text-dark-on-surface'
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -555,11 +554,10 @@ export function PostMatchModal({
                           key={r}
                           type="button"
                           onClick={() => setResult(r)}
-                          className={`px-2.5 py-2 font-mono text-label-sm ${
-                            result === r
+                          className={`px-2.5 py-2 font-mono text-label-sm ${result === r
                               ? 'bg-dark-primary text-dark-on-primary font-bold'
                               : 'bg-dark-surface-container text-dark-on-surface-variant'
-                          }`}
+                            }`}
                         >
                           {r}
                         </button>
@@ -726,21 +724,19 @@ export function PostMatchModal({
                     return (
                       <div
                         key={row.slotId}
-                        className={`border rounded-lg p-2.5 flex flex-col gap-2 ${
-                          isSub
+                        className={`border rounded-lg p-2.5 flex flex-col gap-2 ${isSub
                             ? 'bg-[#0F1E17] border-dark-primary/40'
                             : 'bg-dark-surface-dim border-dark-outline-variant'
-                        }`}
+                          }`}
                       >
                         {/* Row 1: Slot + Player From 23 + Position Played + Sub/Minutes + Rating */}
                         <div className="grid grid-cols-1 md:grid-cols-[88px_minmax(150px,1.2fr)_88px_150px_70px_auto] gap-2 items-center">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
-                                isSub
+                              className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${isSub
                                   ? 'bg-dark-primary text-dark-on-primary'
                                   : 'bg-dark-surface-container-high text-dark-primary'
-                              }`}
+                                }`}
                             >
                               {isSub ? `SUB #${row.slotId}` : `XI #${row.slotId}`}
                             </span>
@@ -773,12 +769,12 @@ export function PostMatchModal({
                                       prev.map((item, i) =>
                                         i === idx
                                           ? {
-                                              ...item,
-                                              playerId: found.playerId,
-                                              playerName: found.name,
-                                              playerPlaystyle: found.playstyle,
-                                              code: isSub ? found.code : item.code,
-                                            }
+                                            ...item,
+                                            playerId: found.playerId,
+                                            playerName: found.name,
+                                            playerPlaystyle: found.playstyle,
+                                            code: isSub ? found.code : item.code,
+                                          }
                                           : item
                                       )
                                     );
@@ -824,15 +820,15 @@ export function PostMatchModal({
                                 prev.map((item, i) =>
                                   i === idx
                                     ? {
-                                        ...item,
-                                        code,
-                                        switchedPositions: item.switchedPositions?.length
-                                          ? [
-                                              { ...item.switchedPositions[0], position: code },
-                                              ...item.switchedPositions.slice(1),
-                                            ]
-                                          : item.switchedPositions,
-                                      }
+                                      ...item,
+                                      code,
+                                      switchedPositions: item.switchedPositions?.length
+                                        ? [
+                                          { ...item.switchedPositions[0], position: code },
+                                          ...item.switchedPositions.slice(1),
+                                        ]
+                                        : item.switchedPositions,
+                                    }
                                     : item
                                 )
                               );
@@ -860,11 +856,11 @@ export function PostMatchModal({
                                   prev.map((item, i) =>
                                     i === idx
                                       ? {
-                                          ...item,
-                                          appearanceRole,
-                                          minuteOn: appearanceRole === 'sub_on' ? 60 : 1,
-                                          minuteOff: 90,
-                                        }
+                                        ...item,
+                                        appearanceRole,
+                                        minuteOn: appearanceRole === 'sub_on' ? 60 : 1,
+                                        minuteOff: 90,
+                                      }
                                       : item
                                   )
                                 );
@@ -939,11 +935,10 @@ export function PostMatchModal({
                                 );
                               }}
                               title="Log an in-game / 2nd half position switch (e.g. RB -> CMF)"
-                              className={`px-2 py-1 rounded border font-mono text-[10px] whitespace-nowrap ${
-                                hasSwitch
+                              className={`px-2 py-1 rounded border font-mono text-[10px] whitespace-nowrap ${hasSwitch
                                   ? 'bg-dark-secondary-container border-[#6E4B14] text-dark-on-secondary-container font-semibold'
                                   : 'bg-dark-surface-container border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
-                              }`}
+                                }`}
                             >
                               {hasSwitch ? '× Pos Switch' : '+ Pos Switch'}
                             </button>
@@ -979,12 +974,12 @@ export function PostMatchModal({
                                   prev.map((item, i) =>
                                     i === idx && item.switchedPositions
                                       ? {
-                                          ...item,
-                                          switchedPositions: [
-                                            item.switchedPositions[0],
-                                            { ...item.switchedPositions[1], position: nextPos },
-                                          ],
-                                        }
+                                        ...item,
+                                        switchedPositions: [
+                                          item.switchedPositions[0],
+                                          { ...item.switchedPositions[1], position: nextPos },
+                                        ],
+                                      }
                                       : item
                                   )
                                 );
@@ -1009,12 +1004,12 @@ export function PostMatchModal({
                                   prev.map((item, i) =>
                                     i === idx && item.switchedPositions
                                       ? {
-                                          ...item,
-                                          switchedPositions: [
-                                            { ...item.switchedPositions[0], toMinute: m - 1 },
-                                            { ...item.switchedPositions[1], fromMinute: m },
-                                          ],
-                                        }
+                                        ...item,
+                                        switchedPositions: [
+                                          { ...item.switchedPositions[0], toMinute: m - 1 },
+                                          { ...item.switchedPositions[1], fromMinute: m },
+                                        ],
+                                      }
                                       : item
                                   )
                                 );
@@ -1031,7 +1026,6 @@ export function PostMatchModal({
                               [
                                 ['G', 'goals'],
                                 ['A', 'assists'],
-                                ['KP', 'keyPasses'],
                               ] as const
                             ).map(([abbr, field]) => (
                               <label key={field} className="flex items-center gap-1 text-[11px] font-mono text-dark-on-surface-variant">
@@ -1107,11 +1101,10 @@ export function PostMatchModal({
                       setGoalDraftKind('scored');
                       setGoalMethod('Half-space through ball');
                     }}
-                    className={`py-1 rounded-full font-label text-label-sm ${
-                      goalDraftKind === 'scored'
+                    className={`py-1 rounded-full font-label text-label-sm ${goalDraftKind === 'scored'
                         ? 'bg-dark-primary text-dark-on-primary font-semibold'
                         : 'text-dark-on-surface-variant'
-                    }`}
+                      }`}
                   >
                     Goal Scored
                   </button>
@@ -1121,11 +1114,10 @@ export function PostMatchModal({
                       setGoalDraftKind('conceded');
                       setGoalMethod('Counterattack gap');
                     }}
-                    className={`py-1 rounded-full font-label text-label-sm ${
-                      goalDraftKind === 'conceded'
+                    className={`py-1 rounded-full font-label text-label-sm ${goalDraftKind === 'conceded'
                         ? 'bg-dark-tertiary text-white font-semibold'
                         : 'text-dark-on-surface-variant'
-                    }`}
+                      }`}
                   >
                     Goal Conceded
                   </button>

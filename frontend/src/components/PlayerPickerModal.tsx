@@ -51,40 +51,40 @@ const PITCH_ZONE_ROWS: readonly {
   rowLabel: string;
   items: readonly ZonePositionCell[];
 }[] = [
-  {
-    rowLabel: 'Final Third / Forward Line',
-    items: [
-      { code: 'LWF', zoneLabel: 'Z12 Left Wing' },
-      { code: 'SS', zoneLabel: 'Z18/Z19/Z20' },
-      { code: 'CF', zoneLabel: 'Z20 Striker' },
-      { code: 'RWF', zoneLabel: 'Z17 Right Wing' },
-    ],
-  },
-  {
-    rowLabel: 'Advanced Midfield & Flanks',
-    items: [
-      { code: 'LMF', zoneLabel: 'Z5/Z11 Wide L' },
-      { code: 'AMF', zoneLabel: 'Z13/Z14/Z15' },
-      { code: 'CMF', zoneLabel: 'Z6/8/13/15' },
-      { code: 'RMF', zoneLabel: 'Z10/Z16 Wide R' },
-    ],
-  },
-  {
-    rowLabel: 'Build-Up Pivot & Fullbacks',
-    items: [
-      { code: 'LB', zoneLabel: 'Z1/Z4/Z5 L-Back' },
-      { code: 'DMF', zoneLabel: 'Z6/Z7/Z8 Pivot' },
-      { code: 'RB', zoneLabel: 'Z3/Z9/Z10 R-Back' },
-    ],
-  },
-  {
-    rowLabel: 'Box Defence & Goalkeeper',
-    items: [
-      { code: 'CB', zoneLabel: 'Z2 Central CB' },
-      { code: 'GK', zoneLabel: 'Box GK' },
-    ],
-  },
-];
+    {
+      rowLabel: 'Final Third / Forward Line',
+      items: [
+        { code: 'LWF', zoneLabel: 'Z12 Left Wing' },
+        { code: 'SS', zoneLabel: 'Z18/Z19/Z20' },
+        { code: 'CF', zoneLabel: 'Z20 Striker' },
+        { code: 'RWF', zoneLabel: 'Z17 Right Wing' },
+      ],
+    },
+    {
+      rowLabel: 'Advanced Midfield & Flanks',
+      items: [
+        { code: 'LMF', zoneLabel: 'Z5/Z11 Wide L' },
+        { code: 'AMF', zoneLabel: 'Z13/Z14/Z15' },
+        { code: 'CMF', zoneLabel: 'Z6/8/13/15' },
+        { code: 'RMF', zoneLabel: 'Z10/Z16 Wide R' },
+      ],
+    },
+    {
+      rowLabel: 'Build-Up Pivot & Fullbacks',
+      items: [
+        { code: 'LB', zoneLabel: 'Z1/Z4/Z5 L-Back' },
+        { code: 'DMF', zoneLabel: 'Z6/Z7/Z8 Pivot' },
+        { code: 'RB', zoneLabel: 'Z3/Z9/Z10 R-Back' },
+      ],
+    },
+    {
+      rowLabel: 'Box Defence & Goalkeeper',
+      items: [
+        { code: 'CB', zoneLabel: 'Z2 Central CB' },
+        { code: 'GK', zoneLabel: 'Box GK' },
+      ],
+    },
+  ];
 
 const CARD_TYPE_OPTIONS = [
   'Show Time',
@@ -379,22 +379,20 @@ export function PlayerPickerModal({
                 setError(null);
                 setMode('browse');
               }}
-              className={`px-3 py-1 rounded-full font-label text-label-sm transition-colors ${
-                mode === 'browse'
+              className={`px-3 py-1 rounded-full font-label text-label-sm transition-colors ${mode === 'browse'
                   ? 'bg-dark-primary text-dark-on-primary font-semibold'
                   : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
-              }`}
+                }`}
             >
               My Player DB ({players.length})
             </button>
             <button
               type="button"
               onClick={resetFormForCreate}
-              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label text-label-sm transition-colors ${
-                mode === 'form' && !editingPlayerId
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label text-label-sm transition-colors ${mode === 'form' && !editingPlayerId
                   ? 'bg-dark-primary text-dark-on-primary font-semibold'
                   : 'bg-dark-primary-container border border-dark-primary/40 text-dark-on-primary-container hover:bg-dark-primary hover:text-dark-on-primary'
-              }`}
+                }`}
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 add_photo_alternate
@@ -668,13 +666,12 @@ export function PlayerPickerModal({
                             key={cell.code}
                             type="button"
                             onClick={() => handleToggleZonePosition(cell.code)}
-                            className={`rounded px-2 py-1.5 border text-left transition-all flex flex-col gap-0.5 ${
-                              isSelected
+                            className={`rounded px-2 py-1.5 border text-left transition-all flex flex-col gap-0.5 ${isSelected
                                 ? isNatural
                                   ? 'bg-dark-primary text-dark-on-primary border-dark-primary shadow-sm'
                                   : 'bg-[#123826] text-dark-on-surface border-dark-primary/80'
                                 : 'bg-dark-surface-dim/80 text-dark-on-surface-variant border-dark-outline-variant hover:border-dark-primary/45'
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-headline text-xs font-bold">
@@ -687,13 +684,12 @@ export function PlayerPickerModal({
                               )}
                             </div>
                             <span
-                              className={`font-mono text-[9px] truncate ${
-                                isSelected
+                              className={`font-mono text-[9px] truncate ${isSelected
                                   ? isNatural
                                     ? 'text-dark-on-primary/80'
                                     : 'text-emerald-200/80'
                                   : 'text-dark-on-surface-variant/75'
-                              }`}
+                                }`}
                             >
                               {cell.zoneLabel}
                             </span>
@@ -764,11 +760,10 @@ export function PlayerPickerModal({
                       key={pos}
                       type="button"
                       onClick={() => setPosFilter(pos)}
-                      className={`px-2 py-0.5 rounded font-mono text-[10px] transition-colors ${
-                        active
+                      className={`px-2 py-0.5 rounded font-mono text-[10px] transition-colors ${active
                           ? 'bg-dark-primary text-dark-on-primary font-bold'
                           : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
-                      }`}
+                        }`}
                     >
                       {pos}
                     </button>
@@ -828,11 +823,10 @@ export function PlayerPickerModal({
                   return (
                     <div
                       key={p.id}
-                      className={`rounded border p-3 flex items-center justify-between gap-3 transition-colors ${
-                        alreadyInSquad
+                      className={`rounded border p-3 flex items-center justify-between gap-3 transition-colors ${alreadyInSquad
                           ? 'border-dark-secondary/40 bg-dark-surface-container/60'
                           : 'border-dark-outline-variant bg-dark-surface-container hover:border-dark-primary/60'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {imgSrc ? (
