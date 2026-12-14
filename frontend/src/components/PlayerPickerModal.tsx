@@ -126,7 +126,7 @@ export function PlayerPickerModal({
   const [formPlayablePos, setFormPlayablePos] = useState<string[]>(['RB']);
   const [formAttackingStyle, setFormAttackingStyle] = useState('Full-back Finisher');
   const [formAttackingCustomMode, setFormAttackingCustomMode] = useState(false);
-  const [formDefendingStyle, setFormDefendingStyle] = useState('Attacking Full-back');
+  const [formDefendingStyle, setFormDefendingStyle] = useState('Frontline Pressure');
   const [formDefendingCustomMode, setFormDefendingCustomMode] = useState(false);
   const [formImageFile, setFormImageFile] = useState<File | null>(null);
   const [formImagePreview, setFormImagePreview] = useState<string | null>(null);
@@ -194,7 +194,7 @@ export function PlayerPickerModal({
     setFormPlayablePos([initialPos]);
     setFormAttackingStyle('Box-to-Box');
     setFormAttackingCustomMode(false);
-    setFormDefendingStyle('Balanced');
+    setFormDefendingStyle('Frontline Pressure');
     setFormDefendingCustomMode(false);
     setFormImageFile(null);
     setFormImagePreview(null);
