@@ -6,6 +6,7 @@ import {
   normalizeTeamTactics,
 } from '../domain/tactics.js';
 import type {
+  BenchPlayerSlot,
   BlockComparisonDeltas,
   BlockScreenshotRecord,
   ClubTacticalReport,
@@ -38,6 +39,7 @@ interface BlockRow {
   status: 'active' | 'completed';
   notes: string;
   players_json: string;
+  bench_json?: string;
   team_tactics_json: string;
   tactical_summary_json: string;
   created_at: string;
@@ -464,12 +466,14 @@ export class BlockRepository {
     targetMatches?: number;
     notes?: string;
     players: PlayerSlot[];
+    bench?: BenchPlayerSlot[];
     teamTactics?: Partial<TeamTacticsConfig>;
   }): Promise<MatchBlockDetail> {
     const id = `block-${crypto.randomUUID().slice(0, 8)}`;
     const now = new Date().toISOString();
     const targetMatches = input.targetMatches ?? 10;
     const normalizedPlayers = normalizePlayers(input.players);
+    const bench = input.bench ?? [];
     const teamTactics = normalizeTeamTactics(input.teamTactics);
     const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
@@ -485,8 +489,8 @@ export class BlockRepository {
     await this.db.execute(
       `INSERT INTO match_blocks (
         id, formation_id, formation_name, name, target_matches, status, notes,
-        players_json, team_tactics_json, tactical_summary_json, created_at, completed_at
-      ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, NULL)`,
+        players_json, bench_json, team_tactics_json, tactical_summary_json, created_at, completed_at
+      ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, $11, NULL)`,
       [
         id,
         linkedFormationId,
@@ -495,6 +499,7 @@ export class BlockRepository {
         targetMatches,
         input.notes ?? '',
         JSON.stringify(normalizedPlayers),
+        JSON.stringify(bench),
         JSON.stringify(teamTactics),
         JSON.stringify(tacticalBreakdown),
         now,
@@ -566,6 +571,7 @@ export class BlockRepository {
       status: row.status,
       notes: row.notes,
       players: normalizePlayers(JSON.parse(row.players_json) as PlayerSlot[]),
+      bench: row.bench_json ? (JSON.parse(row.bench_json) as BenchPlayerSlot[]) : [],
       teamTactics: normalizeTeamTactics(rawTactics),
       tacticalBreakdown: JSON.parse(row.tactical_summary_json) as TacticalBreakdown,
       summary,
@@ -840,6 +846,7 @@ export class BlockRepository {
       formationId?: string;
       formationName?: string;
       players: PlayerSlot[];
+      bench?: BenchPlayerSlot[];
       teamTactics?: Partial<TeamTacticsConfig>;
     }
   ): Promise<MatchBlockDetail | null> {
@@ -863,7 +870,11 @@ export class BlockRepository {
     const existingTactics = existing.team_tactics_json
       ? (JSON.parse(existing.team_tactics_json) as Partial<TeamTacticsConfig>)
       : {};
+    const existingBench = existing.bench_json
+      ? (JSON.parse(existing.bench_json) as BenchPlayerSlot[])
+      : [];
     const normalizedPlayers = normalizePlayers(input.players);
+    const nextBench = input.bench !== undefined ? input.bench : existingBench;
     const nextTactics = normalizeTeamTactics(input.teamTactics ?? existingTactics);
     const nextBreakdown = computeTacticalBreakdown(normalizedPlayers);
     const nextFormationName = input.formationName?.trim() || existing.formation_name;
@@ -873,13 +884,15 @@ export class BlockRepository {
        SET formation_id = $1,
            formation_name = $2,
            players_json = $3,
-           team_tactics_json = $4,
-           tactical_summary_json = $5
-       WHERE id = $6`,
+           bench_json = $4,
+           team_tactics_json = $5,
+           tactical_summary_json = $6
+       WHERE id = $7`,
       [
         nextFormationId,
         nextFormationName,
         JSON.stringify(normalizedPlayers),
+        JSON.stringify(nextBench),
         JSON.stringify(nextTactics),
         JSON.stringify(nextBreakdown),
         blockId,

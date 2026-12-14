@@ -240,6 +240,27 @@ async function initSchema(db: SqlDatabase): Promise<void> {
     )
   `);
 
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS player_catalog (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      search_name TEXT NOT NULL,
+      natural_position TEXT NOT NULL,
+      playable_positions_json TEXT NOT NULL DEFAULT '[]',
+      player_playstyle TEXT NOT NULL DEFAULT '',
+      overall_rating INTEGER NOT NULL DEFAULT 85,
+      card_type TEXT NOT NULL DEFAULT 'Standard',
+      club TEXT NOT NULL DEFAULT '',
+      nationality TEXT NOT NULL DEFAULT '',
+      weak_foot TEXT NOT NULL DEFAULT '',
+      skills_json TEXT NOT NULL DEFAULT '[]',
+      pesdb_id TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'custom',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
   await db.execute('CREATE INDEX IF NOT EXISTS idx_matches_block_id ON matches(block_id)');
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_screenshots_block_id ON block_screenshots(block_id)'
@@ -247,13 +268,18 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_analyses_block_id ON tactical_analyses(block_id)'
   );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_player_catalog_search ON player_catalog(search_name)'
+  );
 
   // Additive migrations for pre-existing tables
   await ensureColumn(db, 'formations', 'version', 'INTEGER NOT NULL DEFAULT 1');
   await ensureColumn(db, 'formations', 'parent_formation_id', 'TEXT');
   await ensureColumn(db, 'formations', 'notes', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'formations', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(db, 'formations', 'bench_json', "TEXT NOT NULL DEFAULT '[]'");
   await ensureColumn(db, 'match_blocks', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(db, 'match_blocks', 'bench_json', "TEXT NOT NULL DEFAULT '[]'");
   await ensureColumn(db, 'matches', 'opponent_formation', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'opponent_approach', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'total_passes', 'INTEGER');

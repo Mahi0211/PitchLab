@@ -36,6 +36,44 @@ export interface TeamTacticsConfig {
   width: number;
 }
 
+export interface AssignedPlayerRef {
+  playerId?: string;
+  name: string;
+  naturalPosition: string;
+  playablePositions?: string[];
+  playerPlaystyle?: string;
+  overallRating?: number;
+  cardType?: string;
+  club?: string;
+}
+
+export interface PlayerCatalogRecord {
+  id: string;
+  name: string;
+  naturalPosition: string;
+  playablePositions: string[];
+  playerPlaystyle: string;
+  overallRating: number;
+  cardType: string;
+  club: string;
+  nationality?: string;
+  weakFoot?: string;
+  skills: string[];
+  pesdbId?: string;
+  source: 'seed' | 'custom' | 'vision_scan' | 'imported';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BenchPlayerSlot {
+  benchSlot: number; // 1..12
+  code: string;
+  role: string;
+  cat: PositionCategory;
+  assignedPlayer?: AssignedPlayerRef;
+  skills?: string[];
+}
+
 export interface PlayerSlot {
   id: number;
   code: string;
@@ -46,11 +84,13 @@ export interface PlayerSlot {
   skills: string[];
   instructions?: string[];
   zoneId?: number;
+  assignedPlayer?: AssignedPlayerRef;
 }
 
 export interface FormationDefinition {
   name: string;
   players: PlayerSlot[];
+  bench?: BenchPlayerSlot[];
   teamTactics?: TeamTacticsConfig;
 }
 
@@ -134,6 +174,7 @@ export interface SavedFormationRecord {
   parentFormationId: string | null;
   notes: string;
   players: PlayerSlot[];
+  bench: BenchPlayerSlot[];
   teamTactics: TeamTacticsConfig;
   tacticalBreakdown: TacticalBreakdown;
   createdAt: string;
@@ -234,9 +275,24 @@ export interface GoalEvent {
   notes?: string;
 }
 
+export interface PositionTransition {
+  position: string;
+  zoneId?: number;
+  fromMinute?: number;
+  toMinute?: number;
+}
+
 export interface PlayerRatingEntry {
   slotId: number;
+  playerId?: string;
+  playerName?: string;
+  playerPlaystyle?: string;
   code: string;
+  appearanceRole?: 'starter' | 'sub_on';
+  minuteOn?: number;
+  minuteOff?: number;
+  replacedPlayerName?: string;
+  switchedPositions?: PositionTransition[];
   rating: number;
   goals?: number;
   assists?: number;
@@ -560,6 +616,7 @@ export interface MatchBlockDetail {
   status: 'active' | 'completed';
   notes: string;
   players: PlayerSlot[];
+  bench: BenchPlayerSlot[];
   teamTactics: TeamTacticsConfig;
   tacticalBreakdown: TacticalBreakdown;
   summary: MatchBlockSummary;

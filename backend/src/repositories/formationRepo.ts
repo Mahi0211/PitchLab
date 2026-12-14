@@ -7,6 +7,7 @@ import {
   normalizeTeamTactics,
 } from '../domain/tactics.js';
 import type {
+  BenchPlayerSlot,
   FormationDiffSummary,
   PlayerSlot,
   SavedFormationRecord,
@@ -21,6 +22,7 @@ interface FormationRow {
   parent_formation_id: string | null;
   notes: string;
   players_json: string;
+  bench_json?: string;
   team_tactics_json: string;
   tactical_summary_json: string;
   created_at: string;
@@ -29,6 +31,7 @@ interface FormationRow {
 
 function mapRow(row: FormationRow): SavedFormationRecord {
   const players = normalizePlayers(JSON.parse(row.players_json) as PlayerSlot[]);
+  const bench = row.bench_json ? (JSON.parse(row.bench_json) as BenchPlayerSlot[]) : [];
   const rawTactics = row.team_tactics_json
     ? (JSON.parse(row.team_tactics_json) as Partial<TeamTacticsConfig>)
     : {};
@@ -40,6 +43,7 @@ function mapRow(row: FormationRow): SavedFormationRecord {
     parentFormationId: row.parent_formation_id ?? null,
     notes: row.notes ?? '',
     players,
+    bench,
     teamTactics: normalizeTeamTactics(rawTactics),
     tacticalBreakdown: JSON.parse(row.tactical_summary_json) as TacticalBreakdown,
     createdAt: row.created_at,
@@ -52,7 +56,7 @@ export class FormationRepository {
 
   async list(): Promise<SavedFormationRecord[]> {
     const rows = await this.db.queryAll<FormationRow>(
-      `SELECT id, name, version, parent_formation_id, notes, players_json, team_tactics_json,
+      `SELECT id, name, version, parent_formation_id, notes, players_json, bench_json, team_tactics_json,
               tactical_summary_json, created_at, updated_at
        FROM formations
        ORDER BY updated_at DESC`
@@ -62,7 +66,7 @@ export class FormationRepository {
 
   async getById(id: string): Promise<SavedFormationRecord | null> {
     const row = await this.db.queryOne<FormationRow>(
-      `SELECT id, name, version, parent_formation_id, notes, players_json, team_tactics_json,
+      `SELECT id, name, version, parent_formation_id, notes, players_json, bench_json, team_tactics_json,
               tactical_summary_json, created_at, updated_at
        FROM formations
        WHERE id = $1`,
@@ -74,6 +78,7 @@ export class FormationRepository {
   async create(input: {
     name: string;
     players: PlayerSlot[];
+    bench?: BenchPlayerSlot[];
     teamTactics?: Partial<TeamTacticsConfig>;
     parentFormationId?: string;
     notes?: string;
@@ -81,6 +86,7 @@ export class FormationRepository {
     const now = new Date().toISOString();
     const id = `custom-${crypto.randomUUID().slice(0, 8)}`;
     const normalizedPlayers = normalizePlayers(input.players);
+    const bench = input.bench ?? [];
     const teamTactics = normalizeTeamTactics(input.teamTactics);
     const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
@@ -97,8 +103,8 @@ export class FormationRepository {
     await this.db.execute(
       `INSERT INTO formations (
         id, name, version, parent_formation_id, notes,
-        players_json, team_tactics_json, tactical_summary_json, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        players_json, bench_json, team_tactics_json, tactical_summary_json, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         id,
         input.name,
@@ -106,6 +112,7 @@ export class FormationRepository {
         parentId,
         input.notes ?? '',
         JSON.stringify(normalizedPlayers),
+        JSON.stringify(bench),
         JSON.stringify(teamTactics),
         JSON.stringify(tacticalBreakdown),
         now,
@@ -120,6 +127,7 @@ export class FormationRepository {
       parentFormationId: parentId,
       notes: input.notes ?? '',
       players: normalizedPlayers,
+      bench,
       teamTactics,
       tacticalBreakdown,
       createdAt: now,
@@ -132,6 +140,7 @@ export class FormationRepository {
     input: {
       name?: string;
       players: PlayerSlot[];
+      bench?: BenchPlayerSlot[];
       teamTactics?: Partial<TeamTacticsConfig>;
       notes?: string;
     }
@@ -143,6 +152,7 @@ export class FormationRepository {
     const nextName = input.name ?? existing.name;
     const nextNotes = input.notes ?? existing.notes;
     const normalizedPlayers = normalizePlayers(input.players);
+    const nextBench = input.bench !== undefined ? input.bench : existing.bench;
     const nextTactics = input.teamTactics
       ? normalizeTeamTactics({ ...existing.teamTactics, ...input.teamTactics })
       : existing.teamTactics;
@@ -150,13 +160,14 @@ export class FormationRepository {
 
     await this.db.execute(
       `UPDATE formations
-       SET name = $1, notes = $2, players_json = $3, team_tactics_json = $4,
-           tactical_summary_json = $5, updated_at = $6
-       WHERE id = $7`,
+       SET name = $1, notes = $2, players_json = $3, bench_json = $4, team_tactics_json = $5,
+           tactical_summary_json = $6, updated_at = $7
+       WHERE id = $8`,
       [
         nextName,
         nextNotes,
         JSON.stringify(normalizedPlayers),
+        JSON.stringify(nextBench),
         JSON.stringify(nextTactics),
         JSON.stringify(tacticalBreakdown),
         now,
@@ -171,6 +182,7 @@ export class FormationRepository {
       parentFormationId: existing.parentFormationId,
       notes: nextNotes,
       players: normalizedPlayers,
+      bench: nextBench,
       teamTactics: nextTactics,
       tacticalBreakdown,
       createdAt: existing.createdAt,
@@ -192,6 +204,7 @@ export class FormationRepository {
     return this.create({
       name: clonedName,
       players: source.players,
+      bench: source.bench,
       teamTactics: source.teamTactics,
       parentFormationId: source.id,
       notes: input.notes ?? source.notes,

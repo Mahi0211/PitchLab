@@ -13,6 +13,7 @@ interface PitchCanvasProps {
   onDragStart: (id: number) => void;
   onMovePlayer: (id: number, x: number, y: number) => void;
   onPlayerDragEnd: (didMove: boolean) => void;
+  onRequestAssignPlayer?: (id: number) => void;
 }
 
 export function PitchCanvas({
@@ -24,6 +25,7 @@ export function PitchCanvas({
   onDragStart,
   onMovePlayer,
   onPlayerDragEnd,
+  onRequestAssignPlayer,
 }: PitchCanvasProps) {
   const pitchRef = useRef<HTMLDivElement>(null);
 
@@ -41,7 +43,7 @@ export function PitchCanvas({
       <div
         ref={pitchRef}
         id="pitch-canvas"
-        className="relative w-full flex-1 min-h-[460px] aspect-[4/3] lg:aspect-auto pitch-stripes overflow-hidden rounded border border-pitch-line/35 select-none"
+        className="relative w-full flex-1 min-h-[380px] aspect-[4/3] lg:aspect-auto pitch-stripes overflow-hidden rounded border border-pitch-line/35 select-none"
       >
         {/* Full-Pitch Geometric Markings (aligned to 20-zone dividers) */}
         <div
@@ -124,6 +126,7 @@ export function PitchCanvas({
               onDragStart={onDragStart}
               onMove={onMovePlayer}
               onDragEnd={onPlayerDragEnd}
+              onRequestAssignPlayer={onRequestAssignPlayer}
             />
           ))}
         </div>

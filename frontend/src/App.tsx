@@ -11,8 +11,10 @@ import {
 import { CompareDiffView } from './components/CompareDiffView';
 import { ExperimentsView } from './components/ExperimentsView';
 import { HeaderBar } from './components/HeaderBar';
+import { MatchdayBenchStrip } from './components/MatchdayBenchStrip';
 import { MergeExperimentModal } from './components/MergeExperimentModal';
 import { PitchCanvas } from './components/PitchCanvas';
+import { PlayerPickerModal } from './components/PlayerPickerModal';
 import { SaveFormationModal } from './components/SaveFormationModal';
 import { SkillSidebar } from './components/SkillSidebar';
 import { StartExperimentModal } from './components/StartExperimentModal';
@@ -32,9 +34,12 @@ import {
 } from './data/tacticsCatalog';
 import { getZoneAtCoords, resolveZonePosition } from './data/zones';
 import type {
+  BenchPlayerSlot,
   FormationMap,
   MatchBlockListItem,
+  PlayerCatalogRecord,
   PlayerSlot,
+  PositionCategory,
   SkillFilter,
   TacticalBreakdown,
   TeamPlaystyle,
@@ -44,6 +49,38 @@ import type {
 } from './types/formation';
 import { loadCustomFormations, persistCustomFormations } from './utils/storage';
 import { computeTacticalBreakdown, normalizeTeamTactics } from './utils/tactics';
+
+function cloneBench(items?: readonly BenchPlayerSlot[]): BenchPlayerSlot[] {
+  return (items ?? []).map((b) => ({
+    ...b,
+    skills: b.skills ? [...b.skills] : undefined,
+    assignedPlayer: b.assignedPlayer
+      ? {
+          ...b.assignedPlayer,
+          playablePositions: b.assignedPlayer.playablePositions
+            ? [...b.assignedPlayer.playablePositions]
+            : undefined,
+        }
+      : undefined,
+  }));
+}
+
+function inferPositionCategory(code: string): { role: string; cat: PositionCategory } {
+  const upper = code.trim().toUpperCase();
+  if (upper === 'GK') return { role: 'Goalkeeper', cat: 'GK' };
+  if (upper === 'CB') return { role: 'Center Back', cat: 'DF' };
+  if (upper === 'LB') return { role: 'Left Back', cat: 'DF' };
+  if (upper === 'RB') return { role: 'Right Back', cat: 'DF' };
+  if (upper === 'DMF') return { role: 'Defensive Midfielder', cat: 'MF' };
+  if (upper === 'CMF') return { role: 'Center Midfielder', cat: 'MF' };
+  if (upper === 'AMF') return { role: 'Attacking Midfielder', cat: 'MF' };
+  if (upper === 'LMF') return { role: 'Left Midfielder', cat: 'MF' };
+  if (upper === 'RMF') return { role: 'Right Midfielder', cat: 'MF' };
+  if (upper === 'LWF') return { role: 'Left Winger', cat: 'FW' };
+  if (upper === 'RWF') return { role: 'Right Winger', cat: 'FW' };
+  if (upper === 'SS') return { role: 'Second Striker', cat: 'FW' };
+  return { role: 'Center Forward', cat: 'FW' };
+}
 
 export function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('lab');
@@ -55,12 +92,18 @@ export function App() {
   const [players, setPlayers] = useState<PlayerSlot[]>(() =>
     clonePlayers(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].players)
   );
+  const [bench, setBench] = useState<BenchPlayerSlot[]>(() =>
+    cloneBench(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].bench)
+  );
   const [teamTactics, setTeamTactics] = useState<TeamTacticsConfig>(() =>
     normalizeTeamTactics(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].teamTactics)
   );
   const [selectedPlayerId, setSelectedPlayerId] = useState<number>(DEFAULT_SELECTED_PLAYER_ID);
   const [draggingPlayerId, setDraggingPlayerId] = useState<number | null>(null);
   const [activeSkillFilter, setActiveSkillFilter] = useState<SkillFilter>('FW');
+  const [pickerTarget, setPickerTarget] = useState<
+    { kind: 'starter'; slotId: number } | { kind: 'bench'; benchSlot: number } | null
+  >(null);
   const [isDirty, setIsDirty] = useState(false);
   const [pendingPositionSave, setPendingPositionSave] = useState(false);
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
@@ -134,11 +177,13 @@ export function App() {
       if (!source) return;
 
       const nextPlayers = clonePlayers(source.players);
+      const nextBench = cloneBench(source.bench);
       const nextSelected =
         nextPlayers.find((p) => p.id === selectedPlayerId) ?? nextPlayers[0];
 
       setCurrentFormationKey(key);
       setPlayers(nextPlayers);
+      setBench(nextBench);
       setTeamTactics(normalizeTeamTactics(source.teamTactics));
       setDraggingPlayerId(null);
       setIsDirty(false);
@@ -229,12 +274,154 @@ export function App() {
     [selectedPlayerId, showToast]
   );
 
+  const assignedIdsInSquad = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of players) {
+      if (p.assignedPlayer?.playerId) ids.add(p.assignedPlayer.playerId);
+    }
+    for (const b of bench) {
+      if (b.assignedPlayer?.playerId) ids.add(b.assignedPlayer.playerId);
+    }
+    return ids;
+  }, [bench, players]);
+
+  const handleAssignCatalogPlayer = useCallback(
+    (catalogPlayer: PlayerCatalogRecord, applySkills: boolean) => {
+      if (!pickerTarget) return;
+      const assignedRef = {
+        playerId: catalogPlayer.id,
+        name: catalogPlayer.name,
+        naturalPosition: catalogPlayer.naturalPosition,
+        playablePositions: [...catalogPlayer.playablePositions],
+        playerPlaystyle: catalogPlayer.playerPlaystyle || undefined,
+        overallRating: catalogPlayer.overallRating,
+        cardType: catalogPlayer.cardType,
+        club: catalogPlayer.club || undefined,
+      };
+      const syncedSkills =
+        applySkills && catalogPlayer.skills.length > 0
+          ? catalogPlayer.skills.slice(0, MAX_SKILLS_PER_PLAYER)
+          : undefined;
+
+      if (pickerTarget.kind === 'starter') {
+        const slotId = pickerTarget.slotId;
+        setPlayers((prev) =>
+          prev.map((p) =>
+            p.id === slotId
+              ? {
+                  ...p,
+                  assignedPlayer: assignedRef,
+                  skills: syncedSkills ?? p.skills,
+                }
+              : p
+          )
+        );
+        showToast(`Assigned ${catalogPlayer.name} to Starter #${slotId}`);
+      } else {
+        const benchSlot = pickerTarget.benchSlot;
+        const posMeta = inferPositionCategory(catalogPlayer.naturalPosition);
+        setBench((prev) => {
+          const rest = prev.filter((b) => b.benchSlot !== benchSlot);
+          return [
+            ...rest,
+            {
+              benchSlot,
+              code: catalogPlayer.naturalPosition,
+              role: posMeta.role,
+              cat: posMeta.cat,
+              assignedPlayer: assignedRef,
+              skills: syncedSkills ?? [],
+            },
+          ].sort((a, b) => a.benchSlot - b.benchSlot);
+        });
+        showToast(`Added ${catalogPlayer.name} to Bench B${benchSlot}`);
+      }
+      setIsDirty(true);
+      setPickerTarget(null);
+    },
+    [pickerTarget, showToast]
+  );
+
+  const handleClearPickerSlot = useCallback(() => {
+    if (!pickerTarget) return;
+    if (pickerTarget.kind === 'starter') {
+      const slotId = pickerTarget.slotId;
+      setPlayers((prev) =>
+        prev.map((p) => (p.id === slotId ? { ...p, assignedPlayer: undefined } : p))
+      );
+      showToast(`Cleared player assignment on slot #${slotId}`);
+    } else {
+      const benchSlot = pickerTarget.benchSlot;
+      setBench((prev) => prev.filter((b) => b.benchSlot !== benchSlot));
+      showToast(`Cleared Bench B${benchSlot}`);
+    }
+    setIsDirty(true);
+    setPickerTarget(null);
+  }, [pickerTarget, showToast]);
+
+  const handleSwapBenchWithSelectedStarter = useCallback(
+    (benchSlot: number) => {
+      const benchItem = bench.find((b) => b.benchSlot === benchSlot);
+      if (!benchItem?.assignedPlayer || !selectedPlayer) return;
+
+      const starterAssigned = selectedPlayer.assignedPlayer;
+      const starterSkills = [...selectedPlayer.skills];
+      const benchAssigned = benchItem.assignedPlayer;
+      const benchSkills = [...(benchItem.skills ?? [])];
+
+      setPlayers((prev) =>
+        prev.map((p) =>
+          p.id === selectedPlayer.id
+            ? {
+                ...p,
+                assignedPlayer: benchAssigned,
+                skills: benchSkills.length > 0 ? benchSkills.slice(0, MAX_SKILLS_PER_PLAYER) : p.skills,
+              }
+            : p
+        )
+      );
+
+      setBench((prev) => {
+        const rest = prev.filter((b) => b.benchSlot !== benchSlot);
+        if (!starterAssigned) {
+          return rest;
+        }
+        const meta = inferPositionCategory(starterAssigned.naturalPosition || selectedPlayer.code);
+        return [
+          ...rest,
+          {
+            benchSlot,
+            code: starterAssigned.naturalPosition || selectedPlayer.code,
+            role: meta.role,
+            cat: meta.cat,
+            assignedPlayer: starterAssigned,
+            skills: starterSkills,
+          },
+        ].sort((a, b) => a.benchSlot - b.benchSlot);
+      });
+
+      setIsDirty(true);
+      showToast(`Swapped ${benchAssigned.name} into Starter #${selectedPlayer.id} (${selectedPlayer.code})`);
+    },
+    [bench, selectedPlayer, showToast]
+  );
+
+  const handleClearBenchSlot = useCallback(
+    (benchSlot: number) => {
+      setBench((prev) => prev.filter((b) => b.benchSlot !== benchSlot));
+      setIsDirty(true);
+    },
+    []
+  );
+
   const handleSavePosition = useCallback(async () => {
     if (isCustomSelected) {
       const nextPlayers = clonePlayers(players);
+      const nextBench = cloneBench(bench);
       const existing = customFormations[currentFormationKey];
       let savedName = activeFormationName;
       let savedPlayers = nextPlayers;
+      let savedBench = nextBench;
       let savedTactics = teamTactics;
       let savedVersion = existing?.version;
       let savedParentId = existing?.parentFormationId;
@@ -244,10 +431,12 @@ export function App() {
         const updated = await updateCustomFormation(currentFormationKey, {
           name: activeFormationName,
           players: nextPlayers,
+          bench: nextBench,
           teamTactics,
         });
         savedName = updated.name;
         savedPlayers = updated.players;
+        savedBench = updated.bench ?? nextBench;
         savedTactics = updated.teamTactics;
         savedVersion = updated.version;
         savedParentId = updated.parentFormationId;
@@ -264,6 +453,7 @@ export function App() {
         [currentFormationKey]: {
           name: savedName,
           players: savedPlayers,
+          bench: savedBench,
           teamTactics: savedTactics,
           version: savedVersion,
           parentFormationId: savedParentId,
@@ -290,6 +480,7 @@ export function App() {
     );
   }, [
     activeFormationName,
+    bench,
     currentFormationKey,
     customFormations,
     isCustomSelected,
@@ -366,6 +557,7 @@ export function App() {
     async ({ name: rawName, teamPlaystyle }: { name: string; teamPlaystyle: TeamPlaystyle }) => {
       const name = rawName || `Custom ${Object.keys(customFormations).length + 1}`;
       const snapshot = clonePlayers(players);
+      const benchSnapshot = cloneBench(bench);
       const effectiveTactics =
         teamPlaystyle === teamTactics.teamPlaystyle
           ? teamTactics
@@ -374,6 +566,7 @@ export function App() {
       let key = `custom-${Date.now()}`;
       let savedName = name;
       let savedPlayers = snapshot;
+      let savedBench = benchSnapshot;
       let savedTactics = effectiveTactics;
       let savedVersion = 1;
       let savedParentId: string | null = null;
@@ -383,11 +576,13 @@ export function App() {
         const saved = await createCustomFormation({
           name,
           players: snapshot,
+          bench: benchSnapshot,
           teamTactics: effectiveTactics,
         });
         key = saved.id;
         savedName = saved.name;
         savedPlayers = saved.players;
+        savedBench = saved.bench ?? benchSnapshot;
         savedTactics = saved.teamTactics;
         savedVersion = saved.version;
         savedParentId = saved.parentFormationId;
@@ -405,6 +600,7 @@ export function App() {
         [key]: {
           name: savedName,
           players: savedPlayers,
+          bench: savedBench,
           teamTactics: savedTactics,
           version: savedVersion,
           parentFormationId: savedParentId,
@@ -418,7 +614,7 @@ export function App() {
       setIsSaveModalOpen(false);
       showToast(`Saved "${savedName}"`);
     },
-    [customFormations, loadFormation, players, showToast, teamTactics]
+    [bench, customFormations, loadFormation, players, showToast, teamTactics]
   );
 
   const handleCloneTargetFormation = useCallback(
@@ -430,6 +626,7 @@ export function App() {
           [cloned.id]: {
             name: cloned.name,
             players: cloned.players,
+            bench: cloned.bench ?? [],
             teamTactics: cloned.teamTactics,
             version: cloned.version,
             parentFormationId: cloned.parentFormationId,
@@ -471,6 +668,7 @@ export function App() {
           targetMatches: 10,
           notes,
           players: clonePlayers(players),
+          bench: cloneBench(bench),
           teamTactics,
         });
         setBlocks((prev) => [created, ...prev]);
@@ -485,7 +683,7 @@ export function App() {
         showToast('Backend connection required to start tracked 10-match tests');
       }
     },
-    [activeFormationName, currentFormationKey, isCustomSelected, players, showToast, teamTactics]
+    [activeFormationName, bench, currentFormationKey, isCustomSelected, players, showToast, teamTactics]
   );
 
   const handleConfirmMergeExperiment = useCallback(
@@ -493,12 +691,14 @@ export function App() {
       setMergingExperiment(true);
       try {
         const nextPlayers = clonePlayers(players);
+        const nextBench = cloneBench(bench);
         if (alsoSaveFormation && isCustomSelected) {
           const existing = customFormations[currentFormationKey];
           try {
             const updatedForm = await updateCustomFormation(currentFormationKey, {
               name: activeFormationName,
               players: nextPlayers,
+              bench: nextBench,
               teamTactics,
             });
             const nextCustom: FormationMap = {
@@ -506,6 +706,7 @@ export function App() {
               [currentFormationKey]: {
                 name: updatedForm.name,
                 players: updatedForm.players,
+                bench: updatedForm.bench ?? nextBench,
                 teamTactics: updatedForm.teamTactics,
                 version: updatedForm.version,
                 parentFormationId: updatedForm.parentFormationId,
@@ -526,6 +727,7 @@ export function App() {
           formationId: isCustomSelected ? currentFormationKey : undefined,
           formationName: activeFormationName,
           players: nextPlayers,
+          bench: nextBench,
           teamTactics,
         });
         setBlocks((prev) =>
@@ -551,6 +753,7 @@ export function App() {
     },
     [
       activeFormationName,
+      bench,
       currentFormationKey,
       customFormations,
       isCustomSelected,
@@ -607,6 +810,7 @@ export function App() {
             selectedPlayer={selectedPlayer}
             activeSkillFilter={activeSkillFilter}
             teamTactics={teamTactics}
+            onOpenPlayerPicker={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
             onChangePlayerRole={handleChangePlayerRole}
             onChangeSkillFilter={setActiveSkillFilter}
             onToggleSkill={handleToggleSkill}
@@ -614,7 +818,7 @@ export function App() {
             onChangeTeamTactics={handleChangeTeamTactics}
           />
 
-          <section className="order-1 lg:order-2 flex flex-col min-w-0 lg:h-[calc(100dvh-132px)] lg:min-h-[540px]">
+          <section className="order-1 lg:order-2 flex flex-col gap-gutter-sm min-w-0 lg:h-[calc(100dvh-92px)] lg:min-h-[540px]">
             <PitchCanvas
               formationWatermark={formationWatermark}
               players={players}
@@ -624,6 +828,14 @@ export function App() {
               onDragStart={handleDragStart}
               onMovePlayer={handleMovePlayer}
               onPlayerDragEnd={handlePlayerDragEnd}
+              onRequestAssignPlayer={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
+            />
+            <MatchdayBenchStrip
+              bench={bench}
+              selectedStarter={selectedPlayer}
+              onClickBenchSlot={(benchSlot) => setPickerTarget({ kind: 'bench', benchSlot })}
+              onSwapWithStarter={handleSwapBenchWithSelectedStarter}
+              onClearBenchSlot={handleClearBenchSlot}
             />
           </section>
 
@@ -712,6 +924,35 @@ export function App() {
         merging={mergingExperiment}
         onClose={() => setIsMergeExperimentModalOpen(false)}
         onConfirmMerge={handleConfirmMergeExperiment}
+      />
+
+      <PlayerPickerModal
+        isOpen={pickerTarget !== null}
+        slotTitle={
+          pickerTarget?.kind === 'bench'
+            ? `Bench Slot B${pickerTarget.benchSlot}`
+            : pickerTarget?.kind === 'starter'
+              ? `Starter #${pickerTarget.slotId} (${players.find((p) => p.id === pickerTarget.slotId)?.code ?? 'POS'})`
+              : ''
+        }
+        targetPositionCode={
+          pickerTarget?.kind === 'bench'
+            ? bench.find((b) => b.benchSlot === pickerTarget.benchSlot)?.code ?? 'ALL'
+            : pickerTarget?.kind === 'starter'
+              ? players.find((p) => p.id === pickerTarget.slotId)?.code ?? 'ALL'
+              : 'ALL'
+        }
+        currentAssigned={
+          pickerTarget?.kind === 'bench'
+            ? bench.find((b) => b.benchSlot === pickerTarget.benchSlot)?.assignedPlayer
+            : pickerTarget?.kind === 'starter'
+              ? players.find((p) => p.id === pickerTarget.slotId)?.assignedPlayer
+              : undefined
+        }
+        assignedIdsInSquad={assignedIdsInSquad}
+        onClose={() => setPickerTarget(null)}
+        onSelectPlayer={handleAssignCatalogPlayer}
+        onClearSlot={handleClearPickerSlot}
       />
 
       <Toast message={toastMessage} />

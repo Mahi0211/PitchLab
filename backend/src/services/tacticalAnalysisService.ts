@@ -976,15 +976,25 @@ function buildStructuredHeuristic(params: {
 }
 
 function buildReadableTacticalBrief(block: MatchBlockDetail): string {
-  const { players, teamTactics, summary, matches, screenshots, tacticalBreakdown, previousComparison } = block;
+  const { players, bench, teamTactics, summary, matches, screenshots, tacticalBreakdown, previousComparison } = block;
   const { countsByZone } = computeZoneOccupancy(players);
 
   const playerLines = players.map((p) => {
     const z = p.zoneId ? getZoneById(p.zoneId) : null;
+    const assigned = p.assignedPlayer
+      ? `${p.assignedPlayer.name} (${p.assignedPlayer.cardType ?? 'Card'}${p.assignedPlayer.playerPlaystyle ? `, Playstyle: ${p.assignedPlayer.playerPlaystyle}` : ''}${p.assignedPlayer.overallRating ? `, OVR ${p.assignedPlayer.overallRating}` : ''})`
+      : 'Unassigned';
     const skills = p.skills.length > 0 ? p.skills.join(', ') : 'none';
     const inst = (p.instructions ?? []).length > 0 ? (p.instructions ?? []).join(', ') : 'none';
-    return `  - #${p.id} ${p.code} (${p.role}) @ Zone ${z?.id ?? '?'} (${z?.name ?? '?'}) | Skills: ${skills} | Instructions: ${inst}`;
+    return `  - #${p.id} ${p.code} (${p.role}) @ Zone ${z?.id ?? '?'} (${z?.name ?? '?'}) | Player: ${assigned} | Skills: ${skills} | Instructions: ${inst}`;
   });
+
+  const benchLines = (bench ?? [])
+    .filter((b) => Boolean(b.assignedPlayer))
+    .map((b) => {
+      const a = b.assignedPlayer!;
+      return `  - B${b.benchSlot} (${b.code}): ${a.name} (${a.playerPlaystyle || 'No playstyle'}, Nat ${a.naturalPosition}${a.overallRating ? `, OVR ${a.overallRating}` : ''})`;
+    });
 
   const matchLines = matches.map((m) => {
     const stats = [
@@ -997,7 +1007,32 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
     ]
       .filter(Boolean)
       .join(', ');
-    return `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${stats ? ` [${stats}]` : ''}${m.notes ? ` | Obs: "${m.notes}"` : ''}`;
+
+    const appearanceNotes = (m.playerRatings ?? [])
+      .filter(
+        (r) =>
+          r.appearanceRole === 'sub_on' ||
+          (r.switchedPositions && r.switchedPositions.length > 1) ||
+          r.performanceTag !== 'neutral'
+      )
+      .map((r) => {
+        const who = r.playerName ? `${r.playerName} (${r.code})` : `#${r.slotId} ${r.code}`;
+        const switchChain =
+          r.switchedPositions && r.switchedPositions.length > 1
+            ? ` [Switched: ${r.switchedPositions
+                .map((s) => `${s.position}${typeof s.fromMinute === 'number' ? ` ${s.fromMinute}'` : ''}`)
+                .join(' → ')}]`
+            : '';
+        const subTag =
+          r.appearanceRole === 'sub_on'
+            ? ` [Sub On ${r.minuteOn ?? '?'}']`
+            : typeof r.minuteOff === 'number' && r.minuteOff < 90
+              ? ` [Off ${r.minuteOff}']`
+              : '';
+        return `${who}${subTag}${switchChain}: ${r.rating}${r.goals ? ` (${r.goals}G)` : ''}${r.assists ? ` (${r.assists}A)` : ''}`;
+      });
+
+    return `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${stats ? ` [${stats}]` : ''}${appearanceNotes.length > 0 ? ` | Appearances/Subs: ${appearanceNotes.join('; ')}` : ''}${m.notes ? ` | Obs: "${m.notes}"` : ''}`;
   });
 
   const screenshotLines = screenshots.map((s) => {
@@ -1023,9 +1058,11 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       .filter(([, c]) => c > 0)
       .map(([z, c]) => `Z${z}:${c}`)
       .join(', ')}`,
-    'PLAYERS & INSTRUCTIONS:',
+    'STARTING XI, PLAYSTYLES & INSTRUCTIONS:',
     ...playerLines,
-    'MATCH-BY-MATCH RESULTS:',
+    benchLines.length > 0 ? 'SUBSTITUTE BENCH OPTIONS:' : '',
+    ...benchLines,
+    'MATCH-BY-MATCH RESULTS, SUBS & IN-GAME POSITION SWITCHES:',
     ...(matchLines.length > 0 ? matchLines : ['  - No matches logged']),
     'IN-GAME eFOOTBALL ANALYSIS SCREENSHOTS (You vs Div. 4-1):',
     ...(screenshotLines.length > 0 ? screenshotLines : ['  - None uploaded']),

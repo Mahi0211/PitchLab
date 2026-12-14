@@ -35,6 +35,7 @@ interface SkillSidebarProps {
   selectedPlayer: PlayerSlot;
   activeSkillFilter: SkillFilter;
   teamTactics: TeamTacticsConfig;
+  onOpenPlayerPicker: (slotId: number) => void;
   onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onChangeSkillFilter: (filter: SkillFilter) => void;
   onToggleSkill: (skillName: string) => void;
@@ -46,6 +47,7 @@ export function SkillSidebar({
   selectedPlayer,
   activeSkillFilter,
   teamTactics,
+  onOpenPlayerPicker,
   onChangePlayerRole,
   onChangeSkillFilter,
   onToggleSkill,
@@ -110,6 +112,44 @@ export function SkillSidebar({
             {selectedPlayer.x.toFixed(1)}%, {selectedPlayer.y.toFixed(1)}%
           </span>
         </header>
+
+        {/* PESDB / eFootball Assigned Player Search Trigger */}
+        <button
+          type="button"
+          onClick={() => onOpenPlayerPicker(selectedPlayer.id)}
+          className="w-full text-left rounded bg-dark-surface-dim border border-dark-outline-variant hover:border-dark-primary/70 px-2.5 py-2 flex items-center justify-between gap-2 transition-colors"
+        >
+          {selectedPlayer.assignedPlayer ? (
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="font-headline text-label-lg text-dark-primary truncate">
+                  {selectedPlayer.assignedPlayer.name}
+                </span>
+                {selectedPlayer.assignedPlayer.overallRating && (
+                  <span className="px-1.5 py-0.2 rounded bg-dark-primary-container font-mono text-[10px] font-bold text-dark-on-primary-container">
+                    {selectedPlayer.assignedPlayer.overallRating}
+                  </span>
+                )}
+              </div>
+              <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
+                {selectedPlayer.assignedPlayer.playerPlaystyle || 'No playstyle'} · Nat{' '}
+                {selectedPlayer.assignedPlayer.naturalPosition}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-dark-on-surface-variant min-w-0">
+              <span className="material-symbols-outlined text-[16px] text-dark-primary" aria-hidden="true">
+                search
+              </span>
+              <span className="font-body text-[12px] truncate">
+                Assign Player from PESDB DB...
+              </span>
+            </div>
+          )}
+          <span className="px-2 py-0.5 rounded bg-dark-surface-container-high font-label text-[10px] text-dark-on-surface shrink-0">
+            {selectedPlayer.assignedPlayer ? 'Change' : 'Search'}
+          </span>
+        </button>
 
         {/* Shared Zone Position Switcher (Zones 5, 6, 8, 10, 13, 15) */}
         {zoneAllowedPositions.length > 1 && (

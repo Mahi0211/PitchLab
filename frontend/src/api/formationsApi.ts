@@ -1,4 +1,5 @@
 import type {
+  BenchPlayerSlot,
   FormationDiffSummary,
   FormationMap,
   PlayerSlot,
@@ -15,6 +16,7 @@ export function recordsToFormationMap(records: readonly SavedFormationRecord[]):
     map[record.id] = {
       name: record.name,
       players: record.players,
+      bench: record.bench ?? [],
       teamTactics: record.teamTactics,
       version: record.version,
       parentFormationId: record.parentFormationId,
@@ -32,6 +34,7 @@ export async function fetchCustomFormations(): Promise<FormationMap> {
 export async function createCustomFormation(payload: {
   name: string;
   players: PlayerSlot[];
+  bench?: BenchPlayerSlot[];
   teamTactics?: TeamTacticsConfig;
   parentFormationId?: string;
   notes?: string;
@@ -48,6 +51,7 @@ export async function updateCustomFormation(
   payload: {
     name?: string;
     players: PlayerSlot[];
+    bench?: BenchPlayerSlot[];
     teamTactics?: TeamTacticsConfig;
     notes?: string;
   }

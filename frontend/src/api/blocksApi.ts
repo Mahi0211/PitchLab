@@ -1,4 +1,5 @@
 import type {
+  BenchPlayerSlot,
   BlockScreenshotRecord,
   ExtractedScreenshotEntry,
   MatchBlockDetail,
@@ -36,6 +37,7 @@ export async function createMatchBlock(payload: {
   targetMatches?: number;
   notes?: string;
   players: PlayerSlot[];
+  bench?: BenchPlayerSlot[];
   teamTactics?: TeamTacticsConfig;
 }): Promise<MatchBlockDetail> {
   const data = await requestJson<{ block: MatchBlockDetail }>('/blocks', {
@@ -51,6 +53,7 @@ export async function syncBlockTactics(
     formationId?: string;
     formationName?: string;
     players: PlayerSlot[];
+    bench?: BenchPlayerSlot[];
     teamTactics?: TeamTacticsConfig;
   }
 ): Promise<MatchBlockDetail> {

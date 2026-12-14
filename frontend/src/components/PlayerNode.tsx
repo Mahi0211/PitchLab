@@ -12,6 +12,7 @@ interface PlayerNodeProps {
   onDragStart: (id: number) => void;
   onMove: (id: number, x: number, y: number) => void;
   onDragEnd: (didMove: boolean) => void;
+  onRequestAssignPlayer?: (id: number) => void;
 }
 
 function clampCoord(value: number, min: number, max: number): number {
@@ -27,6 +28,7 @@ export function PlayerNode({
   onDragStart,
   onMove,
   onDragEnd,
+  onRequestAssignPlayer,
 }: PlayerNodeProps) {
   const dragStateRef = useRef({
     dragging: false,
@@ -37,6 +39,10 @@ export function PlayerNode({
 
   const isGK = player.cat === 'GK';
   const skillCount = player.skills.length;
+  const assigned = player.assignedPlayer;
+  const shortName = assigned
+    ? assigned.name.split(' ').slice(-1)[0]
+    : null;
 
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -115,6 +121,10 @@ export function PlayerNode({
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}
       onPointerCancel={finishDrag}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onRequestAssignPlayer?.(player.id);
+      }}
       onKeyDown={handleKeyDown}
       className={`player-node absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 cursor-grab active:cursor-grabbing focus:outline-none ${
         isDragging ? 'z-30 scale-105' : isSelected ? 'z-20' : 'z-10'
@@ -150,6 +160,32 @@ export function PlayerNode({
       >
         {player.code}
       </span>
+      {shortName ? (
+        <span
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRequestAssignPlayer?.(player.id);
+          }}
+          title={`${assigned?.name}${assigned?.playerPlaystyle ? ` · ${assigned.playerPlaystyle}` : ''} (Click to search/change player)`}
+          className="px-1.5 py-0.5 rounded bg-[#0B1610]/95 border border-dark-primary/50 text-[9px] font-mono text-dark-on-surface leading-none whitespace-nowrap hover:border-dark-primary cursor-pointer shadow"
+        >
+          {shortName}
+        </span>
+      ) : (
+        isSelected && (
+          <span
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRequestAssignPlayer?.(player.id);
+            }}
+            className="px-1.5 py-0.5 rounded bg-[#0E2419]/95 border border-dark-primary/60 text-[9px] font-mono text-dark-primary leading-none whitespace-nowrap cursor-pointer hover:bg-dark-primary hover:text-dark-on-primary"
+          >
+            + Player
+          </span>
+        )
+      )}
     </button>
   );
 }

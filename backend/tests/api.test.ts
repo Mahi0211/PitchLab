@@ -1022,4 +1022,220 @@ describe('PitchLab Node.js API', () => {
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
   });
+
+  it('supports seeded eFootball player DB search, custom card CRUD, and bulk import', async () => {
+    const canceloRes = await app.inject({
+      method: 'GET',
+      url: '/api/players?q=Cancelo',
+    });
+    assert.equal(canceloRes.statusCode, 200);
+    const canceloList = canceloRes.json().players;
+    assert.ok(canceloList.length >= 1);
+    assert.equal(canceloList[0].name, 'João Cancelo');
+    assert.equal(canceloList[0].playerPlaystyle, 'Full-back Finisher');
+    assert.ok(canceloList[0].playablePositions.includes('CMF'));
+
+    const macRes = await app.inject({
+      method: 'GET',
+      url: '/api/players?q=Mac%20Allister&position=AMF',
+    });
+    assert.equal(macRes.statusCode, 200);
+    assert.equal(macRes.json().players[0].playerPlaystyle, 'Orchestrator');
+
+    const createPlayerRes = await app.inject({
+      method: 'POST',
+      url: '/api/players',
+      payload: {
+        name: 'Custom POTW Kubo',
+        naturalPosition: 'RWF',
+        playablePositions: ['RWF', 'AMF', 'RMF', 'SS'],
+        playerPlaystyle: 'Roaming Flank',
+        overallRating: 97,
+        cardType: 'Trending POTW',
+        club: 'San Sebastián',
+        skills: ['Double Touch', 'Through Passing', 'Long-Range Curler'],
+      },
+    });
+    assert.equal(createPlayerRes.statusCode, 201);
+    const createdPlayerId = createPlayerRes.json().player.id;
+
+    // Seed card cannot be deleted; custom card can
+    const protectSeedDel = await app.inject({
+      method: 'DELETE',
+      url: '/api/players/seed-cancelo',
+    });
+    assert.equal(protectSeedDel.statusCode, 404);
+
+    const delCustomRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/players/${createdPlayerId}`,
+    });
+    assert.equal(delCustomRes.statusCode, 200);
+
+    const bulkRes = await app.inject({
+      method: 'POST',
+      url: '/api/players/import',
+      payload: {
+        players: [
+          {
+            name: 'Imported Test Striker',
+            naturalPosition: 'CF',
+            playablePositions: ['CF', 'SS'],
+            playerPlaystyle: 'Goal Poacher',
+            overallRating: 92,
+          },
+        ],
+      },
+    });
+    assert.equal(bulkRes.statusCode, 201);
+    assert.equal(bulkRes.json().importedCount, 1);
+    await app.inject({
+      method: 'DELETE',
+      url: `/api/players/${bulkRes.json().players[0].id}`,
+    });
+  });
+
+  it('tracks full 23-man squads (11 starters + 12 bench) and 16-player match logs with position switches', async () => {
+    const squadPlayers: PlayerSlot[] = SAMPLE_PLAYERS.map((p) => {
+      if (p.id === 5) {
+        return {
+          ...p,
+          assignedPlayer: {
+            playerId: 'seed-cancelo',
+            name: 'João Cancelo',
+            naturalPosition: 'RB',
+            playablePositions: ['RB', 'LB', 'RMF', 'LMF', 'CMF'],
+            playerPlaystyle: 'Full-back Finisher',
+            overallRating: 88,
+          },
+        };
+      }
+      if (p.id === 6) {
+        return {
+          ...p,
+          assignedPlayer: {
+            playerId: 'seed-kante',
+            name: "N'Golo Kanté",
+            naturalPosition: 'DMF',
+            playablePositions: ['DMF', 'CMF'],
+            playerPlaystyle: 'Box-to-Box',
+            overallRating: 87,
+          },
+        };
+      }
+      return p;
+    });
+
+    const bench12 = Array.from({ length: 12 }, (_, i) => ({
+      benchSlot: i + 1,
+      code: i < 4 ? 'DF' : i < 8 ? 'CMF' : 'CF',
+      role: i < 4 ? 'Center Back' : i < 8 ? 'Center Midfielder' : 'Center Forward',
+      cat: (i < 4 ? 'DF' : i < 8 ? 'MF' : 'FW') as 'DF' | 'MF' | 'FW',
+      assignedPlayer: {
+        playerId: `bench-plr-${i + 1}`,
+        name: `Bench Player ${i + 1}`,
+        naturalPosition: i < 4 ? 'CB' : i < 8 ? 'CMF' : 'CF',
+        playerPlaystyle: i >= 8 ? 'Goal Poacher' : 'Box-to-Box',
+        overallRating: 86 + (i % 5),
+      },
+    }));
+
+    const formRes = await app.inject({
+      method: 'POST',
+      url: '/api/formations',
+      payload: {
+        name: '23-Man Matchday Squad',
+        players: squadPlayers,
+        bench: bench12,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(formRes.statusCode, 201);
+    const savedForm = formRes.json().formation;
+    assert.equal(savedForm.bench.length, 12);
+    assert.equal(savedForm.players[4].assignedPlayer.name, 'João Cancelo');
+
+    const blockRes = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationId: savedForm.id,
+        formationName: savedForm.name,
+        name: '23-Man Sub & Switch Test',
+        targetMatches: 10,
+        players: savedForm.players,
+        bench: savedForm.bench,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(blockRes.statusCode, 201);
+    const blockId = blockRes.json().block.id;
+    assert.equal(blockRes.json().block.bench.length, 12);
+
+    // Log 16 players used (11 starters + 5 subs) with Cancelo switching RB -> CMF at 46'
+    const sixteenAppearances = [
+      ...savedForm.players.map((p: PlayerSlot) => ({
+        slotId: p.id,
+        playerId: p.assignedPlayer?.playerId,
+        playerName: p.assignedPlayer?.name ?? `Starter #${p.id}`,
+        playerPlaystyle: p.assignedPlayer?.playerPlaystyle,
+        code: p.code,
+        appearanceRole: 'starter' as const,
+        minuteOn: 1,
+        minuteOff: p.id >= 7 ? 65 : 90,
+        switchedPositions:
+          p.id === 5
+            ? [
+                { position: 'RB', fromMinute: 1, toMinute: 45 },
+                { position: 'CMF', fromMinute: 46, toMinute: 90 },
+              ]
+            : undefined,
+        rating: p.id === 5 ? 8.0 : 7.0,
+        goals: p.id === 5 ? 1 : 0,
+        assists: 0,
+        performanceTag: (p.id === 5 ? 'standout' : 'neutral') as 'standout' | 'neutral',
+      })),
+      ...savedForm.bench.slice(0, 5).map((b: { benchSlot: number; code: string; assignedPlayer?: { name: string; playerPlaystyle?: string } }, idx: number) => ({
+        slotId: 12 + idx,
+        playerName: b.assignedPlayer?.name,
+        playerPlaystyle: b.assignedPlayer?.playerPlaystyle,
+        code: idx === 0 ? 'CMF' : 'CF',
+        appearanceRole: 'sub_on' as const,
+        minuteOn: 65,
+        minuteOff: 90,
+        rating: 7.5,
+        goals: idx === 4 ? 1 : 0,
+        performanceTag: 'standout' as const,
+      })),
+    ];
+
+    const matchRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: '16-Player Test Opponent',
+        result: 'W',
+        goalsFor: 2,
+        goalsAgainst: 0,
+        playerRatings: sixteenAppearances,
+      },
+    });
+    assert.equal(matchRes.statusCode, 201);
+    const savedMatch = matchRes.json().match;
+    assert.equal(savedMatch.playerRatings.length, 16);
+    assert.equal(savedMatch.playerRatings[4].playerName, 'João Cancelo');
+    assert.equal(savedMatch.playerRatings[4].switchedPositions.length, 2);
+    assert.equal(savedMatch.playerRatings[4].switchedPositions[1].position, 'CMF');
+    assert.equal(savedMatch.playerRatings[15].appearanceRole, 'sub_on');
+
+    const analyzeRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/analyze`,
+      payload: { preliminary: true },
+    });
+    assert.equal(analyzeRes.statusCode, 201);
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
+    await app.inject({ method: 'DELETE', url: `/api/formations/${savedForm.id}` });
+  });
 });

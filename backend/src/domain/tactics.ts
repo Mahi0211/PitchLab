@@ -35,6 +35,16 @@ export function normalizePlayers(players: readonly PlayerSlot[]): PlayerSlot[] {
     skills: [...(player.skills ?? [])],
     instructions: [...(player.instructions ?? [])],
     zoneId: getZoneAtCoords(player.x, player.y).id,
+    ...(player.assignedPlayer
+      ? {
+          assignedPlayer: {
+            ...player.assignedPlayer,
+            ...(player.assignedPlayer.playablePositions
+              ? { playablePositions: [...player.assignedPlayer.playablePositions] }
+              : {}),
+          },
+        }
+      : {}),
   }));
 }
 
@@ -201,10 +211,14 @@ export function computeFormationDiff(params: {
     const addedInstructions = [...toInst].filter((i) => !fromInst.has(i));
     const removedInstructions = [...fromInst].filter((i) => !toInst.has(i));
 
+    const playerChanged =
+      (fromPlayer.assignedPlayer?.name ?? '') !== (toPlayer.assignedPlayer?.name ?? '');
+
     const hasChange =
       fromPlayer.code !== toPlayer.code ||
       fromZone.id !== toZone.id ||
       movedDistance >= 2 ||
+      playerChanged ||
       addedSkills.length > 0 ||
       removedSkills.length > 0 ||
       addedInstructions.length > 0 ||
@@ -232,6 +246,11 @@ export function computeFormationDiff(params: {
         );
       } else if (movedDistance >= 2) {
         parts.push(`shifted ${movedDistance}% inside Z${toZone.id}`);
+      }
+      if (playerChanged) {
+        parts.push(
+          `player: ${fromPlayer.assignedPlayer?.name ?? 'Unassigned'} → ${toPlayer.assignedPlayer?.name ?? 'Unassigned'}`
+        );
       }
       if (addedInstructions.length > 0) parts.push(`+instructions: ${addedInstructions.join(', ')}`);
       if (removedInstructions.length > 0) parts.push(`-instructions: ${removedInstructions.join(', ')}`);

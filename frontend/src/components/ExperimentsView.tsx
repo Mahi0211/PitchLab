@@ -686,6 +686,35 @@ export function ExperimentsView({
                           </div>
                         )}
 
+                        {m.playerRatings.length > 0 && (() => {
+                          const subCount = m.playerRatings.filter(
+                            (r) => r.appearanceRole === 'sub_on'
+                          ).length;
+                          const switches = m.playerRatings.filter(
+                            (r) => r.switchedPositions && r.switchedPositions.length > 1
+                          );
+                          return (
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                              <span className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant text-dark-on-surface-variant">
+                                {m.playerRatings.length} players logged
+                                {subCount > 0 ? ` · ${subCount} sub${subCount > 1 ? 's' : ''}` : ''}
+                              </span>
+                              {switches.map((sw) => (
+                                <span
+                                  key={sw.slotId}
+                                  className="px-2 py-0.5 rounded bg-dark-secondary-container/40 border border-[#6E4B14] text-dark-on-secondary-container"
+                                >
+                                  Switch: {sw.playerName || `#${sw.slotId}`} (
+                                  {sw.switchedPositions!
+                                    .map((p) => `${p.position}${typeof p.fromMinute === 'number' ? ` ${p.fromMinute}'` : ''}`)
+                                    .join(' → ')}
+                                  )
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
+
                         {m.notes && (
                           <blockquote className="border-l-2 border-dark-outline pl-3 py-0.5 font-body text-body-sm text-dark-on-surface-variant">
                             &ldquo;{m.notes}&rdquo;
@@ -763,7 +792,7 @@ export function ExperimentsView({
 
                 <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-                    Locked Squad Shape &amp; Player Instructions
+                    Locked Matchday 23 Squad &amp; Instructions
                   </span>
                   <SquadSummaryStrip breakdown={detail.tacticalBreakdown} />
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -772,13 +801,40 @@ export function ExperimentsView({
                         key={p.id}
                         className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface"
                       >
+                        {p.assignedPlayer ? `${p.assignedPlayer.name} · ` : ''}
                         {p.code}@Z{p.zoneId ?? '?'}
+                        {p.assignedPlayer?.playerPlaystyle
+                          ? ` (${p.assignedPlayer.playerPlaystyle})`
+                          : ''}
                         {(p.instructions ?? []).length > 0
                           ? ` [${(p.instructions ?? []).join(', ')}]`
                           : ''}
                       </span>
                     ))}
                   </div>
+                  {(detail.bench ?? []).filter((b) => Boolean(b.assignedPlayer)).length > 0 && (
+                    <div className="flex flex-col gap-1 pt-2 border-t border-dark-outline-variant/60">
+                      <span className="font-label text-[10px] text-dark-secondary uppercase">
+                        Substitutes Bench ({detail.bench.filter((b) => Boolean(b.assignedPlayer)).length}/12)
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {detail.bench
+                          .filter((b) => Boolean(b.assignedPlayer))
+                          .map((b) => (
+                            <span
+                              key={b.benchSlot}
+                              className="px-2 py-0.5 rounded bg-[#0F2117] border border-dark-primary/35 font-mono text-[10px] text-dark-on-surface"
+                            >
+                              B{b.benchSlot}: {b.assignedPlayer!.name} ({b.code}
+                              {b.assignedPlayer!.playerPlaystyle
+                                ? ` · ${b.assignedPlayer!.playerPlaystyle}`
+                                : ''}
+                              )
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

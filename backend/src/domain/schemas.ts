@@ -30,6 +30,26 @@ export const teamTacticsSchema = z.object({
   width: z.number().int().min(1).max(10),
 });
 
+export const assignedPlayerSchema = z.object({
+  playerId: z.string().trim().min(1).max(64).optional(),
+  name: z.string().trim().min(1).max(80),
+  naturalPosition: z.string().trim().min(1).max(16),
+  playablePositions: z.array(z.string().trim().min(1).max(16)).max(13).optional(),
+  playerPlaystyle: z.string().trim().max(48).optional(),
+  overallRating: z.number().int().min(40).max(120).optional(),
+  cardType: z.string().trim().max(40).optional(),
+  club: z.string().trim().max(64).optional(),
+});
+
+export const benchPlayerSlotSchema = z.object({
+  benchSlot: z.number().int().min(1).max(12),
+  code: z.string().trim().min(1).max(8),
+  role: z.string().trim().min(1).max(48),
+  cat: positionCategorySchema,
+  assignedPlayer: assignedPlayerSchema.optional(),
+  skills: z.array(z.string().trim().min(1).max(40)).max(5).optional(),
+});
+
 export const playerSlotSchema = z.object({
   id: z.number().int().min(1).max(11),
   code: z.string().trim().min(1).max(8),
@@ -40,11 +60,13 @@ export const playerSlotSchema = z.object({
   skills: z.array(z.string().trim().min(1).max(40)).max(5),
   instructions: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
   zoneId: z.number().int().min(1).max(20).optional(),
+  assignedPlayer: assignedPlayerSchema.optional(),
 });
 
 export const createFormationSchema = z.object({
   name: z.string().trim().min(1).max(48),
   players: z.array(playerSlotSchema).length(11),
+  bench: z.array(benchPlayerSlotSchema).max(12).optional(),
   teamTactics: teamTacticsSchema.optional(),
   parentFormationId: z.string().trim().min(1).optional(),
   notes: z.string().trim().max(500).optional(),
@@ -53,6 +75,7 @@ export const createFormationSchema = z.object({
 export const updateFormationSchema = z.object({
   name: z.string().trim().min(1).max(48).optional(),
   players: z.array(playerSlotSchema).length(11),
+  bench: z.array(benchPlayerSlotSchema).max(12).optional(),
   teamTactics: teamTacticsSchema.optional(),
   notes: z.string().trim().max(500).optional(),
 });
@@ -110,9 +133,24 @@ export const goalEventSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
+export const positionTransitionSchema = z.object({
+  position: z.string().trim().min(1).max(16),
+  zoneId: z.number().int().min(1).max(20).optional(),
+  fromMinute: optRoundedInt(0, 130),
+  toMinute: optRoundedInt(0, 130),
+});
+
 export const playerRatingSchema = z.object({
-  slotId: z.number().int().min(1).max(11),
+  slotId: z.number().int().min(1).max(30),
+  playerId: z.string().trim().max(64).optional(),
+  playerName: z.string().trim().max(80).optional(),
+  playerPlaystyle: z.string().trim().max(48).optional(),
   code: z.string().trim().min(1).max(16),
+  appearanceRole: z.enum(['starter', 'sub_on']).optional(),
+  minuteOn: optRoundedInt(0, 130),
+  minuteOff: optRoundedInt(0, 130),
+  replacedPlayerName: z.string().trim().max(80).optional(),
+  switchedPositions: z.array(positionTransitionSchema).max(6).optional(),
   rating: z.number().min(0).max(10),
   goals: optRoundedInt(0, 50),
   assists: optRoundedInt(0, 50),
@@ -129,6 +167,7 @@ export const createBlockSchema = z.object({
   targetMatches: z.number().int().min(1).max(20).optional(),
   notes: z.string().trim().max(500).optional(),
   players: z.array(playerSlotSchema).length(11),
+  bench: z.array(benchPlayerSlotSchema).max(12).optional(),
   teamTactics: teamTacticsSchema.optional(),
 });
 
@@ -136,6 +175,7 @@ export const syncBlockTacticsSchema = z.object({
   formationId: z.string().trim().min(1).optional(),
   formationName: z.string().trim().min(1).max(48).optional(),
   players: z.array(playerSlotSchema).length(11),
+  bench: z.array(benchPlayerSlotSchema).max(12).optional(),
   teamTactics: teamTacticsSchema.optional(),
 });
 
@@ -167,7 +207,7 @@ export const createMatchLogSchema = z.object({
   corners: optRoundedInt(0, 100),
   fouls: optRoundedInt(0, 100),
   avgRating: z.number().min(0).max(10).optional(),
-  playerRatings: z.array(playerRatingSchema).max(11).optional(),
+  playerRatings: z.array(playerRatingSchema).max(23).optional(),
   scoredGoals: z.array(goalEventSchema).max(30).optional(),
   concededGoals: z.array(goalEventSchema).max(30).optional(),
   notes: z.string().trim().max(2000).optional(),
@@ -185,6 +225,25 @@ export const analyzeBlockSchema = z.object({
 export const upsertPromptSchema = z.object({
   name: z.string().trim().min(1).max(80),
   systemPrompt: z.string().trim().min(10).max(65000),
+});
+
+export const upsertPlayerSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  naturalPosition: z.string().trim().min(1).max(16),
+  playablePositions: z.array(z.string().trim().min(1).max(16)).max(13).optional(),
+  playerPlaystyle: z.string().trim().max(48).optional(),
+  overallRating: z.number().int().min(40).max(120).optional(),
+  cardType: z.string().trim().max(40).optional(),
+  club: z.string().trim().max(64).optional(),
+  nationality: z.string().trim().max(48).optional(),
+  weakFoot: z.string().trim().max(24).optional(),
+  skills: z.array(z.string().trim().min(1).max(40)).max(15).optional(),
+  pesdbId: z.string().trim().max(24).optional(),
+  source: z.enum(['seed', 'custom', 'vision_scan', 'imported']).optional(),
+});
+
+export const importPlayersSchema = z.object({
+  players: z.array(upsertPlayerSchema).min(1).max(500),
 });
 
 export const screenshotScreenTypeSchema = z.enum([

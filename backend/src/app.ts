@@ -6,11 +6,13 @@ import { loadConfig, type ServerConfig } from './config.js';
 import { createDatabase } from './db/database.js';
 import { BlockRepository } from './repositories/blockRepo.js';
 import { FormationRepository } from './repositories/formationRepo.js';
+import { PlayerRepository } from './repositories/playerRepo.js';
 import { PromptRepository } from './repositories/promptRepo.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerBlockRoutes } from './routes/blocks.js';
 import { registerFormationRoutes } from './routes/formations.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerPlayerRoutes } from './routes/players.js';
 import { createScreenshotStorage } from './services/screenshotStorageService.js';
 
 function resolveCorsOrigin(corsOrigin: string): boolean | string[] {
@@ -32,6 +34,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
   const formationRepo = new FormationRepository(db);
   const blockRepo = new BlockRepository(db);
   const promptRepo = new PromptRepository(db);
+  const playerRepo = new PlayerRepository(db);
 
   const app = Fastify({
     logger: config.dbPath === ':memory:' && !config.databaseUrl ? false : { level: 'info' },
@@ -53,6 +56,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
   registerFormationRoutes(app, formationRepo);
   registerBlockRoutes(app, blockRepo, promptRepo, storageService, config);
   registerAnalyticsRoutes(app, blockRepo, formationRepo, promptRepo, config);
+  registerPlayerRoutes(app, playerRepo, config);
 
   app.addHook('onClose', async () => {
     await db.close();
