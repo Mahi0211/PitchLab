@@ -303,41 +303,6 @@ export function PostMatchModal({
     totalPasses,
   ]);
 
-  if (!isOpen) return null;
-
-  const activeMatchNum = initialMatch ? initialMatch.matchNumber : block.summary.matchesPlayed + 1;
-
-  const handleAddGoalEvent = () => {
-    const cleanMethod =
-      goalMethod.trim() ||
-      (goalDraftKind === 'scored' ? 'Open play finish' : 'Opposition breakthrough');
-    const event: GoalEvent = {
-      zoneId: goalZoneId,
-      originZoneId: goalOriginZoneId,
-      method: cleanMethod.slice(0, 120),
-      minute: optInt(goalMinute, 0, 130),
-      notes: goalNotes.trim().slice(0, 500) || undefined,
-      ...(goalDraftKind === 'scored'
-        ? {
-            scorerCode: goalScorerCode || undefined,
-            assistCode: goalAssistCode || undefined,
-            buildUpPattern: goalBuildUp,
-          }
-        : {
-            concedeCause: goalConcedeCause,
-            involvedPlayerCodes: goalScorerCode ? [goalScorerCode] : undefined,
-          }),
-    };
-
-    if (goalDraftKind === 'scored') {
-      setScoredGoals((prev) => [...prev, event]);
-    } else {
-      setConcededGoals((prev) => [...prev, event]);
-    }
-    setGoalMinute('');
-    setGoalNotes('');
-  };
-
   const squadPool = useMemo(() => {
     const items: Array<{
       key: string;
@@ -375,6 +340,41 @@ export function PostMatchModal({
     }
     return items;
   }, [block.bench, block.players]);
+
+  if (!isOpen) return null;
+
+  const activeMatchNum = initialMatch ? initialMatch.matchNumber : block.summary.matchesPlayed + 1;
+
+  const handleAddGoalEvent = () => {
+    const cleanMethod =
+      goalMethod.trim() ||
+      (goalDraftKind === 'scored' ? 'Open play finish' : 'Opposition breakthrough');
+    const event: GoalEvent = {
+      zoneId: goalZoneId,
+      originZoneId: goalOriginZoneId,
+      method: cleanMethod.slice(0, 120),
+      minute: optInt(goalMinute, 0, 130),
+      notes: goalNotes.trim().slice(0, 500) || undefined,
+      ...(goalDraftKind === 'scored'
+        ? {
+            scorerCode: goalScorerCode || undefined,
+            assistCode: goalAssistCode || undefined,
+            buildUpPattern: goalBuildUp,
+          }
+        : {
+            concedeCause: goalConcedeCause,
+            involvedPlayerCodes: goalScorerCode ? [goalScorerCode] : undefined,
+          }),
+    };
+
+    if (goalDraftKind === 'scored') {
+      setScoredGoals((prev) => [...prev, event]);
+    } else {
+      setConcededGoals((prev) => [...prev, event]);
+    }
+    setGoalMinute('');
+    setGoalNotes('');
+  };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
