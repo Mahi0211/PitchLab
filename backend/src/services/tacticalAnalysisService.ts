@@ -1019,10 +1019,22 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
   const matchLines = matches.map((m) => {
     const stats = [
       m.opponentFormation ? `OppForm=${m.opponentFormation}` : null,
+      m.opponentApproach ? `OppPlaystyle=${m.opponentApproach}` : null,
       typeof m.possessionPct === 'number' ? `Poss=${m.possessionPct}%` : null,
       typeof m.shots === 'number' ? `Shots=${m.shots}(${m.shotsOnTarget ?? '?'} SOT)` : null,
-      typeof m.passAccuracyPct === 'number' ? `PassAcc=${m.passAccuracyPct}%` : null,
+      typeof m.totalPasses === 'number' || typeof m.successfulPasses === 'number'
+        ? `Passes=${m.successfulPasses ?? '?'}/${m.totalPasses ?? '?'}${typeof m.passAccuracyPct === 'number' ? ` (${m.passAccuracyPct}%)` : ''}`
+        : typeof m.passAccuracyPct === 'number'
+          ? `PassAcc=${m.passAccuracyPct}%`
+          : null,
+      typeof m.crosses === 'number' ? `Crosses=${m.crosses}` : null,
+      typeof m.interceptions === 'number' ? `Int=${m.interceptions}` : null,
       typeof m.tackles === 'number' ? `Tackles=${m.tackles}` : null,
+      typeof m.saves === 'number' ? `Saves=${m.saves}` : null,
+      typeof m.corners === 'number' ? `Corners=${m.corners}` : null,
+      typeof m.freeKicks === 'number' ? `FK=${m.freeKicks}` : null,
+      typeof m.fouls === 'number' ? `Fouls=${m.fouls}` : null,
+      typeof m.offsides === 'number' ? `Offsides=${m.offsides}` : null,
       typeof m.avgRating === 'number' ? `Rating=${m.avgRating}` : null,
     ]
       .filter(Boolean)

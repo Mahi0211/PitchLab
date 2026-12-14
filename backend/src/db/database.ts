@@ -167,12 +167,17 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       xg_for DOUBLE PRECISION,
       xg_against DOUBLE PRECISION,
       total_passes INTEGER,
+      successful_passes INTEGER,
       pass_accuracy_pct DOUBLE PRECISION,
       tackles INTEGER,
       interceptions INTEGER,
       clearances INTEGER,
+      crosses INTEGER,
       corners INTEGER,
       fouls INTEGER,
+      offsides INTEGER,
+      free_kicks INTEGER,
+      saves INTEGER,
       avg_rating DOUBLE PRECISION,
       player_ratings_json TEXT NOT NULL DEFAULT '[]',
       scored_goals_json TEXT NOT NULL DEFAULT '[]',
@@ -293,11 +298,16 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'matches', 'opponent_formation', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'opponent_approach', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'total_passes', 'INTEGER');
+  await ensureColumn(db, 'matches', 'successful_passes', 'INTEGER');
   await ensureColumn(db, 'matches', 'tackles', 'INTEGER');
   await ensureColumn(db, 'matches', 'interceptions', 'INTEGER');
   await ensureColumn(db, 'matches', 'clearances', 'INTEGER');
+  await ensureColumn(db, 'matches', 'crosses', 'INTEGER');
   await ensureColumn(db, 'matches', 'corners', 'INTEGER');
   await ensureColumn(db, 'matches', 'fouls', 'INTEGER');
+  await ensureColumn(db, 'matches', 'offsides', 'INTEGER');
+  await ensureColumn(db, 'matches', 'free_kicks', 'INTEGER');
+  await ensureColumn(db, 'matches', 'saves', 'INTEGER');
   await ensureColumn(db, 'matches', 'completeness_score', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'matches', 'missing_fields_json', "TEXT NOT NULL DEFAULT '[]'");
   await ensureColumn(db, 'block_screenshots', 'screen_type', "TEXT NOT NULL DEFAULT 'unknown'");

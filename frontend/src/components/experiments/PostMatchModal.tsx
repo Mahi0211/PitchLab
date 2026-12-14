@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { TEAM_PLAYSTYLES } from '../../data/tacticsCatalog';
 import { PITCH_ZONES } from '../../data/zones';
 import type {
   BuildUpPattern,
@@ -44,23 +45,44 @@ const EFOOTBALL_POSITIONS = [
 ] as const;
 
 const BUILD_UP_PATTERNS: Array<{ value: BuildUpPattern; label: string }> = [
-  { value: 'positional', label: 'Positional Play' },
-  { value: 'through_ball', label: 'Through Ball' },
-  { value: 'crossing', label: 'Crossing / Cutback' },
+  { value: 'unknown', label: 'No Matching Data / Unknown' },
+  { value: 'positional', label: 'Positional Build-Up' },
+  { value: 'through_ball', label: 'Ground Through Ball' },
+  { value: 'lofted_through_ball', label: 'Lofted / Over-the-Top Through Ball' },
+  { value: 'combination', label: '1-2 / Quick Combination Play' },
+  { value: 'wing_play', label: 'Wing Progression / Overlap' },
+  { value: 'crossing', label: 'Crossing / Whipped Ball' },
+  { value: 'cutback', label: 'Low Cutback / Square Pass' },
   { value: 'counterattack', label: 'Counterattack' },
-  { value: 'combination', label: 'Quick Combination' },
-  { value: 'set_piece', label: 'Set Piece' },
-  { value: 'individual', label: 'Individual Skill' },
+  { value: 'quick_counter', label: 'Quick Counter / Direct Break' },
+  { value: 'long_ball', label: 'Long Ball / Lofted Target' },
+  { value: 'pressing_turnover', label: 'High Press / Turnover Won' },
+  { value: 'long_shot', label: 'Long-Range Shot / Curler' },
+  { value: 'set_piece', label: 'Set Piece (Corner / Free Kick)' },
+  { value: 'penalty', label: 'Penalty Kick' },
+  { value: 'rebound', label: 'Rebound / Second Ball' },
+  { value: 'own_goal', label: 'Opponent Own Goal' },
+  { value: 'individual', label: 'Individual Skill / Dribble' },
 ];
 
 const CONCEDE_CAUSES: Array<{ value: ConcedeCause; label: string }> = [
-  { value: 'transition', label: 'Defensive Transition' },
+  { value: 'unknown', label: 'No Matching Data / Unknown' },
+  { value: 'transition', label: 'Defensive Transition Gap' },
   { value: 'counterattack', label: 'Counterattack' },
-  { value: 'positional_mistake', label: 'Positional Gap' },
-  { value: 'defensive_error', label: 'Defensive Error' },
-  { value: 'marking_failure', label: 'Marking Failure' },
+  { value: 'through_ball', label: 'Split by Through Ball / Lofted Ball' },
+  { value: 'wing_overload', label: 'Wing / Fullback Space Exposed' },
+  { value: 'crossing_header', label: 'Cross / Cutback / Back-Post Finish' },
+  { value: 'positional_mistake', label: 'Positional Gap / Broken Line' },
+  { value: 'marking_failure', label: 'Marking / Tracking Failure' },
+  { value: 'defensive_error', label: 'Tackling / Clearance / Cursor Error' },
   { value: 'possession_loss', label: 'Loss in Build-Up' },
-  { value: 'set_piece', label: 'Set Piece' },
+  { value: 'pressing_bypassed', label: 'Pressing Bypassed / Broken Press' },
+  { value: 'long_shot', label: 'Unblocked Long Shot / Curler' },
+  { value: 'set_piece', label: 'Set Piece (Corner / Free Kick)' },
+  { value: 'penalty', label: 'Penalty Conceded' },
+  { value: 'gk_error', label: 'Goalkeeper Error / Spill' },
+  { value: 'rebound', label: 'Rebound / Deflection' },
+  { value: 'individual_brilliance', label: 'Opponent Individual Skill / Dribble' },
 ];
 
 function optNum(raw: string): number | undefined {
@@ -98,26 +120,27 @@ export function PostMatchModal({
 }: PostMatchModalProps) {
   const [tab, setTab] = useState<ModalTab>('stats');
 
-  // Tab 1: Match Stats
+  // Tab 1: Match & eFootball Full-Time Stats
   const [opponent, setOpponent] = useState('');
   const [opponentFormation, setOpponentFormation] = useState('');
   const [opponentApproach, setOpponentApproach] = useState('');
+  const [opponentApproachCustomMode, setOpponentApproachCustomMode] = useState(false);
   const [goalsFor, setGoalsFor] = useState('2');
   const [goalsAgainst, setGoalsAgainst] = useState('1');
   const [result, setResult] = useState<MatchResult>('W');
   const [possessionPct, setPossessionPct] = useState('');
   const [shots, setShots] = useState('');
   const [shotsOnTarget, setShotsOnTarget] = useState('');
-  const [totalPasses, setTotalPasses] = useState('');
-  const [passAccuracyPct, setPassAccuracyPct] = useState('');
-  const [tackles, setTackles] = useState('');
-  const [interceptions, setInterceptions] = useState('');
-  const [clearances, setClearances] = useState('');
-  const [corners, setCorners] = useState('');
   const [fouls, setFouls] = useState('');
-  const [xgFor, setXgFor] = useState('');
-  const [xgAgainst, setXgAgainst] = useState('');
-  const [avgRating, setAvgRating] = useState('');
+  const [offsides, setOffsides] = useState('');
+  const [corners, setCorners] = useState('');
+  const [freeKicks, setFreeKicks] = useState('');
+  const [totalPasses, setTotalPasses] = useState('');
+  const [successfulPasses, setSuccessfulPasses] = useState('');
+  const [crosses, setCrosses] = useState('');
+  const [interceptions, setInterceptions] = useState('');
+  const [tackles, setTackles] = useState('');
+  const [saves, setSaves] = useState('');
 
   // Tab 2: Player ratings
   const [includePlayerRatings, setIncludePlayerRatings] = useState(false);
@@ -128,9 +151,9 @@ export function PostMatchModal({
   const [goalZoneId, setGoalZoneId] = useState(14);
   const [goalOriginZoneId, setGoalOriginZoneId] = useState<number>(13);
   const [goalMinute, setGoalMinute] = useState('');
-  const [goalMethod, setGoalMethod] = useState('Through ball');
-  const [goalBuildUp, setGoalBuildUp] = useState<BuildUpPattern>('through_ball');
-  const [goalConcedeCause, setGoalConcedeCause] = useState<ConcedeCause>('transition');
+  const [goalMethod, setGoalMethod] = useState('');
+  const [goalBuildUp, setGoalBuildUp] = useState<BuildUpPattern>('unknown');
+  const [goalConcedeCause, setGoalConcedeCause] = useState<ConcedeCause>('unknown');
   const [goalScorerCode, setGoalScorerCode] = useState('CF');
   const [goalAssistCode, setGoalAssistCode] = useState('');
   const [goalNotes, setGoalNotes] = useState('');
@@ -144,25 +167,37 @@ export function PostMatchModal({
     if (!isOpen) return;
     setTab(initialTab);
     if (initialMatch) {
+      const savedApproach = initialMatch.opponentApproach ?? '';
+      const isKnownPlaystyle =
+        savedApproach === '' ||
+        TEAM_PLAYSTYLES.includes(savedApproach as (typeof TEAM_PLAYSTYLES)[number]);
       setOpponent(initialMatch.opponent);
       setOpponentFormation(initialMatch.opponentFormation ?? '');
-      setOpponentApproach(initialMatch.opponentApproach ?? '');
+      setOpponentApproach(savedApproach);
+      setOpponentApproachCustomMode(!isKnownPlaystyle);
       setGoalsFor(String(initialMatch.goalsFor));
       setGoalsAgainst(String(initialMatch.goalsAgainst));
       setResult(initialMatch.result);
       setPossessionPct(optStr(initialMatch.possessionPct));
       setShots(optStr(initialMatch.shots));
       setShotsOnTarget(optStr(initialMatch.shotsOnTarget));
-      setTotalPasses(optStr(initialMatch.totalPasses));
-      setPassAccuracyPct(optStr(initialMatch.passAccuracyPct));
-      setTackles(optStr(initialMatch.tackles));
-      setInterceptions(optStr(initialMatch.interceptions));
-      setClearances(optStr(initialMatch.clearances));
-      setCorners(optStr(initialMatch.corners));
       setFouls(optStr(initialMatch.fouls));
-      setXgFor(optStr(initialMatch.xgFor));
-      setXgAgainst(optStr(initialMatch.xgAgainst));
-      setAvgRating(optStr(initialMatch.avgRating));
+      setOffsides(optStr(initialMatch.offsides));
+      setCorners(optStr(initialMatch.corners));
+      setFreeKicks(optStr(initialMatch.freeKicks));
+      setTotalPasses(optStr(initialMatch.totalPasses));
+      setSuccessfulPasses(
+        typeof initialMatch.successfulPasses === 'number'
+          ? String(initialMatch.successfulPasses)
+          : typeof initialMatch.totalPasses === 'number' &&
+              typeof initialMatch.passAccuracyPct === 'number'
+            ? String(Math.round((initialMatch.totalPasses * initialMatch.passAccuracyPct) / 100))
+            : ''
+      );
+      setCrosses(optStr(initialMatch.crosses));
+      setInterceptions(optStr(initialMatch.interceptions));
+      setTackles(optStr(initialMatch.tackles));
+      setSaves(optStr(initialMatch.saves));
       const starterIds = new Set(block.players.map((p) => p.id));
       const existingBySlot = new Map(initialMatch.playerRatings.map((r) => [r.slotId, r]));
       setIncludePlayerRatings(initialMatch.playerRatings.length > 0);
@@ -208,22 +243,23 @@ export function PostMatchModal({
       setOpponent(`Opponent #${block.summary.matchesPlayed + 1}`);
       setOpponentFormation('');
       setOpponentApproach('');
+      setOpponentApproachCustomMode(false);
       setGoalsFor('2');
       setGoalsAgainst('1');
       setResult('W');
       setPossessionPct('');
       setShots('');
       setShotsOnTarget('');
-      setTotalPasses('');
-      setPassAccuracyPct('');
-      setTackles('');
-      setInterceptions('');
-      setClearances('');
-      setCorners('');
       setFouls('');
-      setXgFor('');
-      setXgAgainst('');
-      setAvgRating('');
+      setOffsides('');
+      setCorners('');
+      setFreeKicks('');
+      setTotalPasses('');
+      setSuccessfulPasses('');
+      setCrosses('');
+      setInterceptions('');
+      setTackles('');
+      setSaves('');
       setIncludePlayerRatings(false);
       setPlayerRows(
         block.players.map((p) => ({
@@ -266,6 +302,15 @@ export function PostMatchModal({
     }
   };
 
+  const livePassAccuracy = useMemo(() => {
+    const tp = optInt(totalPasses, 0, 2000);
+    const sp = optInt(successfulPasses, 0, 2000);
+    if (tp && tp > 0 && sp !== undefined) {
+      return Math.round(Math.min(100, (sp / tp) * 100) * 10) / 10;
+    }
+    return initialMatch?.passAccuracyPct;
+  }, [initialMatch?.passAccuracyPct, successfulPasses, totalPasses]);
+
   const completenessPreview = useMemo(() => {
     let score = 3;
     const total = 12;
@@ -273,32 +318,31 @@ export function PostMatchModal({
     if (optNum(possessionPct) !== undefined) score += 1;
     if (optNum(shots) !== undefined) score += 1;
     if (optNum(shotsOnTarget) !== undefined) score += 1;
-    if (optNum(passAccuracyPct) !== undefined || optNum(totalPasses) !== undefined) score += 1;
+    if (optNum(totalPasses) !== undefined || optNum(successfulPasses) !== undefined) score += 1;
     if (
       optNum(tackles) !== undefined ||
       optNum(interceptions) !== undefined ||
-      optNum(clearances) !== undefined
+      optNum(saves) !== undefined
     ) {
       score += 1;
     }
-    if (optNum(avgRating) !== undefined || includePlayerRatings) score += 1;
+    if (includePlayerRatings) score += 1;
     if ((Number(goalsFor) || 0) === 0 || scoredGoals.length > 0) score += 1;
     if ((Number(goalsAgainst) || 0) === 0 || concededGoals.length > 0) score += 1;
     return Math.round((score / total) * 100);
   }, [
-    avgRating,
-    clearances,
     concededGoals.length,
     goalsAgainst,
     goalsFor,
     includePlayerRatings,
     interceptions,
     opponentFormation,
-    passAccuracyPct,
     possessionPct,
+    saves,
     scoredGoals.length,
     shots,
     shotsOnTarget,
+    successfulPasses,
     tackles,
     totalPasses,
   ]);
@@ -346,9 +390,17 @@ export function PostMatchModal({
   const activeMatchNum = initialMatch ? initialMatch.matchNumber : block.summary.matchesPlayed + 1;
 
   const handleAddGoalEvent = () => {
+    const selectedLabel =
+      goalDraftKind === 'scored'
+        ? BUILD_UP_PATTERNS.find((p) => p.value === goalBuildUp)?.label
+        : CONCEDE_CAUSES.find((c) => c.value === goalConcedeCause)?.label;
     const cleanMethod =
       goalMethod.trim() ||
-      (goalDraftKind === 'scored' ? 'Open play finish' : 'Opposition breakthrough');
+      (selectedLabel && selectedLabel !== 'No Matching Data / Unknown'
+        ? selectedLabel
+        : goalDraftKind === 'scored'
+          ? 'Goal (no pattern data)'
+          : 'Conceded (no cause data)');
     const event: GoalEvent = {
       zoneId: goalZoneId,
       originZoneId: goalOriginZoneId,
@@ -357,14 +409,14 @@ export function PostMatchModal({
       notes: goalNotes.trim().slice(0, 500) || undefined,
       ...(goalDraftKind === 'scored'
         ? {
-          scorerCode: goalScorerCode || undefined,
-          assistCode: goalAssistCode || undefined,
-          buildUpPattern: goalBuildUp,
-        }
+            scorerCode: goalScorerCode || undefined,
+            assistCode: goalAssistCode || undefined,
+            buildUpPattern: goalBuildUp,
+          }
         : {
-          concedeCause: goalConcedeCause,
-          involvedPlayerCodes: goalScorerCode ? [goalScorerCode] : undefined,
-        }),
+            concedeCause: goalConcedeCause,
+            involvedPlayerCodes: goalScorerCode ? [goalScorerCode] : undefined,
+          }),
     };
 
     if (goalDraftKind === 'scored') {
@@ -410,16 +462,17 @@ export function PostMatchModal({
       possessionPct: clampFloat(possessionPct, 0, 100),
       shots: optInt(shots, 0, 200),
       shotsOnTarget: optInt(shotsOnTarget, 0, 200),
-      xgFor: clampFloat(xgFor, 0, 50),
-      xgAgainst: clampFloat(xgAgainst, 0, 50),
       totalPasses: optInt(totalPasses, 0, 2000),
-      passAccuracyPct: clampFloat(passAccuracyPct, 0, 100),
+      successfulPasses: optInt(successfulPasses, 0, 2000),
+      passAccuracyPct: livePassAccuracy,
       tackles: optInt(tackles, 0, 300),
       interceptions: optInt(interceptions, 0, 300),
-      clearances: optInt(clearances, 0, 300),
+      crosses: optInt(crosses, 0, 200),
       corners: optInt(corners, 0, 100),
       fouls: optInt(fouls, 0, 100),
-      avgRating: clampFloat(avgRating, 0, 10),
+      offsides: optInt(offsides, 0, 100),
+      freeKicks: optInt(freeKicks, 0, 100),
+      saves: optInt(saves, 0, 100),
       playerRatings: cleanedRatings,
       scoredGoals: scoredGoals.length > 0 ? scoredGoals : undefined,
       concededGoals: concededGoals.length > 0 ? concededGoals : undefined,
@@ -581,41 +634,73 @@ export function PostMatchModal({
                     className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
                   />
                 </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-                    Opponent Playstyle / Approach (Optional)
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={opponentApproach}
-                    onChange={(e) => setOpponentApproach(e.target.value)}
-                    placeholder="e.g. Quick Counter / Long Ball Counter"
-                    className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
-                  />
-                </label>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Opponent Playstyle / Approach (Optional)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpponentApproachCustomMode((prev) => !prev)}
+                      className="font-label text-[10px] text-dark-primary hover:underline"
+                    >
+                      {opponentApproachCustomMode ? 'Use Playstyle List' : 'Custom Note'}
+                    </button>
+                  </div>
+                  {opponentApproachCustomMode ? (
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={opponentApproach}
+                      onChange={(e) => setOpponentApproach(e.target.value)}
+                      placeholder="Custom approach note"
+                      className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+                    />
+                  ) : (
+                    <select
+                      value={opponentApproach}
+                      onChange={(e) => setOpponentApproach(e.target.value)}
+                      aria-label="Opponent Playstyle / Approach"
+                      className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+                    >
+                      <option value="">Not specified</option>
+                      {TEAM_PLAYSTYLES.map((style) => (
+                        <option key={style} value={style}>
+                          {style}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
               </div>
 
               <div className="border-t border-dark-outline-variant pt-gutter-md flex flex-col gap-2">
-                <span className="font-label text-label-sm text-dark-on-primary-container uppercase">
-                  Optional Match Telemetry (Leave Blank If Unrecorded)
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-label text-label-sm text-dark-on-primary-container uppercase">
+                    eFootball Full Time Match Stats (Leave Blank If Unrecorded)
+                  </span>
+                  {livePassAccuracy !== undefined && (
+                    <span className="px-2 py-0.5 rounded bg-dark-primary-container border border-dark-primary/35 font-mono text-[11px] font-semibold text-dark-on-primary-container">
+                      Pass Accuracy: {livePassAccuracy}%
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
                   {(
                     [
-                      ['Possession %', possessionPct, setPossessionPct, '54', '0.1', 100],
+                      ['Possession %', possessionPct, setPossessionPct, '58', '0.1', 100],
                       ['Shots', shots, setShots, '11', '1', 200],
-                      ['Shots on Target', shotsOnTarget, setShotsOnTarget, '6', '1', 200],
-                      ['Team Avg Rating', avgRating, setAvgRating, '7.1', '0.1', 10],
-                      ['Total Passes', totalPasses, setTotalPasses, '132', '1', 2000],
-                      ['Pass Accuracy %', passAccuracyPct, setPassAccuracyPct, '84', '0.1', 100],
-                      ['Tackles', tackles, setTackles, '9', '1', 300],
-                      ['Interceptions', interceptions, setInterceptions, '11', '1', 300],
-                      ['Clearances', clearances, setClearances, '4', '1', 300],
-                      ['Corners', corners, setCorners, '3', '1', 100],
-                      ['Fouls', fouls, setFouls, '2', '1', 100],
-                      ['xG For', xgFor, setXgFor, '2.1', '0.1', 50],
-                      ['xG Against', xgAgainst, setXgAgainst, '0.9', '0.1', 50],
+                      ['Shots on Target', shotsOnTarget, setShotsOnTarget, '8', '1', 200],
+                      ['Fouls', fouls, setFouls, '1', '1', 100],
+                      ['Offsides', offsides, setOffsides, '1', '1', 100],
+                      ['Corner Kicks', corners, setCorners, '1', '1', 100],
+                      ['Free Kicks', freeKicks, setFreeKicks, '0', '1', 100],
+                      ['Passes', totalPasses, setTotalPasses, '94', '1', 2000],
+                      ['Successful Passes', successfulPasses, setSuccessfulPasses, '81', '1', 2000],
+                      ['Crosses', crosses, setCrosses, '1', '1', 200],
+                      ['Interceptions', interceptions, setInterceptions, '17', '1', 300],
+                      ['Tackles', tackles, setTackles, '4', '1', 300],
+                      ['Saves', saves, setSaves, '1', '1', 100],
                     ] as Array<[string, string, (val: string) => void, string, string, number]>
                   ).map(([label, value, setter, placeholder, step, max]) => (
                     <label key={label} className="flex flex-col gap-1">
@@ -1099,7 +1184,6 @@ export function PostMatchModal({
                     type="button"
                     onClick={() => {
                       setGoalDraftKind('scored');
-                      setGoalMethod('Half-space through ball');
                     }}
                     className={`py-1 rounded-full font-label text-label-sm ${goalDraftKind === 'scored'
                         ? 'bg-dark-primary text-dark-on-primary font-semibold'
@@ -1112,7 +1196,6 @@ export function PostMatchModal({
                     type="button"
                     onClick={() => {
                       setGoalDraftKind('conceded');
-                      setGoalMethod('Counterattack gap');
                     }}
                     className={`py-1 rounded-full font-label text-label-sm ${goalDraftKind === 'conceded'
                         ? 'bg-dark-tertiary text-white font-semibold'
@@ -1249,7 +1332,7 @@ export function PostMatchModal({
                       maxLength={120}
                       value={goalMethod}
                       onChange={(e) => setGoalMethod(e.target.value)}
-                      placeholder="Cutback / Curler / Transition"
+                      placeholder="Optional (leave blank if no matching data)"
                       className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
                     />
                   </label>

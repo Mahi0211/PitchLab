@@ -562,17 +562,44 @@ export function ExperimentsView({
                         tone: 'neutral',
                       });
                     }
-                    if (typeof m.passAccuracyPct === 'number') {
+                    if (typeof m.totalPasses === 'number' || typeof m.successfulPasses === 'number') {
+                      statCells.push({
+                        label: 'Passes',
+                        value: `${m.successfulPasses ?? '?'}/${m.totalPasses ?? '?'}${typeof m.passAccuracyPct === 'number' ? ` (${m.passAccuracyPct}%)` : ''}`,
+                        tone: 'emerald',
+                      });
+                    } else if (typeof m.passAccuracyPct === 'number') {
                       statCells.push({
                         label: 'Pass Acc',
                         value: `${m.passAccuracyPct}%`,
                         tone: 'emerald',
                       });
                     }
-                    if (typeof m.tackles === 'number') {
+                    if (typeof m.tackles === 'number' || typeof m.interceptions === 'number') {
                       statCells.push({
-                        label: 'Tackles',
-                        value: `${m.tackles}`,
+                        label: 'Def (Int/Tkl)',
+                        value: `${m.interceptions ?? 0} / ${m.tackles ?? 0}`,
+                        tone: 'neutral',
+                      });
+                    }
+                    if (typeof m.saves === 'number') {
+                      statCells.push({
+                        label: 'Saves',
+                        value: `${m.saves}`,
+                        tone: 'neutral',
+                      });
+                    }
+                    if (typeof m.crosses === 'number') {
+                      statCells.push({
+                        label: 'Crosses',
+                        value: `${m.crosses}`,
+                        tone: 'neutral',
+                      });
+                    }
+                    if (typeof m.offsides === 'number') {
+                      statCells.push({
+                        label: 'Offsides',
+                        value: `${m.offsides}`,
                         tone: 'neutral',
                       });
                     }

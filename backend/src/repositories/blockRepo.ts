@@ -63,12 +63,17 @@ interface MatchRow {
   xg_for: number | null;
   xg_against: number | null;
   total_passes: number | null;
+  successful_passes: number | null;
   pass_accuracy_pct: number | null;
   tackles: number | null;
   interceptions: number | null;
   clearances: number | null;
+  crosses: number | null;
   corners: number | null;
   fouls: number | null;
+  offsides: number | null;
+  free_kicks: number | null;
+  saves: number | null;
   avg_rating: number | null;
   player_ratings_json: string;
   scored_goals_json: string;
@@ -148,10 +153,16 @@ export function computeMatchCompleteness(input: MatchLogInput): {
     [typeof input.possessionPct === 'number', 'possessionPct'],
     [typeof input.shots === 'number', 'shots'],
     [typeof input.shotsOnTarget === 'number', 'shotsOnTarget'],
-    [typeof input.passAccuracyPct === 'number' || typeof input.totalPasses === 'number', 'passingStats'],
+    [
+      typeof input.passAccuracyPct === 'number' ||
+        typeof input.totalPasses === 'number' ||
+        typeof input.successfulPasses === 'number',
+      'passingStats',
+    ],
     [
       typeof input.tackles === 'number' ||
         typeof input.interceptions === 'number' ||
+        typeof input.saves === 'number' ||
         typeof input.clearances === 'number',
       'defensiveActions',
     ],
@@ -201,12 +212,17 @@ function mapMatchRow(row: MatchRow): MatchLogRecord {
     xgFor: row.xg_for ?? undefined,
     xgAgainst: row.xg_against ?? undefined,
     totalPasses: row.total_passes ?? undefined,
+    successfulPasses: row.successful_passes ?? undefined,
     passAccuracyPct: row.pass_accuracy_pct ?? undefined,
     tackles: row.tackles ?? undefined,
     interceptions: row.interceptions ?? undefined,
     clearances: row.clearances ?? undefined,
+    crosses: row.crosses ?? undefined,
     corners: row.corners ?? undefined,
     fouls: row.fouls ?? undefined,
+    offsides: row.offsides ?? undefined,
+    freeKicks: row.free_kicks ?? undefined,
+    saves: row.saves ?? undefined,
     avgRating: row.avg_rating ?? undefined,
     playerRatings: JSON.parse(row.player_ratings_json || '[]') as PlayerRatingEntry[],
     scoredGoals: JSON.parse(row.scored_goals_json || '[]') as GoalEvent[],
@@ -330,9 +346,14 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
       shotsOnTarget: match.shotsOnTarget ?? null,
       passAccuracyPct: match.passAccuracyPct ?? null,
       totalPasses: match.totalPasses ?? null,
+      successfulPasses: match.successfulPasses ?? null,
       tackles: match.tackles ?? null,
       interceptions: match.interceptions ?? null,
       clearances: match.clearances ?? null,
+      crosses: match.crosses ?? null,
+      offsides: match.offsides ?? null,
+      freeKicks: match.freeKicks ?? null,
+      saves: match.saves ?? null,
       xgFor: match.xgFor ?? null,
       xgAgainst: match.xgAgainst ?? null,
     };
@@ -358,11 +379,16 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
         : null,
     avgPassAccuracyPct: averageOrNull(matches.map((m) => m.passAccuracyPct), 1),
     avgTotalPasses: averageOrNull(matches.map((m) => m.totalPasses), 0),
+    avgSuccessfulPasses: averageOrNull(matches.map((m) => m.successfulPasses), 0),
+    avgCrosses: averageOrNull(matches.map((m) => m.crosses), 1),
     avgTackles: averageOrNull(matches.map((m) => m.tackles), 1),
     avgInterceptions: averageOrNull(matches.map((m) => m.interceptions), 1),
     avgClearances: averageOrNull(matches.map((m) => m.clearances), 1),
     avgCorners: averageOrNull(matches.map((m) => m.corners), 1),
     avgFouls: averageOrNull(matches.map((m) => m.fouls), 1),
+    avgOffsides: averageOrNull(matches.map((m) => m.offsides), 1),
+    avgFreeKicks: averageOrNull(matches.map((m) => m.freeKicks), 1),
+    avgSaves: averageOrNull(matches.map((m) => m.saves), 1),
     avgCompletenessPct:
       matchesPlayed > 0
         ? Math.round(
@@ -602,7 +628,21 @@ export class BlockRepository {
               2
             )
           : null;
-    const { completenessScore, missingFields } = computeMatchCompleteness(input);
+    const passAccuracyPct =
+      typeof input.passAccuracyPct === 'number'
+        ? input.passAccuracyPct
+        : typeof input.totalPasses === 'number' &&
+            input.totalPasses > 0 &&
+            typeof input.successfulPasses === 'number'
+          ? roundTo(
+              Math.min(100, (input.successfulPasses / input.totalPasses) * 100),
+              1
+            )
+          : null;
+    const { completenessScore, missingFields } = computeMatchCompleteness({
+      ...input,
+      passAccuracyPct: passAccuracyPct ?? undefined,
+    });
     return {
       opponent: input.opponent,
       opponentFormation: input.opponentFormation ?? '',
@@ -616,12 +656,17 @@ export class BlockRepository {
       xgFor: input.xgFor ?? null,
       xgAgainst: input.xgAgainst ?? null,
       totalPasses: input.totalPasses ?? null,
-      passAccuracyPct: input.passAccuracyPct ?? null,
+      successfulPasses: input.successfulPasses ?? null,
+      passAccuracyPct,
       tackles: input.tackles ?? null,
       interceptions: input.interceptions ?? null,
       clearances: input.clearances ?? null,
+      crosses: input.crosses ?? null,
       corners: input.corners ?? null,
       fouls: input.fouls ?? null,
+      offsides: input.offsides ?? null,
+      freeKicks: input.freeKicks ?? null,
+      saves: input.saves ?? null,
       avgRating,
       playerRatingsJson: JSON.stringify(playerRatings),
       scoredGoalsJson: JSON.stringify(input.scoredGoals ?? []),
@@ -671,14 +716,16 @@ export class BlockRepository {
         possession_pct, shots, shots_on_target, xg_for, xg_against,
         total_passes, pass_accuracy_pct, tackles, interceptions, clearances, corners, fouls,
         avg_rating, player_ratings_json, scored_goals_json, conceded_goals_json,
-        notes, completeness_score, missing_fields_json, created_at
+        notes, completeness_score, missing_fields_json, created_at,
+        successful_passes, crosses, offsides, free_kicks, saves
       ) VALUES (
         $1, $2, $3, $4, $5, $6,
         $7, $8, $9,
         $10, $11, $12, $13, $14,
         $15, $16, $17, $18, $19, $20, $21,
         $22, $23, $24, $25,
-        $26, $27, $28, $29
+        $26, $27, $28, $29,
+        $30, $31, $32, $33, $34
       )`,
       [
         matchId,
@@ -710,6 +757,11 @@ export class BlockRepository {
         fields.completenessScore,
         fields.missingFieldsJson,
         now,
+        fields.successfulPasses,
+        fields.crosses,
+        fields.offsides,
+        fields.freeKicks,
+        fields.saves,
       ]
     );
 
@@ -770,8 +822,13 @@ export class BlockRepository {
            conceded_goals_json = $22,
            notes = $23,
            completeness_score = $24,
-           missing_fields_json = $25
-       WHERE id = $26 AND block_id = $27`,
+           missing_fields_json = $25,
+           successful_passes = $26,
+           crosses = $27,
+           offsides = $28,
+           free_kicks = $29,
+           saves = $30
+       WHERE id = $31 AND block_id = $32`,
       [
         fields.opponent,
         fields.opponentFormation,
@@ -798,6 +855,11 @@ export class BlockRepository {
         fields.notes,
         fields.completenessScore,
         fields.missingFieldsJson,
+        fields.successfulPasses,
+        fields.crosses,
+        fields.offsides,
+        fields.freeKicks,
+        fields.saves,
         matchId,
         blockId,
       ]

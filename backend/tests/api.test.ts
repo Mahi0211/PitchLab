@@ -873,18 +873,19 @@ describe('PitchLab Node.js API', () => {
         result: 'W',
         goalsFor: 3,
         goalsAgainst: 1,
-        possessionPct: 54.5,
-        shots: 14.2,
-        shotsOnTarget: 7,
-        xgFor: 2.8,
-        xgAgainst: 1.1,
-        totalPasses: 560,
-        passAccuracyPct: 86.4,
-        tackles: 19,
-        interceptions: 16,
-        clearances: 12,
-        corners: 6,
-        fouls: 3,
+        possessionPct: 58,
+        shots: 11,
+        shotsOnTarget: 8,
+        fouls: 1,
+        offsides: 1,
+        corners: 1,
+        freeKicks: 0,
+        totalPasses: 94,
+        successfulPasses: 81,
+        crosses: 1,
+        interceptions: 17,
+        tackles: 4,
+        saves: 1,
         avgRating: 0,
         playerRatings: SAMPLE_PLAYERS.map((p) => ({
           slotId: p.id,
@@ -905,8 +906,13 @@ describe('PitchLab Node.js API', () => {
             method: 'Quick 1-2 low through ball cutback inside the near post under defensive pressure',
             scorerCode: 'CF',
             assistCode: 'CMF',
-            buildUpPattern: 'through_ball',
+            buildUpPattern: 'cutback',
             notes: 'Triggered immediately after Match-up interception in Zone 6.',
+          },
+          {
+            zoneId: 20,
+            method: 'Goal (no pattern data)',
+            buildUpPattern: 'unknown',
           },
         ],
         concededGoals: [
@@ -915,8 +921,13 @@ describe('PitchLab Node.js API', () => {
             zoneId: 6,
             originZoneId: 10,
             method: 'Fast counter down empty right flank behind overlapping RB into back post gap',
-            concedeCause: 'transition',
+            concedeCause: 'wing_overload',
             involvedPlayerCodes: ['RB'],
+          },
+          {
+            zoneId: 2,
+            method: 'Conceded (no cause data)',
+            concedeCause: 'unknown',
           },
         ],
         notes: 'Long tactical match observation note explaining how first-half possession felt sharp but late fatigue dropped midfield pressing reliability. '.repeat(5),
@@ -924,8 +935,14 @@ describe('PitchLab Node.js API', () => {
     });
     assert.equal(fullMatchRes.statusCode, 201);
     const savedMatch = fullMatchRes.json().match;
-    assert.equal(savedMatch.shots, 14);
-    assert.equal(savedMatch.totalPasses, 560);
+    assert.equal(savedMatch.shots, 11);
+    assert.equal(savedMatch.totalPasses, 94);
+    assert.equal(savedMatch.successfulPasses, 81);
+    assert.equal(savedMatch.passAccuracyPct, 86.2);
+    assert.equal(savedMatch.crosses, 1);
+    assert.equal(savedMatch.offsides, 1);
+    assert.equal(savedMatch.freeKicks, 0);
+    assert.equal(savedMatch.saves, 1);
     assert.equal(savedMatch.playerRatings.length, 11);
 
     // 2) Truly invalid value returns 400 with exact failing field details

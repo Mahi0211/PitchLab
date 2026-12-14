@@ -242,22 +242,43 @@ export interface FormationDiffSummary {
 export type MatchResult = 'W' | 'D' | 'L';
 
 export type BuildUpPattern =
+  | 'unknown'
   | 'counterattack'
+  | 'quick_counter'
+  | 'long_ball'
   | 'positional'
   | 'through_ball'
-  | 'crossing'
+  | 'lofted_through_ball'
   | 'combination'
+  | 'wing_play'
+  | 'crossing'
+  | 'cutback'
+  | 'pressing_turnover'
+  | 'long_shot'
   | 'set_piece'
+  | 'penalty'
+  | 'own_goal'
+  | 'rebound'
   | 'individual';
 
 export type ConcedeCause =
+  | 'unknown'
   | 'defensive_error'
   | 'positional_mistake'
   | 'counterattack'
   | 'transition'
+  | 'through_ball'
+  | 'wing_overload'
+  | 'crossing_header'
   | 'marking_failure'
   | 'possession_loss'
-  | 'set_piece';
+  | 'pressing_bypassed'
+  | 'long_shot'
+  | 'set_piece'
+  | 'penalty'
+  | 'gk_error'
+  | 'rebound'
+  | 'individual_brilliance';
 
 export type PlayerPerformanceTag = 'standout' | 'neutral' | 'underperformed';
 
@@ -343,12 +364,17 @@ export interface MatchLogInput {
   xgFor?: number;
   xgAgainst?: number;
   totalPasses?: number;
+  successfulPasses?: number;
   passAccuracyPct?: number;
   tackles?: number;
   interceptions?: number;
   clearances?: number;
+  crosses?: number;
   corners?: number;
   fouls?: number;
+  offsides?: number;
+  freeKicks?: number;
+  saves?: number;
   avgRating?: number;
   playerRatings?: PlayerRatingEntry[];
   scoredGoals?: GoalEvent[];
@@ -383,9 +409,14 @@ export interface MatchTrendPoint {
   shotsOnTarget: number | null;
   passAccuracyPct: number | null;
   totalPasses: number | null;
+  successfulPasses: number | null;
   tackles: number | null;
   interceptions: number | null;
   clearances: number | null;
+  crosses: number | null;
+  offsides: number | null;
+  freeKicks: number | null;
+  saves: number | null;
   xgFor: number | null;
   xgAgainst: number | null;
 }
@@ -412,11 +443,16 @@ export interface MatchBlockSummary {
   shotConversionPct: number | null;
   avgPassAccuracyPct: number | null;
   avgTotalPasses: number | null;
+  avgSuccessfulPasses: number | null;
+  avgCrosses: number | null;
   avgTackles: number | null;
   avgInterceptions: number | null;
   avgClearances: number | null;
   avgCorners: number | null;
   avgFouls: number | null;
+  avgOffsides: number | null;
+  avgFreeKicks: number | null;
+  avgSaves: number | null;
   avgCompletenessPct: number;
   trendSeries: MatchTrendPoint[];
   topScoredZones: ZoneFrequency[];
