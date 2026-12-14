@@ -1,27 +1,19 @@
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
-import type { ServerConfig } from '../config.js';
-import { importPlayersSchema, upsertPlayerSchema } from '../domain/schemas.js';
+import { importPlayersSchema, patchPlayerSchema, upsertPlayerSchema } from '../domain/schemas.js';
 import type { PlayerRepository } from '../repositories/playerRepo.js';
-import { callGeminiGenerateContent, extractGeminiJson } from '../services/geminiClient.js';
+import type { ScreenshotStorageService } from '../services/screenshotStorageService.js';
 
-const extractedCardSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  naturalPosition: z.string().trim().min(1).max(16),
-  playablePositions: z.array(z.string().trim().min(1).max(16)).optional(),
-  playerPlaystyle: z.string().trim().max(48).optional(),
-  overallRating: z.union([z.number(), z.string()]).optional(),
-  cardType: z.string().trim().max(40).optional(),
-  club: z.string().trim().max(64).optional(),
-  nationality: z.string().trim().max(48).optional(),
-  weakFoot: z.string().trim().max(24).optional(),
-  skills: z.array(z.string().trim().min(1).max(40)).max(15).optional(),
-});
+const ALLOWED_IMAGE_MIMES = new Map<string, string>([
+  ['image/png', 'png'],
+  ['image/jpeg', 'jpg'],
+  ['image/jpg', 'jpg'],
+  ['image/webp', 'webp'],
+]);
 
 export function registerPlayerRoutes(
   app: FastifyInstance,
   playerRepo: PlayerRepository,
-  config: ServerConfig
+  storageService: ScreenshotStorageService
 ): void {
   app.get<{
     Querystring: { q?: string; position?: string; playstyle?: string; limit?: string };
@@ -31,7 +23,7 @@ export function registerPlayerRoutes(
       q: request.query.q,
       position: request.query.position,
       playstyle: request.query.playstyle,
-      limit: Number.isFinite(parsedLimit) ? parsedLimit : 60,
+      limit: Number.isFinite(parsedLimit) ? parsedLimit : 80,
     });
     return { players };
   });
@@ -48,6 +40,71 @@ export function registerPlayerRoutes(
     return reply.code(201).send({ player });
   });
 
+  app.patch<{ Params: { id: string } }>('/api/players/:id', async (request, reply) => {
+    const parsed = patchPlayerSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Invalid player update payload',
+        details: parsed.error.flatten(),
+      });
+    }
+    const updated = await playerRepo.update(request.params.id, parsed.data);
+    if (!updated) {
+      return reply.code(404).send({ error: 'Player card not found' });
+    }
+    return { player: updated };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/players/:id/image', async (request, reply) => {
+    const existing = await playerRepo.getById(request.params.id);
+    if (!existing) {
+      return reply.code(404).send({ error: 'Player card not found' });
+    }
+    if (!request.isMultipart()) {
+      return reply.code(400).send({ error: 'Expected multipart image upload' });
+    }
+
+    const file = await request.file();
+    if (!file) {
+      return reply.code(400).send({ error: 'No player card image uploaded' });
+    }
+    const ext = ALLOWED_IMAGE_MIMES.get(file.mimetype);
+    if (!ext) {
+      return reply.code(400).send({ error: 'Unsupported image format. Use PNG, JPG, or WEBP.' });
+    }
+
+    const buffer = await file.toBuffer();
+    const storagePath = await storageService.saveScreenshot({
+      blockId: `player-cards/${existing.id}`,
+      slotIndex: 1,
+      ext,
+      mimeType: file.mimetype,
+      buffer,
+    });
+
+    const saved = await playerRepo.setImage(existing.id, storagePath, file.mimetype);
+    if (saved?.replacedImagePath) {
+      await storageService.deleteScreenshot(saved.replacedImagePath).catch(() => undefined);
+    }
+
+    return { player: saved?.player ?? existing };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/players/:id/image', async (request, reply) => {
+    const info = await playerRepo.getImage(request.params.id);
+    if (!info) {
+      return reply.code(404).send({ error: 'Player card image not found' });
+    }
+    try {
+      const buffer = await storageService.readScreenshot(info.imagePath);
+      reply.header('Content-Type', info.mimeType);
+      reply.header('Cache-Control', 'private, max-age=300');
+      return reply.send(buffer);
+    } catch {
+      return reply.code(404).send({ error: 'Player image file missing' });
+    }
+  });
+
   app.post('/api/players/import', async (request, reply) => {
     const parsed = importPlayersSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -60,90 +117,13 @@ export function registerPlayerRoutes(
     return reply.code(201).send({ importedCount: imported.length, players: imported });
   });
 
-  app.post('/api/players/extract', async (request, reply) => {
-    if (!request.isMultipart()) {
-      return reply.code(400).send({ error: 'Expected multipart image upload of player card' });
-    }
-    if (!config.geminiApiKey) {
-      return reply.code(400).send({
-        error: 'GEMINI_API_KEY is not configured — enter player details manually instead.',
-      });
-    }
-
-    const file = await request.file();
-    if (!file) {
-      return reply.code(400).send({ error: 'No player card screenshot uploaded' });
-    }
-    const bytes = await file.toBuffer();
-
-    const prompt = [
-      'You are an expert eFootball / PESDB / eFHUB player card OCR parser.',
-      'Extract exact player metadata visible in this player card screenshot.',
-      'Valid positions: GK, CB, LB, RB, DMF, CMF, AMF, LMF, RMF, LWF, RWF, SS, CF.',
-      'Respond ONLY with JSON:',
-      '{',
-      '  "name": "Player Name",',
-      '  "naturalPosition": "RB",',
-      '  "playablePositions": ["RB", "LB", "RMF", "CMF"],',
-      '  "playerPlaystyle": "Full-back Finisher",',
-      '  "overallRating": 99,',
-      '  "cardType": "Standard|Highlight|Trending|Featured|Show Time|Epic|Big Time",',
-      '  "club": "Club or empty string",',
-      '  "nationality": "Country or empty string",',
-      '  "skills": ["Through Passing", "One-touch Pass"]',
-      '}',
-    ].join('\n');
-
-    const callResult = await callGeminiGenerateContent({
-      apiKey: config.geminiApiKey,
-      preferredModel: config.geminiModel,
-      parts: [
-        { text: prompt },
-        {
-          inlineData: {
-            mimeType: file.mimetype || 'image/jpeg',
-            data: bytes.toString('base64'),
-          },
-        },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    });
-
-    if (!callResult.ok) {
-      return reply.code(502).send({ error: callResult.reason });
-    }
-
-    try {
-      const parsed = extractedCardSchema.parse(extractGeminiJson(callResult.text));
-      const ovr = Number(parsed.overallRating);
-      return {
-        extracted: {
-          name: parsed.name,
-          naturalPosition: parsed.naturalPosition.toUpperCase(),
-          playablePositions: parsed.playablePositions ?? [parsed.naturalPosition.toUpperCase()],
-          playerPlaystyle: parsed.playerPlaystyle ?? '',
-          overallRating: Number.isFinite(ovr) ? Math.max(40, Math.min(120, Math.round(ovr))) : 88,
-          cardType: parsed.cardType ?? 'Standard',
-          club: parsed.club ?? '',
-          nationality: parsed.nationality ?? '',
-          skills: parsed.skills ?? [],
-        },
-        modelUsed: callResult.modelUsed,
-      };
-    } catch (err) {
-      return reply.code(422).send({
-        error: err instanceof Error ? `Unable to parse extracted player card (${err.message})` : 'Invalid card extraction result',
-      });
-    }
-  });
-
   app.delete<{ Params: { id: string } }>('/api/players/:id', async (request, reply) => {
-    const deleted = await playerRepo.delete(request.params.id);
-    if (!deleted) {
-      return reply.code(404).send({ error: 'Custom player not found or built-in seed card' });
+    const res = await playerRepo.delete(request.params.id);
+    if (!res.deleted) {
+      return reply.code(404).send({ error: 'Player card not found' });
+    }
+    if (res.imagePath) {
+      await storageService.deleteScreenshot(res.imagePath).catch(() => undefined);
     }
     return { deleted: true, id: request.params.id };
   });

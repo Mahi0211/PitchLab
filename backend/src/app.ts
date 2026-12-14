@@ -56,7 +56,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
   registerFormationRoutes(app, formationRepo);
   registerBlockRoutes(app, blockRepo, promptRepo, storageService, config);
   registerAnalyticsRoutes(app, blockRepo, formationRepo, promptRepo, config);
-  registerPlayerRoutes(app, playerRepo, config);
+  registerPlayerRoutes(app, playerRepo, storageService);
 
   app.addHook('onClose', async () => {
     await db.close();

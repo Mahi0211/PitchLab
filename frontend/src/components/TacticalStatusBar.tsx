@@ -1,15 +1,18 @@
+import { resolvePlayerImageUrl } from '../api/playersApi';
 import {
   getZoneAllowedPositions,
   getZoneAtCoords,
   normalizeRoleCode,
 } from '../data/zones';
 import type {
+  BenchPlayerSlot,
   PlayerSlot,
-  TacticalBreakdown,
   TeamTacticsConfig,
   ZonePositionOption,
 } from '../types/formation';
-import { SquadSummaryStrip } from './SquadSummaryStrip';
+import { getDisplaySlotState } from './PitchCanvas';
+
+const TOTAL_BENCH_SLOTS = 12;
 
 interface TacticalStatusBarProps {
   activeFormationName: string;
@@ -18,15 +21,19 @@ interface TacticalStatusBarProps {
   isDirty: boolean;
   selectedPlayer: PlayerSlot;
   pendingPositionSave: boolean;
-  totalPlayers: number;
+  fluidEnabled: boolean;
+  fluidPhase: 'attacking' | 'defending';
+  bench: readonly BenchPlayerSlot[];
   experimentCount: number;
   teamTactics: TeamTacticsConfig;
-  breakdown: TacticalBreakdown;
   onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onSavePosition: () => void;
   onCloneVersion: () => void;
   onStartExperiment: () => void;
   onOpenMergeExperiment: () => void;
+  onClickBenchSlot: (benchSlot: number) => void;
+  onSwapWithStarter: (benchSlot: number) => void;
+  onClearBenchSlot: (benchSlot: number) => void;
 }
 
 export function TacticalStatusBar({
@@ -36,26 +43,32 @@ export function TacticalStatusBar({
   isDirty,
   selectedPlayer,
   pendingPositionSave,
-  totalPlayers,
+  fluidEnabled,
+  fluidPhase,
+  bench,
   experimentCount,
   teamTactics,
-  breakdown,
   onChangePlayerRole,
   onSavePosition,
   onCloneVersion,
   onStartExperiment,
   onOpenMergeExperiment,
+  onClickBenchSlot,
+  onSwapWithStarter,
+  onClearBenchSlot,
 }: TacticalStatusBarProps) {
-  const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
+  const displaySlot = getDisplaySlotState(selectedPlayer, fluidEnabled, fluidPhase);
+  const currentZone = getZoneAtCoords(displaySlot.x, displaySlot.y);
   const zoneAllowedPositions =
-    selectedPlayer.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
-  const canonicalSelectedCode = normalizeRoleCode(selectedPlayer.code);
+    displaySlot.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
+  const canonicalSelectedCode = normalizeRoleCode(displaySlot.code);
   const canSave = pendingPositionSave || (isCustomSelected && isDirty);
   const saveLabel = isCustomSelected ? 'Save Changes' : 'Save Position';
+  const filledBenchCount = bench.filter((b) => Boolean(b.assignedPlayer)).length;
 
   return (
     <aside
-      aria-label="Formation telemetry and squad breakdown"
+      aria-label="Formation telemetry and matchday bench"
       className="order-2 lg:order-3 w-full flex flex-col gap-gutter-md lg:h-[calc(100dvh-92px)] lg:min-h-[540px]"
     >
       {/* Card 1: Active Formation & Experiment Launcher */}
@@ -146,16 +159,27 @@ export function TacticalStatusBar({
             <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
               Position Telemetry
             </span>
+            {fluidEnabled && (
+              <span
+                className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-bold uppercase ${
+                  fluidPhase === 'defending'
+                    ? 'bg-blue-500/20 text-blue-300 border border-blue-400/40'
+                    : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                }`}
+              >
+                {fluidPhase === 'defending' ? 'Defending' : 'Attacking'}
+              </span>
+            )}
           </div>
           <span className="px-gutter-sm py-0.5 rounded bg-dark-primary-container border border-dark-primary/35 text-dark-on-primary-container font-headline text-label-sm tabular-nums">
-            {selectedPlayer.code}
+            {displaySlot.code}
           </span>
         </div>
 
         <div className="flex flex-col gap-gutter-sm">
           <div className="flex flex-col gap-0.5">
             <span className="font-headline text-body-md font-semibold text-dark-on-surface leading-tight">
-              {selectedPlayer.role}
+              {displaySlot.role}
             </span>
             <span className="font-mono text-[11px] text-dark-on-primary-container truncate">
               Z{currentZone.id} · {currentZone.name}
@@ -191,13 +215,13 @@ export function TacticalStatusBar({
             <div className="bg-dark-surface-dim border border-dark-outline-variant rounded px-gutter-sm py-1.5 flex items-center justify-between">
               <span className="font-label text-label-sm text-dark-on-surface-variant">X</span>
               <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">
-                {selectedPlayer.x.toFixed(1)}%
+                {displaySlot.x.toFixed(1)}%
               </span>
             </div>
             <div className="bg-dark-surface-dim border border-dark-outline-variant rounded px-gutter-sm py-1.5 flex items-center justify-between">
               <span className="font-label text-label-sm text-dark-on-surface-variant">Y</span>
               <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">
-                {selectedPlayer.y.toFixed(1)}%
+                {displaySlot.y.toFixed(1)}%
               </span>
             </div>
           </div>
@@ -213,18 +237,131 @@ export function TacticalStatusBar({
         </button>
       </section>
 
-      {/* Card 3: Squad Shape Breakdown */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm flex-1 min-h-0 overflow-y-auto skills-scrollbar">
+      {/* Card 3: Matchday Bench (12 Substitutes) */}
+      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm flex-1 min-h-0">
         <div className="flex items-center justify-between gap-gutter-sm shrink-0">
-          <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-            Squad Shape
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[16px] text-dark-primary" aria-hidden="true">
+              chair
+            </span>
+            <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+              Bench
+            </span>
+          </div>
           <span className="font-mono text-mono-sm font-semibold text-dark-on-primary-container tabular-nums">
-            {totalPlayers} XI
+            {filledBenchCount}/{TOTAL_BENCH_SLOTS} Subs
           </span>
         </div>
 
-        <SquadSummaryStrip breakdown={breakdown} />
+        <p className="font-body text-[11px] text-dark-on-surface-variant shrink-0">
+          Assign up to 12 substitutes. Swap any sub into selected starter{' '}
+          <strong className="text-dark-on-surface">
+            #{selectedPlayer.id} ({displaySlot.code})
+          </strong>
+          .
+        </p>
+
+        <div className="flex flex-col gap-1.5 overflow-y-auto skills-scrollbar pr-0.5 flex-1 min-h-[160px]">
+          {Array.from({ length: TOTAL_BENCH_SLOTS }, (_, idx) => {
+            const slotNum = idx + 1;
+            const entry = bench.find((b) => b.benchSlot === slotNum);
+            const assigned = entry?.assignedPlayer;
+            const imgSrc = resolvePlayerImageUrl(assigned?.imageUrl);
+            const atkStyle = assigned?.attackingPlaystyle || assigned?.playerPlaystyle;
+
+            if (!assigned) {
+              return (
+                <button
+                  key={slotNum}
+                  type="button"
+                  onClick={() => onClickBenchSlot(slotNum)}
+                  className="w-full rounded border border-dashed border-dark-outline-variant bg-dark-surface-dim/55 hover:border-dark-primary/70 hover:bg-dark-surface-container px-2.5 py-2 flex items-center justify-between text-left transition-colors"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] font-bold text-dark-on-surface-variant w-6">
+                      B{slotNum}
+                    </span>
+                    <span className="font-label text-[11px] text-dark-on-surface-variant">
+                      Add Bench Player
+                    </span>
+                  </div>
+                  <span className="material-symbols-outlined text-[15px] text-dark-primary" aria-hidden="true">
+                    add
+                  </span>
+                </button>
+              );
+            }
+
+            return (
+              <div
+                key={slotNum}
+                className="rounded border border-dark-outline-variant bg-dark-surface-container hover:border-dark-primary/50 px-2 py-1.5 flex items-center justify-between gap-2 transition-colors"
+              >
+                <button
+                  type="button"
+                  onClick={() => onClickBenchSlot(slotNum)}
+                  className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                  title="Click to change or edit bench player"
+                >
+                  <span className="font-mono text-[10px] font-bold text-dark-secondary w-5 shrink-0">
+                    B{slotNum}
+                  </span>
+                  {imgSrc ? (
+                    <img
+                      src={imgSrc}
+                      alt={assigned.name}
+                      className="w-7 h-8 rounded object-cover object-top border border-dark-primary/40 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-7 h-8 rounded bg-dark-primary-container/60 border border-dark-primary/35 flex items-center justify-center font-mono text-[10px] font-bold text-dark-on-primary-container shrink-0">
+                      {assigned.overallRating ?? assigned.naturalPosition}
+                    </span>
+                  )}
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-1">
+                      <span className="font-headline text-[12px] font-semibold text-dark-on-surface truncate">
+                        {assigned.name}
+                      </span>
+                      {assigned.overallRating !== undefined && (
+                        <span className="font-mono text-[10px] font-bold text-dark-primary shrink-0">
+                          {assigned.overallRating}
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
+                      {assigned.naturalPosition}
+                      {atkStyle ? ` · ${atkStyle}` : ''}
+                      {assigned.defendingPlaystyle ? ` / ${assigned.defendingPlaystyle}` : ''}
+                    </span>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSwapWithStarter(slotNum)}
+                    title={`Swap into starter #${selectedPlayer.id}`}
+                    className="p-1 rounded bg-dark-primary-container/70 text-dark-on-primary-container hover:bg-dark-primary hover:text-dark-on-primary transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      swap_horiz
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onClearBenchSlot(slotNum)}
+                    title={`Clear bench B${slotNum}`}
+                    className="p-1 rounded bg-dark-surface-dim text-dark-on-surface-variant hover:text-rose-300 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
     </aside>
   );

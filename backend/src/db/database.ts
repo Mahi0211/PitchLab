@@ -248,12 +248,16 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       natural_position TEXT NOT NULL,
       playable_positions_json TEXT NOT NULL DEFAULT '[]',
       player_playstyle TEXT NOT NULL DEFAULT '',
+      attacking_playstyle TEXT NOT NULL DEFAULT '',
+      defending_playstyle TEXT NOT NULL DEFAULT '',
       overall_rating INTEGER NOT NULL DEFAULT 85,
       card_type TEXT NOT NULL DEFAULT 'Standard',
       club TEXT NOT NULL DEFAULT '',
       nationality TEXT NOT NULL DEFAULT '',
       weak_foot TEXT NOT NULL DEFAULT '',
       skills_json TEXT NOT NULL DEFAULT '[]',
+      image_path TEXT NOT NULL DEFAULT '',
+      image_mime_type TEXT NOT NULL DEFAULT '',
       pesdb_id TEXT NOT NULL DEFAULT '',
       source TEXT NOT NULL DEFAULT 'custom',
       created_at TEXT NOT NULL,
@@ -278,8 +282,14 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'formations', 'notes', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'formations', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
   await ensureColumn(db, 'formations', 'bench_json', "TEXT NOT NULL DEFAULT '[]'");
+  await ensureColumn(db, 'formations', 'fluid_enabled', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'match_blocks', 'team_tactics_json', "TEXT NOT NULL DEFAULT '{}'");
   await ensureColumn(db, 'match_blocks', 'bench_json', "TEXT NOT NULL DEFAULT '[]'");
+  await ensureColumn(db, 'match_blocks', 'fluid_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn(db, 'player_catalog', 'attacking_playstyle', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'player_catalog', 'defending_playstyle', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'player_catalog', 'image_path', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'player_catalog', 'image_mime_type', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'opponent_formation', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'opponent_approach', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'total_passes', 'INTEGER');

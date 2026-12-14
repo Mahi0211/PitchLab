@@ -23,6 +23,7 @@ interface FormationRow {
   notes: string;
   players_json: string;
   bench_json?: string;
+  fluid_enabled?: number;
   team_tactics_json: string;
   tactical_summary_json: string;
   created_at: string;
@@ -44,6 +45,7 @@ function mapRow(row: FormationRow): SavedFormationRecord {
     notes: row.notes ?? '',
     players,
     bench,
+    fluidFormationEnabled: Boolean(row.fluid_enabled),
     teamTactics: normalizeTeamTactics(rawTactics),
     tacticalBreakdown: JSON.parse(row.tactical_summary_json) as TacticalBreakdown,
     createdAt: row.created_at,
@@ -56,8 +58,8 @@ export class FormationRepository {
 
   async list(): Promise<SavedFormationRecord[]> {
     const rows = await this.db.queryAll<FormationRow>(
-      `SELECT id, name, version, parent_formation_id, notes, players_json, bench_json, team_tactics_json,
-              tactical_summary_json, created_at, updated_at
+      `SELECT id, name, version, parent_formation_id, notes, players_json, bench_json, fluid_enabled,
+              team_tactics_json, tactical_summary_json, created_at, updated_at
        FROM formations
        ORDER BY updated_at DESC`
     );
@@ -66,8 +68,8 @@ export class FormationRepository {
 
   async getById(id: string): Promise<SavedFormationRecord | null> {
     const row = await this.db.queryOne<FormationRow>(
-      `SELECT id, name, version, parent_formation_id, notes, players_json, bench_json, team_tactics_json,
-              tactical_summary_json, created_at, updated_at
+      `SELECT id, name, version, parent_formation_id, notes, players_json, bench_json, fluid_enabled,
+              team_tactics_json, tactical_summary_json, created_at, updated_at
        FROM formations
        WHERE id = $1`,
       [id]
@@ -79,6 +81,7 @@ export class FormationRepository {
     name: string;
     players: PlayerSlot[];
     bench?: BenchPlayerSlot[];
+    fluidFormationEnabled?: boolean;
     teamTactics?: Partial<TeamTacticsConfig>;
     parentFormationId?: string;
     notes?: string;
@@ -87,6 +90,7 @@ export class FormationRepository {
     const id = `custom-${crypto.randomUUID().slice(0, 8)}`;
     const normalizedPlayers = normalizePlayers(input.players);
     const bench = input.bench ?? [];
+    const fluidFormationEnabled = Boolean(input.fluidFormationEnabled);
     const teamTactics = normalizeTeamTactics(input.teamTactics);
     const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
@@ -103,8 +107,8 @@ export class FormationRepository {
     await this.db.execute(
       `INSERT INTO formations (
         id, name, version, parent_formation_id, notes,
-        players_json, bench_json, team_tactics_json, tactical_summary_json, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        players_json, bench_json, fluid_enabled, team_tactics_json, tactical_summary_json, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         id,
         input.name,
@@ -113,6 +117,7 @@ export class FormationRepository {
         input.notes ?? '',
         JSON.stringify(normalizedPlayers),
         JSON.stringify(bench),
+        fluidFormationEnabled ? 1 : 0,
         JSON.stringify(teamTactics),
         JSON.stringify(tacticalBreakdown),
         now,
@@ -128,6 +133,7 @@ export class FormationRepository {
       notes: input.notes ?? '',
       players: normalizedPlayers,
       bench,
+      fluidFormationEnabled,
       teamTactics,
       tacticalBreakdown,
       createdAt: now,
@@ -141,6 +147,7 @@ export class FormationRepository {
       name?: string;
       players: PlayerSlot[];
       bench?: BenchPlayerSlot[];
+      fluidFormationEnabled?: boolean;
       teamTactics?: Partial<TeamTacticsConfig>;
       notes?: string;
     }
@@ -153,6 +160,10 @@ export class FormationRepository {
     const nextNotes = input.notes ?? existing.notes;
     const normalizedPlayers = normalizePlayers(input.players);
     const nextBench = input.bench !== undefined ? input.bench : existing.bench;
+    const nextFluid =
+      input.fluidFormationEnabled !== undefined
+        ? Boolean(input.fluidFormationEnabled)
+        : existing.fluidFormationEnabled;
     const nextTactics = input.teamTactics
       ? normalizeTeamTactics({ ...existing.teamTactics, ...input.teamTactics })
       : existing.teamTactics;
@@ -160,14 +171,15 @@ export class FormationRepository {
 
     await this.db.execute(
       `UPDATE formations
-       SET name = $1, notes = $2, players_json = $3, bench_json = $4, team_tactics_json = $5,
-           tactical_summary_json = $6, updated_at = $7
-       WHERE id = $8`,
+       SET name = $1, notes = $2, players_json = $3, bench_json = $4, fluid_enabled = $5,
+           team_tactics_json = $6, tactical_summary_json = $7, updated_at = $8
+       WHERE id = $9`,
       [
         nextName,
         nextNotes,
         JSON.stringify(normalizedPlayers),
         JSON.stringify(nextBench),
+        nextFluid ? 1 : 0,
         JSON.stringify(nextTactics),
         JSON.stringify(tacticalBreakdown),
         now,
@@ -183,6 +195,7 @@ export class FormationRepository {
       notes: nextNotes,
       players: normalizedPlayers,
       bench: nextBench,
+      fluidFormationEnabled: nextFluid,
       teamTactics: nextTactics,
       tacticalBreakdown,
       createdAt: existing.createdAt,
@@ -205,6 +218,7 @@ export class FormationRepository {
       name: clonedName,
       players: source.players,
       bench: source.bench,
+      fluidFormationEnabled: source.fluidFormationEnabled,
       teamTactics: source.teamTactics,
       parentFormationId: source.id,
       notes: input.notes ?? source.notes,

@@ -787,6 +787,14 @@ export function ExperimentsView({
                         {detail.teamTactics.width}
                       </span>
                     </div>
+                    {detail.fluidFormationEnabled && (
+                      <div>
+                        <span className="text-dark-on-surface-variant">Fluid Formation: </span>
+                        <span className="font-mono text-dark-primary font-semibold">
+                          Enabled (ATK / DEF Shapes)
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -796,21 +804,35 @@ export function ExperimentsView({
                   </span>
                   <SquadSummaryStrip breakdown={detail.tacticalBreakdown} />
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {detail.players.map((p) => (
-                      <span
-                        key={p.id}
-                        className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface"
-                      >
-                        {p.assignedPlayer ? `${p.assignedPlayer.name} · ` : ''}
-                        {p.code}@Z{p.zoneId ?? '?'}
-                        {p.assignedPlayer?.playerPlaystyle
-                          ? ` (${p.assignedPlayer.playerPlaystyle})`
-                          : ''}
-                        {(p.instructions ?? []).length > 0
-                          ? ` [${(p.instructions ?? []).join(', ')}]`
-                          : ''}
-                      </span>
-                    ))}
+                    {detail.players.map((p) => {
+                      const atk =
+                        p.assignedPlayer?.attackingPlaystyle ||
+                        p.assignedPlayer?.playerPlaystyle;
+                      const def = p.assignedPlayer?.defendingPlaystyle;
+                      const playstyleLabel =
+                        atk && def ? `${atk} / ${def}` : atk || def || '';
+                      const defShift =
+                        detail.fluidFormationEnabled &&
+                        p.defensivePosition &&
+                        (p.defensivePosition.code !== p.code ||
+                          p.defensivePosition.zoneId !== p.zoneId)
+                          ? ` → DEF ${p.defensivePosition.code}@Z${p.defensivePosition.zoneId ?? '?'}`
+                          : '';
+                      return (
+                        <span
+                          key={p.id}
+                          className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface"
+                        >
+                          {p.assignedPlayer ? `${p.assignedPlayer.name} · ` : ''}
+                          {p.code}@Z{p.zoneId ?? '?'}
+                          {defShift}
+                          {playstyleLabel ? ` (${playstyleLabel})` : ''}
+                          {(p.instructions ?? []).length > 0
+                            ? ` [${(p.instructions ?? []).join(', ')}]`
+                            : ''}
+                        </span>
+                      );
+                    })}
                   </div>
                   {(detail.bench ?? []).filter((b) => Boolean(b.assignedPlayer)).length > 0 && (
                     <div className="flex flex-col gap-1 pt-2 border-t border-dark-outline-variant/60">
@@ -820,18 +842,23 @@ export function ExperimentsView({
                       <div className="flex flex-wrap gap-1.5">
                         {detail.bench
                           .filter((b) => Boolean(b.assignedPlayer))
-                          .map((b) => (
-                            <span
-                              key={b.benchSlot}
-                              className="px-2 py-0.5 rounded bg-[#0F2117] border border-dark-primary/35 font-mono text-[10px] text-dark-on-surface"
-                            >
-                              B{b.benchSlot}: {b.assignedPlayer!.name} ({b.code}
-                              {b.assignedPlayer!.playerPlaystyle
-                                ? ` · ${b.assignedPlayer!.playerPlaystyle}`
-                                : ''}
-                              )
-                            </span>
-                          ))}
+                          .map((b) => {
+                            const atk =
+                              b.assignedPlayer!.attackingPlaystyle ||
+                              b.assignedPlayer!.playerPlaystyle;
+                            const def = b.assignedPlayer!.defendingPlaystyle;
+                            const bStyle =
+                              atk && def ? `${atk} / ${def}` : atk || def || '';
+                            return (
+                              <span
+                                key={b.benchSlot}
+                                className="px-2 py-0.5 rounded bg-[#0F2117] border border-dark-primary/35 font-mono text-[10px] text-dark-on-surface"
+                              >
+                                B{b.benchSlot}: {b.assignedPlayer!.name} ({b.code}
+                                {bStyle ? ` · ${bStyle}` : ''})
+                              </span>
+                            );
+                          })}
                       </div>
                     </div>
                   )}

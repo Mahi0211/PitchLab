@@ -10,6 +10,41 @@ import type {
 
 export const MAX_INSTRUCTIONS_PER_PLAYER = 3;
 
+export const PLAYER_ATTACKING_PLAYSTYLES: readonly string[] = [
+  'Goal Poacher',
+  'Dummy Runner',
+  'Fox in the Box',
+  'Target Man',
+  'Deep-Lying Forward',
+  'Creative Playmaker',
+  'Roaming Flank',
+  'Prolific Winger',
+  'Cross Specialist',
+  'Classic No. 10',
+  'Hole Player',
+  'Box-to-Box',
+  'Orchestrator',
+  'Full-back Finisher',
+  'Attacking Full-back',
+  'Offensive Goalkeeper',
+  'None',
+];
+
+export const PLAYER_DEFENDING_PLAYSTYLES: readonly string[] = [
+  'Destroyer',
+  'Build Up',
+  'Extra Frontman',
+  'Anchor Man',
+  'Defensive Full-back',
+  'Attacking Full-back',
+  'Full-back Finisher',
+  'Box-to-Box',
+  'Orchestrator',
+  'Defensive Goalkeeper',
+  'High Press / Track Back',
+  'None',
+];
+
 export const PLAYSTYLE_PRESETS: Record<TeamPlaystyle, TeamTacticsConfig> = {
   'Possession Game': {
     teamPlaystyle: 'Possession Game',

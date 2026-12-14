@@ -17,6 +17,7 @@ export function recordsToFormationMap(records: readonly SavedFormationRecord[]):
       name: record.name,
       players: record.players,
       bench: record.bench ?? [],
+      fluidFormationEnabled: Boolean(record.fluidFormationEnabled),
       teamTactics: record.teamTactics,
       version: record.version,
       parentFormationId: record.parentFormationId,
@@ -35,6 +36,7 @@ export async function createCustomFormation(payload: {
   name: string;
   players: PlayerSlot[];
   bench?: BenchPlayerSlot[];
+  fluidFormationEnabled?: boolean;
   teamTactics?: TeamTacticsConfig;
   parentFormationId?: string;
   notes?: string;
@@ -52,6 +54,7 @@ export async function updateCustomFormation(
     name?: string;
     players: PlayerSlot[];
     bench?: BenchPlayerSlot[];
+    fluidFormationEnabled?: boolean;
     teamTactics?: TeamTacticsConfig;
     notes?: string;
   }

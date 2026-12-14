@@ -172,7 +172,10 @@ export function PostMatchModal({
           slotId: p.id,
           playerId: prev?.playerId ?? p.assignedPlayer?.playerId,
           playerName: prev?.playerName ?? p.assignedPlayer?.name,
-          playerPlaystyle: prev?.playerPlaystyle ?? p.assignedPlayer?.playerPlaystyle,
+          playerPlaystyle:
+            prev?.playerPlaystyle ??
+            p.assignedPlayer?.attackingPlaystyle ??
+            p.assignedPlayer?.playerPlaystyle,
           code: prev?.code ?? p.code,
           appearanceRole: prev?.appearanceRole ?? 'starter',
           minuteOn: prev?.minuteOn ?? 1,
@@ -227,7 +230,8 @@ export function PostMatchModal({
           slotId: p.id,
           playerId: p.assignedPlayer?.playerId,
           playerName: p.assignedPlayer?.name,
-          playerPlaystyle: p.assignedPlayer?.playerPlaystyle,
+          playerPlaystyle:
+            p.assignedPlayer?.attackingPlaystyle ?? p.assignedPlayer?.playerPlaystyle,
           code: p.code,
           appearanceRole: 'starter',
           minuteOn: 1,
@@ -350,7 +354,8 @@ export function PostMatchModal({
           playerId: p.assignedPlayer.playerId,
           name: p.assignedPlayer.name,
           code: p.code,
-          playstyle: p.assignedPlayer.playerPlaystyle,
+          playstyle:
+            p.assignedPlayer.attackingPlaystyle || p.assignedPlayer.playerPlaystyle,
           sourceLabel: `Starter #${p.id} ${p.code}`,
         });
       }
@@ -362,7 +367,8 @@ export function PostMatchModal({
           playerId: b.assignedPlayer.playerId,
           name: b.assignedPlayer.name,
           code: b.code || b.assignedPlayer.naturalPosition,
-          playstyle: b.assignedPlayer.playerPlaystyle,
+          playstyle:
+            b.assignedPlayer.attackingPlaystyle || b.assignedPlayer.playerPlaystyle,
           sourceLabel: `Bench B${b.benchSlot} (${b.assignedPlayer.naturalPosition})`,
         });
       }
@@ -678,7 +684,9 @@ export function PostMatchModal({
                               slotId: Math.min(30, nextSlotId),
                               playerId: unusedBench?.assignedPlayer?.playerId,
                               playerName: unusedBench?.assignedPlayer?.name ?? '',
-                              playerPlaystyle: unusedBench?.assignedPlayer?.playerPlaystyle,
+                              playerPlaystyle:
+                                unusedBench?.assignedPlayer?.attackingPlaystyle ??
+                                unusedBench?.assignedPlayer?.playerPlaystyle,
                               code:
                                 unusedBench?.assignedPlayer?.naturalPosition ??
                                 unusedBench?.code ??

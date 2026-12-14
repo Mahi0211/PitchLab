@@ -981,19 +981,39 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
 
   const playerLines = players.map((p) => {
     const z = p.zoneId ? getZoneById(p.zoneId) : null;
-    const assigned = p.assignedPlayer
-      ? `${p.assignedPlayer.name} (${p.assignedPlayer.cardType ?? 'Card'}${p.assignedPlayer.playerPlaystyle ? `, Playstyle: ${p.assignedPlayer.playerPlaystyle}` : ''}${p.assignedPlayer.overallRating ? `, OVR ${p.assignedPlayer.overallRating}` : ''})`
+    const ap = p.assignedPlayer;
+    const atkStyle = ap?.attackingPlaystyle || ap?.playerPlaystyle;
+    const defStyle = ap?.defendingPlaystyle;
+    const styleLabel =
+      atkStyle && defStyle
+        ? `ATK: ${atkStyle}, DEF: ${defStyle}`
+        : atkStyle
+          ? `Playstyle: ${atkStyle}`
+          : defStyle
+            ? `Defending: ${defStyle}`
+            : '';
+    const assigned = ap
+      ? `${ap.name} (${ap.cardType ?? 'Card'}${styleLabel ? `, ${styleLabel}` : ''}${ap.overallRating ? `, OVR ${ap.overallRating}` : ''})`
       : 'Unassigned';
-    const skills = p.skills.length > 0 ? p.skills.join(', ') : 'none';
+    const fluidDef =
+      block.fluidFormationEnabled && p.defensivePosition
+        ? ` | Defending Shape: ${p.defensivePosition.code}@Z${p.defensivePosition.zoneId ?? '?'} (${p.defensivePosition.x.toFixed(0)}%, ${p.defensivePosition.y.toFixed(0)}%)`
+        : '';
     const inst = (p.instructions ?? []).length > 0 ? (p.instructions ?? []).join(', ') : 'none';
-    return `  - #${p.id} ${p.code} (${p.role}) @ Zone ${z?.id ?? '?'} (${z?.name ?? '?'}) | Player: ${assigned} | Skills: ${skills} | Instructions: ${inst}`;
+    return `  - #${p.id} ${p.code} (${p.role}) @ Zone ${z?.id ?? '?'} (${z?.name ?? '?'})${fluidDef} | Player: ${assigned} | Instructions: ${inst}`;
   });
 
   const benchLines = (bench ?? [])
     .filter((b) => Boolean(b.assignedPlayer))
     .map((b) => {
       const a = b.assignedPlayer!;
-      return `  - B${b.benchSlot} (${b.code}): ${a.name} (${a.playerPlaystyle || 'No playstyle'}, Nat ${a.naturalPosition}${a.overallRating ? `, OVR ${a.overallRating}` : ''})`;
+      const atkStyle = a.attackingPlaystyle || a.playerPlaystyle;
+      const defStyle = a.defendingPlaystyle;
+      const styleStr =
+        atkStyle && defStyle
+          ? `ATK: ${atkStyle} / DEF: ${defStyle}`
+          : atkStyle || defStyle || 'No playstyle';
+      return `  - B${b.benchSlot} (${b.code}): ${a.name} (${styleStr}, Nat ${a.naturalPosition}${a.overallRating ? `, OVR ${a.overallRating}` : ''})`;
     });
 
   const matchLines = matches.map((m) => {
@@ -1052,7 +1072,7 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
   return [
     `EXPERIMENT: "${block.name}" | Status: ${summary.matchesPlayed}/${block.targetMatches} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.winRatePct}% win, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA)`,
     block.notes ? `HYPOTHESIS / NOTES: ${block.notes}` : '',
-    `FORMATION: ${block.formationName} | Playstyle: ${teamTactics.teamPlaystyle} | Attacking: ${teamTactics.attackingApproach} | Defensive: ${teamTactics.defensiveApproach} | Build-Up: ${teamTactics.buildUpApproach} | Passing: ${teamTactics.passingStyle} | Tempo: ${teamTactics.tempo} | Sliders: Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10, Width ${teamTactics.width}/10`,
+    `FORMATION: ${block.formationName}${block.fluidFormationEnabled ? ' [Fluid Formation: Attacking vs Defending]' : ''} | Playstyle: ${teamTactics.teamPlaystyle} | Attacking: ${teamTactics.attackingApproach} | Defensive: ${teamTactics.defensiveApproach} | Build-Up: ${teamTactics.buildUpApproach} | Passing: ${teamTactics.passingStyle} | Tempo: ${teamTactics.tempo} | Sliders: Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10, Width ${teamTactics.width}/10`,
     `SQUAD SHAPE: GK=${tacticalBreakdown.goalkeeper}, Pivot=${tacticalBreakdown.pivot}, DF=${tacticalBreakdown.defenders.total}, MF=${tacticalBreakdown.midfielders.total}, Wing=${tacticalBreakdown.wingers.total}, FW=${tacticalBreakdown.forwards.total}`,
     `20-ZONE OCCUPANCY: ${Object.entries(countsByZone)
       .filter(([, c]) => c > 0)

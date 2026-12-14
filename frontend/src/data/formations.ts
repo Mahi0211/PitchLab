@@ -97,6 +97,17 @@ export const STANDARD_FORMATIONS: FormationMap = {
 export function clonePlayers(players: readonly PlayerSlot[]): PlayerSlot[] {
   return players.map((player) => ({
     ...player,
+    defensivePosition: player.defensivePosition
+      ? { ...player.defensivePosition }
+      : undefined,
+    assignedPlayer: player.assignedPlayer
+      ? {
+          ...player.assignedPlayer,
+          playablePositions: player.assignedPlayer.playablePositions
+            ? [...player.assignedPlayer.playablePositions]
+            : undefined,
+        }
+      : undefined,
     skills: [...player.skills],
     instructions: [...(player.instructions ?? [])],
   }));

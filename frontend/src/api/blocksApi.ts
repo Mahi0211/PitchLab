@@ -38,6 +38,7 @@ export async function createMatchBlock(payload: {
   notes?: string;
   players: PlayerSlot[];
   bench?: BenchPlayerSlot[];
+  fluidFormationEnabled?: boolean;
   teamTactics?: TeamTacticsConfig;
 }): Promise<MatchBlockDetail> {
   const data = await requestJson<{ block: MatchBlockDetail }>('/blocks', {
@@ -54,6 +55,7 @@ export async function syncBlockTactics(
     formationName?: string;
     players: PlayerSlot[];
     bench?: BenchPlayerSlot[];
+    fluidFormationEnabled?: boolean;
     teamTactics?: TeamTacticsConfig;
   }
 ): Promise<MatchBlockDetail> {

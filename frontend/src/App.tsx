@@ -8,10 +8,10 @@ import {
   fetchCustomFormations,
   updateCustomFormation,
 } from './api/formationsApi';
+import { updateCustomPlayer } from './api/playersApi';
 import { CompareDiffView } from './components/CompareDiffView';
 import { ExperimentsView } from './components/ExperimentsView';
 import { HeaderBar } from './components/HeaderBar';
-import { MatchdayBenchStrip } from './components/MatchdayBenchStrip';
 import { MergeExperimentModal } from './components/MergeExperimentModal';
 import { PitchCanvas } from './components/PitchCanvas';
 import { PlayerPickerModal } from './components/PlayerPickerModal';
@@ -24,7 +24,6 @@ import { Toast } from './components/Toast';
 import {
   DEFAULT_FORMATION_KEY,
   DEFAULT_SELECTED_PLAYER_ID,
-  MAX_SKILLS_PER_PLAYER,
   STANDARD_FORMATIONS,
   clonePlayers,
 } from './data/formations';
@@ -40,15 +39,13 @@ import type {
   PlayerCatalogRecord,
   PlayerSlot,
   PositionCategory,
-  SkillFilter,
-  TacticalBreakdown,
   TeamPlaystyle,
   TeamTacticsConfig,
   WorkspaceTab,
   ZonePositionOption,
 } from './types/formation';
 import { loadCustomFormations, persistCustomFormations } from './utils/storage';
-import { computeTacticalBreakdown, normalizeTeamTactics } from './utils/tactics';
+import { normalizeTeamTactics } from './utils/tactics';
 
 function cloneBench(items?: readonly BenchPlayerSlot[]): BenchPlayerSlot[] {
   return (items ?? []).map((b) => ({
@@ -100,7 +97,11 @@ export function App() {
   );
   const [selectedPlayerId, setSelectedPlayerId] = useState<number>(DEFAULT_SELECTED_PLAYER_ID);
   const [draggingPlayerId, setDraggingPlayerId] = useState<number | null>(null);
-  const [activeSkillFilter, setActiveSkillFilter] = useState<SkillFilter>('FW');
+  const [pitchMode, setPitchMode] = useState<'add' | 'change'>('change');
+  const [fluidEnabled, setFluidEnabled] = useState<boolean>(
+    Boolean(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].fluidFormationEnabled)
+  );
+  const [fluidPhase, setFluidPhase] = useState<'attacking' | 'defending'>('attacking');
   const [pickerTarget, setPickerTarget] = useState<
     { kind: 'starter'; slotId: number } | { kind: 'bench'; benchSlot: number } | null
   >(null);
@@ -158,11 +159,6 @@ export function App() {
     [players, selectedPlayerId]
   );
 
-  const tacticalBreakdown = useMemo<TacticalBreakdown>(
-    () => computeTacticalBreakdown(players),
-    [players]
-  );
-
   const isCustomSelected = Boolean(customFormations[currentFormationKey]);
   const activeSource =
     STANDARD_FORMATIONS[currentFormationKey] ?? customFormations[currentFormationKey];
@@ -184,13 +180,14 @@ export function App() {
       setCurrentFormationKey(key);
       setPlayers(nextPlayers);
       setBench(nextBench);
+      setFluidEnabled(Boolean(source.fluidFormationEnabled));
+      setFluidPhase('attacking');
       setTeamTactics(normalizeTeamTactics(source.teamTactics));
       setDraggingPlayerId(null);
       setIsDirty(false);
       setPendingPositionSave(false);
       if (nextSelected) {
         setSelectedPlayerId(nextSelected.id);
-        setActiveSkillFilter(nextSelected.cat);
       }
     },
     [customFormations, selectedPlayerId]
@@ -201,7 +198,6 @@ export function App() {
       const target = players.find((p) => p.id === id);
       if (!target) return;
       setSelectedPlayerId(id);
-      setActiveSkillFilter(target.cat);
     },
     [players]
   );
@@ -210,14 +206,61 @@ export function App() {
     setDraggingPlayerId(id);
   }, []);
 
+  const handleToggleFluid = useCallback(() => {
+    setFluidEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        setPlayers((curr) =>
+          curr.map((player) =>
+            player.defensivePosition
+              ? player
+              : {
+                  ...player,
+                  defensivePosition: {
+                    x: player.x,
+                    y: player.y,
+                    code: player.code,
+                    role: player.role,
+                    cat: player.cat,
+                    zoneId: player.zoneId ?? getZoneAtCoords(player.x, player.y).id,
+                  },
+                }
+          )
+        );
+      } else {
+        setFluidPhase('attacking');
+      }
+      setIsDirty(true);
+      return next;
+    });
+  }, []);
+
   const handleMovePlayer = useCallback(
     (id: number, x: number, y: number) => {
       const zone = getZoneAtCoords(x, y);
-      const target = players.find((p) => p.id === id);
+      const isEditingDefense = fluidEnabled && fluidPhase === 'defending';
 
       setPlayers((prev) =>
         prev.map((player) => {
           if (player.id !== id) return player;
+          if (isEditingDefense) {
+            const currentDefCode = player.defensivePosition?.code ?? player.code;
+            const resolvedDef =
+              player.cat === 'GK'
+                ? { code: 'GK', role: 'Goalkeeper', cat: 'GK' as const }
+                : resolveZonePosition(zone, currentDefCode);
+            return {
+              ...player,
+              defensivePosition: {
+                x,
+                y,
+                code: resolvedDef.code,
+                role: resolvedDef.role,
+                cat: resolvedDef.cat,
+                zoneId: zone.id,
+              },
+            };
+          }
           if (player.cat === 'GK') {
             return { ...player, x, y, zoneId: zone.id };
           }
@@ -233,12 +276,8 @@ export function App() {
           };
         })
       );
-
-      if (target && target.cat !== 'GK' && id === selectedPlayerId) {
-        setActiveSkillFilter(resolveZonePosition(zone, target.code).cat);
-      }
     },
-    [players, selectedPlayerId]
+    [fluidEnabled, fluidPhase]
   );
 
   const handlePlayerDragEnd = useCallback((didMove: boolean) => {
@@ -251,27 +290,98 @@ export function App() {
 
   const handleChangePlayerRole = useCallback(
     (id: number, option: ZonePositionOption) => {
+      const isEditingDefense = fluidEnabled && fluidPhase === 'defending';
       setPlayers((prev) =>
-        prev.map((player) =>
-          player.id === id
-            ? {
-                ...player,
+        prev.map((player) => {
+          if (player.id !== id) return player;
+          if (isEditingDefense) {
+            const defX = player.defensivePosition?.x ?? player.x;
+            const defY = player.defensivePosition?.y ?? player.y;
+            return {
+              ...player,
+              defensivePosition: {
+                x: defX,
+                y: defY,
                 code: option.code,
                 role: option.role,
                 cat: option.cat,
-                zoneId: getZoneAtCoords(player.x, player.y).id,
-              }
-            : player
-        )
+                zoneId: getZoneAtCoords(defX, defY).id,
+              },
+            };
+          }
+          return {
+            ...player,
+            code: option.code,
+            role: option.role,
+            cat: option.cat,
+            zoneId: getZoneAtCoords(player.x, player.y).id,
+          };
+        })
       );
-      if (id === selectedPlayerId) {
-        setActiveSkillFilter(option.cat);
-      }
       setIsDirty(true);
       setPendingPositionSave(true);
-      showToast(`Assigned slot #${id} to ${option.code} (${option.role})`);
+      showToast(
+        isEditingDefense
+          ? `Assigned defending slot #${id} to ${option.code} (${option.role})`
+          : `Assigned slot #${id} to ${option.code} (${option.role})`
+      );
     },
-    [selectedPlayerId, showToast]
+    [fluidEnabled, fluidPhase, showToast]
+  );
+
+  const handleUpdatePlayerRating = useCallback(
+    async (slotId: number, nextRating: number) => {
+      const clamped = Math.max(40, Math.min(120, Math.round(nextRating)));
+      const starter = players.find((p) => p.id === slotId);
+      const catalogId = starter?.assignedPlayer?.playerId;
+
+      setPlayers((prev) =>
+        prev.map((player) =>
+          player.id === slotId && player.assignedPlayer
+            ? {
+                ...player,
+                assignedPlayer: {
+                  ...player.assignedPlayer,
+                  overallRating: clamped,
+                },
+              }
+            : catalogId && player.assignedPlayer?.playerId === catalogId
+              ? {
+                  ...player,
+                  assignedPlayer: {
+                    ...player.assignedPlayer,
+                    overallRating: clamped,
+                  },
+                }
+              : player
+        )
+      );
+
+      if (catalogId) {
+        setBench((prev) =>
+          prev.map((b) =>
+            b.assignedPlayer?.playerId === catalogId
+              ? {
+                  ...b,
+                  assignedPlayer: {
+                    ...b.assignedPlayer,
+                    overallRating: clamped,
+                  },
+                }
+              : b
+          )
+        );
+        try {
+          await updateCustomPlayer(catalogId, { overallRating: clamped });
+        } catch {
+          // Keep local squad update even if player DB sync is offline
+        }
+      }
+
+      setIsDirty(true);
+      showToast(`Updated squad rating to ${clamped}`);
+    },
+    [players, showToast]
   );
 
   const assignedIdsInSquad = useMemo(() => {
@@ -286,22 +396,23 @@ export function App() {
   }, [bench, players]);
 
   const handleAssignCatalogPlayer = useCallback(
-    (catalogPlayer: PlayerCatalogRecord, applySkills: boolean) => {
+    (catalogPlayer: PlayerCatalogRecord) => {
       if (!pickerTarget) return;
       const assignedRef = {
         playerId: catalogPlayer.id,
         name: catalogPlayer.name,
         naturalPosition: catalogPlayer.naturalPosition,
         playablePositions: [...catalogPlayer.playablePositions],
-        playerPlaystyle: catalogPlayer.playerPlaystyle || undefined,
+        playerPlaystyle:
+          catalogPlayer.attackingPlaystyle || catalogPlayer.playerPlaystyle || undefined,
+        attackingPlaystyle:
+          catalogPlayer.attackingPlaystyle || catalogPlayer.playerPlaystyle || undefined,
+        defendingPlaystyle: catalogPlayer.defendingPlaystyle || undefined,
         overallRating: catalogPlayer.overallRating,
         cardType: catalogPlayer.cardType,
         club: catalogPlayer.club || undefined,
+        imageUrl: catalogPlayer.imageUrl || undefined,
       };
-      const syncedSkills =
-        applySkills && catalogPlayer.skills.length > 0
-          ? catalogPlayer.skills.slice(0, MAX_SKILLS_PER_PLAYER)
-          : undefined;
 
       if (pickerTarget.kind === 'starter') {
         const slotId = pickerTarget.slotId;
@@ -311,7 +422,6 @@ export function App() {
               ? {
                   ...p,
                   assignedPlayer: assignedRef,
-                  skills: syncedSkills ?? p.skills,
                 }
               : p
           )
@@ -330,7 +440,7 @@ export function App() {
               role: posMeta.role,
               cat: posMeta.cat,
               assignedPlayer: assignedRef,
-              skills: syncedSkills ?? [],
+              skills: [],
             },
           ].sort((a, b) => a.benchSlot - b.benchSlot);
         });
@@ -367,7 +477,6 @@ export function App() {
       const starterAssigned = selectedPlayer.assignedPlayer;
       const starterSkills = [...selectedPlayer.skills];
       const benchAssigned = benchItem.assignedPlayer;
-      const benchSkills = [...(benchItem.skills ?? [])];
 
       setPlayers((prev) =>
         prev.map((p) =>
@@ -375,7 +484,6 @@ export function App() {
             ? {
                 ...p,
                 assignedPlayer: benchAssigned,
-                skills: benchSkills.length > 0 ? benchSkills.slice(0, MAX_SKILLS_PER_PLAYER) : p.skills,
               }
             : p
         )
@@ -427,16 +535,20 @@ export function App() {
       let savedParentId = existing?.parentFormationId;
       let savedNotes = existing?.notes;
 
+      let savedFluid = fluidEnabled;
+
       try {
         const updated = await updateCustomFormation(currentFormationKey, {
           name: activeFormationName,
           players: nextPlayers,
           bench: nextBench,
+          fluidFormationEnabled: fluidEnabled,
           teamTactics,
         });
         savedName = updated.name;
         savedPlayers = updated.players;
         savedBench = updated.bench ?? nextBench;
+        savedFluid = Boolean(updated.fluidFormationEnabled);
         savedTactics = updated.teamTactics;
         savedVersion = updated.version;
         savedParentId = updated.parentFormationId;
@@ -454,6 +566,7 @@ export function App() {
           name: savedName,
           players: savedPlayers,
           bench: savedBench,
+          fluidFormationEnabled: savedFluid,
           teamTactics: savedTactics,
           version: savedVersion,
           parentFormationId: savedParentId,
@@ -483,6 +596,7 @@ export function App() {
     bench,
     currentFormationKey,
     customFormations,
+    fluidEnabled,
     isCustomSelected,
     pendingPositionSave,
     players,
@@ -490,31 +604,6 @@ export function App() {
     showToast,
     teamTactics,
   ]);
-
-  const handleToggleSkill = useCallback(
-    (skillName: string) => {
-      const target = players.find((p) => p.id === selectedPlayerId);
-      if (!target) return;
-
-      const alreadyAssigned = target.skills.includes(skillName);
-      if (!alreadyAssigned && target.skills.length >= MAX_SKILLS_PER_PLAYER) {
-        showToast(`Maximum ${MAX_SKILLS_PER_PLAYER} skills per player`);
-        return;
-      }
-
-      setPlayers((prev) =>
-        prev.map((player) => {
-          if (player.id !== selectedPlayerId) return player;
-          const nextSkills = alreadyAssigned
-            ? player.skills.filter((s) => s !== skillName)
-            : [...player.skills, skillName];
-          return { ...player, skills: nextSkills };
-        })
-      );
-      setIsDirty(true);
-    },
-    [players, selectedPlayerId, showToast]
-  );
 
   const handleToggleInstruction = useCallback(
     (instructionName: string) => {
@@ -572,17 +661,21 @@ export function App() {
       let savedParentId: string | null = null;
       let savedNotes = '';
 
+      let savedFluid = fluidEnabled;
+
       try {
         const saved = await createCustomFormation({
           name,
           players: snapshot,
           bench: benchSnapshot,
+          fluidFormationEnabled: fluidEnabled,
           teamTactics: effectiveTactics,
         });
         key = saved.id;
         savedName = saved.name;
         savedPlayers = saved.players;
         savedBench = saved.bench ?? benchSnapshot;
+        savedFluid = Boolean(saved.fluidFormationEnabled);
         savedTactics = saved.teamTactics;
         savedVersion = saved.version;
         savedParentId = saved.parentFormationId;
@@ -601,6 +694,7 @@ export function App() {
           name: savedName,
           players: savedPlayers,
           bench: savedBench,
+          fluidFormationEnabled: savedFluid,
           teamTactics: savedTactics,
           version: savedVersion,
           parentFormationId: savedParentId,
@@ -614,7 +708,7 @@ export function App() {
       setIsSaveModalOpen(false);
       showToast(`Saved "${savedName}"`);
     },
-    [bench, customFormations, loadFormation, players, showToast, teamTactics]
+    [bench, customFormations, fluidEnabled, loadFormation, players, showToast, teamTactics]
   );
 
   const handleCloneTargetFormation = useCallback(
@@ -627,6 +721,7 @@ export function App() {
             name: cloned.name,
             players: cloned.players,
             bench: cloned.bench ?? [],
+            fluidFormationEnabled: Boolean(cloned.fluidFormationEnabled),
             teamTactics: cloned.teamTactics,
             version: cloned.version,
             parentFormationId: cloned.parentFormationId,
@@ -669,6 +764,7 @@ export function App() {
           notes,
           players: clonePlayers(players),
           bench: cloneBench(bench),
+          fluidFormationEnabled: fluidEnabled,
           teamTactics,
         });
         setBlocks((prev) => [created, ...prev]);
@@ -683,7 +779,16 @@ export function App() {
         showToast('Backend connection required to start tracked 10-match tests');
       }
     },
-    [activeFormationName, bench, currentFormationKey, isCustomSelected, players, showToast, teamTactics]
+    [
+      activeFormationName,
+      bench,
+      currentFormationKey,
+      fluidEnabled,
+      isCustomSelected,
+      players,
+      showToast,
+      teamTactics,
+    ]
   );
 
   const handleConfirmMergeExperiment = useCallback(
@@ -699,6 +804,7 @@ export function App() {
               name: activeFormationName,
               players: nextPlayers,
               bench: nextBench,
+              fluidFormationEnabled: fluidEnabled,
               teamTactics,
             });
             const nextCustom: FormationMap = {
@@ -707,6 +813,7 @@ export function App() {
                 name: updatedForm.name,
                 players: updatedForm.players,
                 bench: updatedForm.bench ?? nextBench,
+                fluidFormationEnabled: Boolean(updatedForm.fluidFormationEnabled),
                 teamTactics: updatedForm.teamTactics,
                 version: updatedForm.version,
                 parentFormationId: updatedForm.parentFormationId,
@@ -728,6 +835,7 @@ export function App() {
           formationName: activeFormationName,
           players: nextPlayers,
           bench: nextBench,
+          fluidFormationEnabled: fluidEnabled,
           teamTactics,
         });
         setBlocks((prev) =>
@@ -756,6 +864,7 @@ export function App() {
       bench,
       currentFormationKey,
       customFormations,
+      fluidEnabled,
       isCustomSelected,
       players,
       showToast,
@@ -808,12 +917,12 @@ export function App() {
         <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)_288px] xl:grid-cols-[312px_minmax(0,1fr)_304px] gap-gutter-md xl:gap-gutter-lg items-stretch">
           <SkillSidebar
             selectedPlayer={selectedPlayer}
-            activeSkillFilter={activeSkillFilter}
+            fluidEnabled={fluidEnabled}
+            fluidPhase={fluidPhase}
             teamTactics={teamTactics}
             onOpenPlayerPicker={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
             onChangePlayerRole={handleChangePlayerRole}
-            onChangeSkillFilter={setActiveSkillFilter}
-            onToggleSkill={handleToggleSkill}
+            onUpdatePlayerRating={handleUpdatePlayerRating}
             onToggleInstruction={handleToggleInstruction}
             onChangeTeamTactics={handleChangeTeamTactics}
           />
@@ -824,18 +933,17 @@ export function App() {
               players={players}
               selectedPlayerId={selectedPlayer.id}
               draggingPlayerId={draggingPlayerId}
+              pitchMode={pitchMode}
+              fluidEnabled={fluidEnabled}
+              fluidPhase={fluidPhase}
+              onChangePitchMode={setPitchMode}
+              onToggleFluid={handleToggleFluid}
+              onSelectFluidPhase={setFluidPhase}
               onSelectPlayer={handleSelectPlayer}
               onDragStart={handleDragStart}
               onMovePlayer={handleMovePlayer}
               onPlayerDragEnd={handlePlayerDragEnd}
               onRequestAssignPlayer={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
-            />
-            <MatchdayBenchStrip
-              bench={bench}
-              selectedStarter={selectedPlayer}
-              onClickBenchSlot={(benchSlot) => setPickerTarget({ kind: 'bench', benchSlot })}
-              onSwapWithStarter={handleSwapBenchWithSelectedStarter}
-              onClearBenchSlot={handleClearBenchSlot}
             />
           </section>
 
@@ -846,15 +954,19 @@ export function App() {
             isDirty={isDirty}
             selectedPlayer={selectedPlayer}
             pendingPositionSave={pendingPositionSave}
-            totalPlayers={players.length}
+            fluidEnabled={fluidEnabled}
+            fluidPhase={fluidPhase}
+            bench={bench}
             experimentCount={blocks.length}
             teamTactics={teamTactics}
-            breakdown={tacticalBreakdown}
             onChangePlayerRole={handleChangePlayerRole}
             onSavePosition={handleSavePosition}
             onCloneVersion={handleCloneVersion}
             onStartExperiment={() => setIsStartExperimentModalOpen(true)}
             onOpenMergeExperiment={() => setIsMergeExperimentModalOpen(true)}
+            onClickBenchSlot={(benchSlot) => setPickerTarget({ kind: 'bench', benchSlot })}
+            onSwapWithStarter={handleSwapBenchWithSelectedStarter}
+            onClearBenchSlot={handleClearBenchSlot}
           />
         </main>
       )}

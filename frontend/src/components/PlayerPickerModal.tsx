@@ -1,38 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
 import {
   createCustomPlayer,
-  extractPlayerCardFromImage,
+  deleteCustomPlayer,
   fetchPlayers,
+  resolvePlayerImageUrl,
+  updateCustomPlayer,
+  uploadPlayerCardImage,
 } from '../api/playersApi';
+import {
+  PLAYER_ATTACKING_PLAYSTYLES,
+  PLAYER_DEFENDING_PLAYSTYLES,
+} from '../data/tacticsCatalog';
 import { normalizeRoleCode } from '../data/zones';
 import type { AssignedPlayerRef, PlayerCatalogRecord } from '../types/formation';
 
-const EFOOTBALL_PLAYSTYLES = [
-  'Goal Poacher',
-  'Deep-lying Forward',
-  'Fox in the Box',
-  'Target Man',
-  'Prolific Winger',
-  'Roaming Flank',
-  'Cross Specialist',
-  'Creative Playmaker',
-  'Hole Player',
-  'Classic No. 10',
-  'Box-to-Box',
-  'Orchestrator',
-  'The Destroyer',
-  'Anchor Man',
-  'Build Up',
-  'Extra Frontman',
-  'Offensive Full-back',
-  'Defensive Full-back',
-  'Full-back Finisher',
-  'Attacking Full-back',
-  'Offensive Goalkeeper',
-  'Defensive Goalkeeper',
-] as const;
+interface PlayerPickerModalProps {
+  isOpen: boolean;
+  slotTitle: string;
+  targetPositionCode: string;
+  currentAssigned?: AssignedPlayerRef;
+  assignedIdsInSquad: Set<string>;
+  onClose: () => void;
+  onSelectPlayer: (player: PlayerCatalogRecord) => void;
+  onClearSlot: () => void;
+}
 
-const EFOOTBALL_POSITIONS = [
+const POSITION_FILTER_CHIPS = [
+  'ALL',
   'GK',
   'CB',
   'LB',
@@ -48,15 +42,61 @@ const EFOOTBALL_POSITIONS = [
   'CF',
 ] as const;
 
-interface PlayerPickerModalProps {
-  isOpen: boolean;
-  slotTitle: string;
-  targetPositionCode: string;
-  currentAssigned?: AssignedPlayerRef;
-  assignedIdsInSquad: Set<string>;
-  onClose: () => void;
-  onSelectPlayer: (player: PlayerCatalogRecord, applySkills: boolean) => void;
-  onClearSlot: () => void;
+interface ZonePositionCell {
+  code: string;
+  zoneLabel: string;
+}
+
+const PITCH_ZONE_ROWS: readonly {
+  rowLabel: string;
+  items: readonly ZonePositionCell[];
+}[] = [
+  {
+    rowLabel: 'Final Third / Forward Line',
+    items: [
+      { code: 'LWF', zoneLabel: 'Z12 Left Wing' },
+      { code: 'SS', zoneLabel: 'Z18/Z19/Z20' },
+      { code: 'CF', zoneLabel: 'Z20 Striker' },
+      { code: 'RWF', zoneLabel: 'Z17 Right Wing' },
+    ],
+  },
+  {
+    rowLabel: 'Advanced Midfield & Flanks',
+    items: [
+      { code: 'LMF', zoneLabel: 'Z5/Z11 Wide L' },
+      { code: 'AMF', zoneLabel: 'Z13/Z14/Z15' },
+      { code: 'CMF', zoneLabel: 'Z6/8/13/15' },
+      { code: 'RMF', zoneLabel: 'Z10/Z16 Wide R' },
+    ],
+  },
+  {
+    rowLabel: 'Build-Up Pivot & Fullbacks',
+    items: [
+      { code: 'LB', zoneLabel: 'Z1/Z4/Z5 L-Back' },
+      { code: 'DMF', zoneLabel: 'Z6/Z7/Z8 Pivot' },
+      { code: 'RB', zoneLabel: 'Z3/Z9/Z10 R-Back' },
+    ],
+  },
+  {
+    rowLabel: 'Box Defence & Goalkeeper',
+    items: [
+      { code: 'CB', zoneLabel: 'Z2 Central CB' },
+      { code: 'GK', zoneLabel: 'Box GK' },
+    ],
+  },
+];
+
+const CARD_TYPE_OPTIONS = [
+  'Show Time',
+  'Epic',
+  'Big Time',
+  'Highlight / Featured',
+  'POTW',
+  'Standard',
+];
+
+function isPresetValue(val: string, list: readonly string[]): boolean {
+  return val === '' || list.includes(val);
 }
 
 export function PlayerPickerModal({
@@ -69,482 +109,837 @@ export function PlayerPickerModal({
   onSelectPlayer,
   onClearSlot,
 }: PlayerPickerModalProps) {
-  const canonicalTargetPos = normalizeRoleCode(targetPositionCode) || 'CMF';
   const [query, setQuery] = useState('');
-  const [posFilter, setPosFilter] = useState<string>(canonicalTargetPos);
+  const [posFilter, setPosFilter] = useState<string>('ALL');
   const [players, setPlayers] = useState<PlayerCatalogRecord[]>([]);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [applySkills, setApplySkills] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Custom Card + Gemini Screenshot Scanner state
-  const [showCustomForm, setShowCustomForm] = useState(false);
-  const [scanningCard, setScanningCard] = useState(false);
-  const [savingCustom, setSavingCustom] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customPos, setCustomPos] = useState(canonicalTargetPos);
-  const [customPlayable, setCustomPlayable] = useState(canonicalTargetPos);
-  const [customPlaystyle, setCustomPlaystyle] = useState<string>('Box-to-Box');
-  const [customOvr, setCustomOvr] = useState('88');
-  const [customCardType, setCustomCardType] = useState('Standard');
-  const [customClub, setCustomClub] = useState('');
-  const [customSkills, setCustomSkills] = useState('');
+  // Add / Edit form state
+  const [mode, setMode] = useState<'browse' | 'form'>('browse');
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
+  const [formName, setFormName] = useState('');
+  const [formRating, setFormRating] = useState<string>('99');
+  const [formClub, setFormClub] = useState('');
+  const [formCardType, setFormCardType] = useState('Show Time');
+  const [formNaturalPos, setFormNaturalPos] = useState('RB');
+  const [formPlayablePos, setFormPlayablePos] = useState<string[]>(['RB']);
+  const [formAttackingStyle, setFormAttackingStyle] = useState('Full-back Finisher');
+  const [formAttackingCustomMode, setFormAttackingCustomMode] = useState(false);
+  const [formDefendingStyle, setFormDefendingStyle] = useState('Attacking Full-back');
+  const [formDefendingCustomMode, setFormDefendingCustomMode] = useState(false);
+  const [formImageFile, setFormImageFile] = useState<File | null>(null);
+  const [formImagePreview, setFormImagePreview] = useState<string | null>(null);
+  const [savingForm, setSavingForm] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const scanFileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setQuery('');
-    setPosFilter(canonicalTargetPos);
-    setShowCustomForm(false);
-    setErrorMsg(null);
-    setCustomPos(canonicalTargetPos);
-    setCustomPlayable(canonicalTargetPos);
-
-    const frame = requestAnimationFrame(() => {
-      searchInputRef.current?.focus();
-    });
-    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [canonicalTargetPos, isOpen, onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      setErrorMsg(null);
-      fetchPlayers({
-        q: query,
-        position: posFilter,
+  const loadPlayers = async (qVal: string, posVal: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await fetchPlayers({
+        q: qVal.trim() || undefined,
+        position: posVal !== 'ALL' ? posVal : undefined,
         limit: 80,
-      })
-        .then((res) => {
-          if (active) setPlayers(res);
-        })
-        .catch((err) => {
-          if (active) {
-            setErrorMsg(
-              err instanceof Error ? err.message : 'Unable to query player database right now'
-            );
-          }
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 120);
+      });
+      setPlayers(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load player database');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setMode('browse');
+    setEditingPlayerId(null);
+    const defaultPos =
+      targetPositionCode && targetPositionCode !== 'ALL'
+        ? normalizeRoleCode(targetPositionCode)
+        : 'ALL';
+    setPosFilter(defaultPos === 'ALL' ? 'ALL' : 'ALL');
+    void loadPlayers('', 'ALL');
+  }, [isOpen, targetPositionCode]);
+
+  useEffect(() => {
     return () => {
-      active = false;
-      clearTimeout(timer);
+      if (formImagePreview && formImagePreview.startsWith('blob:')) {
+        URL.revokeObjectURL(formImagePreview);
+      }
     };
-  }, [isOpen, posFilter, query]);
+  }, [formImagePreview]);
+
+  useEffect(() => {
+    if (!isOpen || mode !== 'browse') return;
+    const handle = window.setTimeout(() => {
+      void loadPlayers(query, posFilter);
+    }, 180);
+    return () => window.clearTimeout(handle);
+  }, [isOpen, mode, posFilter, query]);
 
   if (!isOpen) return null;
 
-  const handleScanCardFile = async (file: File) => {
-    setScanningCard(true);
-    setErrorMsg(null);
-    try {
-      const res = await extractPlayerCardFromImage(file);
-      const ex = res.extracted;
-      setCustomName(ex.name);
-      setCustomPos(ex.naturalPosition || canonicalTargetPos);
-      setCustomPlayable((ex.playablePositions ?? [ex.naturalPosition]).join(', '));
-      setCustomPlaystyle(ex.playerPlaystyle || 'Box-to-Box');
-      setCustomOvr(String(ex.overallRating || 88));
-      setCustomCardType(ex.cardType || 'Standard');
-      setCustomClub(ex.club || '');
-      setCustomSkills((ex.skills ?? []).join(', '));
-      setShowCustomForm(true);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to read player card image');
-    } finally {
-      setScanningCard(false);
-    }
+  const resetFormForCreate = () => {
+    const initialPos =
+      targetPositionCode && targetPositionCode !== 'ALL'
+        ? normalizeRoleCode(targetPositionCode)
+        : 'CMF';
+    setEditingPlayerId(null);
+    setFormName('');
+    setFormRating('99');
+    setFormClub('');
+    setFormCardType('Show Time');
+    setFormNaturalPos(initialPos);
+    setFormPlayablePos([initialPos]);
+    setFormAttackingStyle('Box-to-Box');
+    setFormAttackingCustomMode(false);
+    setFormDefendingStyle('Balanced');
+    setFormDefendingCustomMode(false);
+    setFormImageFile(null);
+    setFormImagePreview(null);
+    setError(null);
+    setMode('form');
   };
 
-  const handleSaveCustomAndAssign = async () => {
-    if (!customName.trim()) {
-      setErrorMsg('Enter player name before saving');
+  const openFormForEdit = (record: PlayerCatalogRecord) => {
+    const nat = normalizeRoleCode(record.naturalPosition || 'CMF');
+    const playable =
+      record.playablePositions.length > 0 ? [...record.playablePositions] : [nat];
+    if (!playable.includes(nat)) playable.unshift(nat);
+    const atk = record.attackingPlaystyle || record.playerPlaystyle || '';
+    const def = record.defendingPlaystyle || '';
+
+    setEditingPlayerId(record.id);
+    setFormName(record.name);
+    setFormRating(String(record.overallRating ?? 85));
+    setFormClub(record.club || '');
+    setFormCardType(record.cardType || 'Standard');
+    setFormNaturalPos(nat);
+    setFormPlayablePos(playable);
+    setFormAttackingStyle(atk);
+    setFormAttackingCustomMode(!isPresetValue(atk, PLAYER_ATTACKING_PLAYSTYLES));
+    setFormDefendingStyle(def);
+    setFormDefendingCustomMode(!isPresetValue(def, PLAYER_DEFENDING_PLAYSTYLES));
+    setFormImageFile(null);
+    setFormImagePreview(resolvePlayerImageUrl(record.imageUrl) ?? null);
+    setError(null);
+    setMode('form');
+  };
+
+  const handleToggleZonePosition = (code: string) => {
+    setFormPlayablePos((prev) => {
+      const exists = prev.includes(code);
+      if (exists) {
+        if (prev.length === 1) return prev; // Keep at least one position
+        const next = prev.filter((item) => item !== code);
+        if (formNaturalPos === code) {
+          setFormNaturalPos(next[0]);
+        }
+        return next;
+      }
+      return [...prev, code];
+    });
+  };
+
+  const handleSelectNaturalPos = (code: string) => {
+    setFormNaturalPos(code);
+    setFormPlayablePos((prev) => (prev.includes(code) ? prev : [code, ...prev]));
+  };
+
+  const handlePickImage = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (formImagePreview && formImagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(formImagePreview);
+    }
+    setFormImageFile(file);
+    setFormImagePreview(URL.createObjectURL(file));
+    event.target.value = '';
+  };
+
+  const handleSubmitPlayerForm = async (e: FormEvent, assignImmediately: boolean) => {
+    e.preventDefault();
+    if (!formName.trim()) {
+      setError('Player name is required');
       return;
     }
-    setSavingCustom(true);
-    setErrorMsg(null);
+
+    const numericRating = Math.max(40, Math.min(120, Math.round(Number(formRating) || 85)));
+    const ensuredPlayable = formPlayablePos.includes(formNaturalPos)
+      ? formPlayablePos
+      : [formNaturalPos, ...formPlayablePos];
+
+    setSavingForm(true);
+    setError(null);
+
     try {
-      const created = await createCustomPlayer({
-        name: customName.trim(),
-        naturalPosition: customPos,
-        playablePositions: customPlayable
-          .split(/[,\s/]+/)
-          .map((s) => s.trim().toUpperCase())
-          .filter(Boolean),
-        playerPlaystyle: customPlaystyle,
-        overallRating: Math.max(40, Math.min(120, Number(customOvr) || 88)),
-        cardType: customCardType,
-        club: customClub.trim(),
-        skills: customSkills
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .slice(0, 10),
-      });
-      onSelectPlayer(created, applySkills);
+      const payload = {
+        name: formName.trim(),
+        naturalPosition: formNaturalPos,
+        playablePositions: ensuredPlayable,
+        playerPlaystyle: formAttackingStyle.trim(),
+        attackingPlaystyle: formAttackingStyle.trim(),
+        defendingPlaystyle: formDefendingStyle.trim(),
+        overallRating: numericRating,
+        cardType: formCardType.trim() || 'Standard',
+        club: formClub.trim(),
+      };
+
+      let saved = editingPlayerId
+        ? await updateCustomPlayer(editingPlayerId, payload)
+        : await createCustomPlayer(payload);
+
+      if (formImageFile) {
+        saved = await uploadPlayerCardImage(saved.id, formImageFile);
+      }
+
+      if (assignImmediately) {
+        onSelectPlayer(saved);
+      } else {
+        setMode('browse');
+        await loadPlayers(query, posFilter);
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to save custom player card');
+      setError(err instanceof Error ? err.message : 'Unable to save player card');
     } finally {
-      setSavingCustom(false);
+      setSavingForm(false);
     }
   };
 
-  const pesdbUrl = `https://pesdb.net/efootball/${query.trim() ? `?name=${encodeURIComponent(query.trim())}` : ''}`;
+  const handleDeleteRecord = async (record: PlayerCatalogRecord) => {
+    setDeletingId(record.id);
+    setError(null);
+    try {
+      await deleteCustomPlayer(record.id);
+      setPlayers((prev) => prev.filter((item) => item.id !== record.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete player');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const targetHint =
+    targetPositionCode && targetPositionCode !== 'ALL'
+      ? `Target slot: ${normalizeRoleCode(targetPositionCode)}`
+      : 'All positions';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-dark-surface-container-lowest/85 flex items-center justify-center p-page-margin"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="player-picker-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      aria-label={`Assign player for ${slotTitle}`}
     >
-      <div className="bg-dark-surface-container border border-dark-outline-variant rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
-        <header className="px-gutter-xl py-gutter-md border-b border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-col">
-            <h2 id="player-picker-title" className="font-headline text-headline-md text-dark-on-surface">
-              Assign Player · {slotTitle}
+      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col bg-dark-surface-container-low border border-dark-outline-variant rounded-lg shadow-2xl overflow-hidden">
+        {/* Modal Header */}
+        <header className="px-5 py-3.5 border-b border-dark-outline-variant flex items-center justify-between gap-3 shrink-0">
+          <div>
+            <h2 className="font-headline text-title-md text-dark-on-surface">
+              {mode === 'form'
+                ? editingPlayerId
+                  ? `Edit Player Card`
+                  : `Add Player Card (eFHUB / Manual)`
+                : `Select Player · ${slotTitle}`}
             </h2>
-            <span className="font-mono text-[11px] text-dark-on-surface-variant">
-              Search PitchLab eFootball DB (or scan any PESDB / eFHUB / eFootball screenshot)
-            </span>
+            <p className="font-body text-body-sm text-dark-on-surface-variant">
+              {mode === 'form'
+                ? 'Store eFHUB photo, squad OVR rating, Attacking & Defending playstyles, and playable pitch zones.'
+                : `${targetHint} · Search your saved squad database or add a new card manually.`}
+            </p>
           </div>
-
           <div className="flex items-center gap-2">
-            {currentAssigned && (
+            {currentAssigned && mode === 'browse' && (
               <button
                 type="button"
                 onClick={onClearSlot}
-                className="px-2.5 py-1 rounded bg-dark-tertiary-container/40 border border-dark-tertiary/40 font-label text-[11px] text-dark-tertiary hover:opacity-90"
+                className="px-2.5 py-1.5 rounded border border-rose-500/40 bg-rose-500/10 text-rose-300 font-label text-label-sm hover:bg-rose-500/20"
               >
-                Clear ({currentAssigned.name})
+                Clear Slot
               </button>
             )}
             <button
               type="button"
-              aria-label="Close modal"
               onClick={onClose}
-              className="inline-flex items-center justify-center w-8 h-8 rounded bg-dark-surface-container-high text-dark-on-surface-variant hover:text-dark-on-surface"
+              className="p-1.5 rounded text-dark-on-surface-variant hover:text-dark-on-surface hover:bg-dark-surface-bright"
+              aria-label="Close player picker"
             >
-              <span className="material-symbols-outlined text-title-sm" aria-hidden="true">
-                close
-              </span>
+              <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
           </div>
         </header>
 
-        {/* Search Controls & PESDB / Card Scan Toolbar */}
-        <div className="px-gutter-xl py-gutter-md bg-dark-surface-dim border-b border-dark-outline-variant flex flex-col gap-3 shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[220px]">
-              <span
-                className="material-symbols-outlined text-[18px] text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              >
-                search
-              </span>
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search player name, club, or playstyle (e.g. Cancelo, Kante, Orchestrator)..."
-                className="w-full pl-9 pr-3 py-2 rounded-lg bg-dark-surface-container-high border border-dark-outline-variant font-body text-body-md text-dark-on-surface focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
-              />
-            </div>
-
-            <a
-              href={pesdbUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-dark-surface-container border border-dark-outline-variant font-label text-label-sm text-dark-on-surface hover:border-dark-primary/60"
-            >
-              <span>PESDB.net</span>
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                open_in_new
-              </span>
-            </a>
-
-            <input
-              ref={scanFileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleScanCardFile(file);
-                e.target.value = '';
+        {/* Action Strip */}
+        <div className="px-5 py-2.5 bg-dark-surface-dim border-b border-dark-outline-variant flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setMode('browse');
               }}
-            />
-            <button
-              type="button"
-              disabled={scanningCard}
-              onClick={() => scanFileRef.current?.click()}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container font-label text-label-sm font-semibold disabled:opacity-50"
+              className={`px-3 py-1 rounded-full font-label text-label-sm transition-colors ${
+                mode === 'browse'
+                  ? 'bg-dark-primary text-dark-on-primary font-semibold'
+                  : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
+              }`}
             >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                document_scanner
-              </span>
-              <span>{scanningCard ? 'Scanning...' : 'Scan Card'}</span>
+              My Player DB ({players.length})
             </button>
-
             <button
               type="button"
-              onClick={() => setShowCustomForm((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-dark-primary-container border border-dark-primary/40 text-dark-on-primary-container font-label text-label-sm font-semibold"
+              onClick={resetFormForCreate}
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label text-label-sm transition-colors ${
+                mode === 'form' && !editingPlayerId
+                  ? 'bg-dark-primary text-dark-on-primary font-semibold'
+                  : 'bg-dark-primary-container border border-dark-primary/40 text-dark-on-primary-container hover:bg-dark-primary hover:text-dark-on-primary'
+              }`}
             >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                person_add
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                add_photo_alternate
               </span>
-              <span>{showCustomForm ? 'Hide Custom Form' : '+ Custom Card'}</span>
+              <span>+ Add Player Card</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {[canonicalTargetPos, 'ALL', ...EFOOTBALL_POSITIONS.filter((p) => p !== canonicalTargetPos)].map(
-                (pos) => {
+          {currentAssigned && (
+            <span className="font-mono text-[11px] text-dark-on-surface-variant truncate max-w-[260px]">
+              Current: <strong className="text-dark-primary">{currentAssigned.name}</strong>
+              {currentAssigned.overallRating ? ` (${currentAssigned.overallRating})` : ''}
+            </span>
+          )}
+        </div>
+
+        {error && (
+          <div className="mx-5 mt-3 rounded border border-rose-500/40 bg-rose-950/35 px-3 py-2 font-body text-body-sm text-rose-200">
+            {error}
+          </div>
+        )}
+
+        {/* Mode: Manual Add / Edit Player Form */}
+        {mode === 'form' ? (
+          <form
+            onSubmit={(e) => void handleSubmitPlayerForm(e, true)}
+            className="p-5 overflow-y-auto skills-scrollbar flex flex-col gap-4"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-[170px_minmax(0,1fr)] gap-4">
+              {/* Left Column: Image Upload & Preview */}
+              <div className="flex flex-col items-center gap-2.5 bg-dark-surface-container border border-dark-outline-variant rounded-md p-3">
+                <div className="w-[120px] h-[160px] rounded-md overflow-hidden border border-dark-outline-variant bg-dark-surface-dim flex items-center justify-center relative">
+                  {formImagePreview ? (
+                    <img
+                      src={formImagePreview}
+                      alt={formName || 'Player card preview'}
+                      className="w-full h-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-1 text-center px-2">
+                      <span
+                        className="material-symbols-outlined text-3xl text-dark-primary/75"
+                        aria-hidden="true"
+                      >
+                        add_a_photo
+                      </span>
+                      <span className="font-mono text-[10px] text-dark-on-surface-variant">
+                        Upload eFHUB Card Photo
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <label className="w-full cursor-pointer inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded bg-dark-primary-container border border-dark-primary/40 text-dark-on-primary-container font-label text-label-sm font-semibold hover:bg-dark-primary hover:text-dark-on-primary transition-colors">
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    upload
+                  </span>
+                  <span>{formImagePreview ? 'Change Photo' : 'Choose Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePickImage}
+                    className="hidden"
+                  />
+                </label>
+
+                {formImagePreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormImageFile(null);
+                      setFormImagePreview(null);
+                    }}
+                    className="font-label text-[11px] text-dark-on-surface-variant hover:text-rose-300"
+                  >
+                    Clear preview
+                  </button>
+                )}
+              </div>
+
+              {/* Right Column: Basic Info + Attacking/Defending Playstyles */}
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_120px] gap-3">
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Player Name *
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      placeholder="e.g. Joao Cancelo"
+                      className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Squad Rating *
+                    </span>
+                    <input
+                      type="number"
+                      min={40}
+                      max={120}
+                      required
+                      value={formRating}
+                      onChange={(e) => setFormRating(e.target.value)}
+                      className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2 font-mono text-body-sm font-bold text-dark-primary focus:border-dark-primary"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Attacking Playstyle */}
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-label text-label-sm text-rose-300 uppercase">
+                        Attacking Playstyle
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFormAttackingCustomMode((v) => !v)}
+                        className="font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary underline"
+                      >
+                        {formAttackingCustomMode ? 'Use presets' : 'Custom text'}
+                      </button>
+                    </div>
+                    {formAttackingCustomMode ? (
+                      <input
+                        type="text"
+                        value={formAttackingStyle}
+                        onChange={(e) => setFormAttackingStyle(e.target.value)}
+                        placeholder="Enter attacking playstyle"
+                        className="bg-dark-surface-container border border-rose-500/40 rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                      />
+                    ) : (
+                      <select
+                        value={formAttackingStyle}
+                        onChange={(e) => setFormAttackingStyle(e.target.value)}
+                        className="bg-dark-surface-container border border-rose-500/40 rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                      >
+                        {PLAYER_ATTACKING_PLAYSTYLES.map((style) => (
+                          <option key={style} value={style}>
+                            {style}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  {/* Defending Playstyle */}
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-label text-label-sm text-blue-300 uppercase">
+                        Defending Playstyle
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFormDefendingCustomMode((v) => !v)}
+                        className="font-label text-[10px] text-dark-on-surface-variant hover:text-dark-primary underline"
+                      >
+                        {formDefendingCustomMode ? 'Use presets' : 'Custom text'}
+                      </button>
+                    </div>
+                    {formDefendingCustomMode ? (
+                      <input
+                        type="text"
+                        value={formDefendingStyle}
+                        onChange={(e) => setFormDefendingStyle(e.target.value)}
+                        placeholder="Enter defending playstyle"
+                        className="bg-dark-surface-container border border-blue-500/40 rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                      />
+                    ) : (
+                      <select
+                        value={formDefendingStyle}
+                        onChange={(e) => setFormDefendingStyle(e.target.value)}
+                        className="bg-dark-surface-container border border-blue-500/40 rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                      >
+                        {PLAYER_DEFENDING_PLAYSTYLES.map((style) => (
+                          <option key={style} value={style}>
+                            {style}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Club / Card Note
+                    </span>
+                    <input
+                      type="text"
+                      value={formClub}
+                      onChange={(e) => setFormClub(e.target.value)}
+                      placeholder="e.g. FC Barcelona"
+                      className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                    />
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Card Tier
+                    </span>
+                    <select
+                      value={formCardType}
+                      onChange={(e) => setFormCardType(e.target.value)}
+                      className="bg-dark-surface-container border border-dark-outline-variant rounded px-3 py-2 font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                    >
+                      {CARD_TYPE_OPTIONS.map((ct) => (
+                        <option key={ct} value={ct}>
+                          {ct}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Zone-Based Playable Positions Selector */}
+            <div className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-3.5 flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-label text-label-sm text-dark-on-surface uppercase">
+                    Playable Positions (Select from Pitch Zones)
+                  </span>
+                  <p className="font-body text-[11px] text-dark-on-surface-variant">
+                    Click zones to toggle where this player can play (e.g. RB, LMF, CMF).
+                  </p>
+                </div>
+
+                <label className="flex items-center gap-2">
+                  <span className="font-label text-[11px] text-dark-secondary uppercase">
+                    Natural Pos:
+                  </span>
+                  <select
+                    value={formNaturalPos}
+                    onChange={(e) => handleSelectNaturalPos(e.target.value)}
+                    className="bg-dark-surface-dim border border-dark-primary/50 rounded px-2 py-1 font-mono text-xs font-bold text-dark-primary"
+                  >
+                    {POSITION_FILTER_CHIPS.filter((p) => p !== 'ALL').map((pos) => (
+                      <option key={pos} value={pos}>
+                        {pos}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="rounded border border-emerald-500/25 bg-[#0A1E15] p-3 flex flex-col gap-2">
+                {PITCH_ZONE_ROWS.map((row) => (
+                  <div key={row.rowLabel} className="flex flex-col gap-1">
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-emerald-300/70">
+                      {row.rowLabel}
+                    </span>
+                    <div
+                      className="grid gap-1.5"
+                      style={{
+                        gridTemplateColumns: `repeat(${row.items.length}, minmax(0, 1fr))`,
+                      }}
+                    >
+                      {row.items.map((cell) => {
+                        const isSelected = formPlayablePos.includes(cell.code);
+                        const isNatural = formNaturalPos === cell.code;
+                        return (
+                          <button
+                            key={cell.code}
+                            type="button"
+                            onClick={() => handleToggleZonePosition(cell.code)}
+                            className={`rounded px-2 py-1.5 border text-left transition-all flex flex-col gap-0.5 ${
+                              isSelected
+                                ? isNatural
+                                  ? 'bg-dark-primary text-dark-on-primary border-dark-primary shadow-sm'
+                                  : 'bg-[#123826] text-dark-on-surface border-dark-primary/80'
+                                : 'bg-dark-surface-dim/80 text-dark-on-surface-variant border-dark-outline-variant hover:border-dark-primary/45'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-headline text-xs font-bold">
+                                {cell.code}
+                              </span>
+                              {isNatural && (
+                                <span className="font-mono text-[9px] font-bold uppercase px-1 rounded bg-black/20">
+                                  Nat
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`font-mono text-[9px] truncate ${
+                                isSelected
+                                  ? isNatural
+                                    ? 'text-dark-on-primary/80'
+                                    : 'text-emerald-200/80'
+                                  : 'text-dark-on-surface-variant/75'
+                              }`}
+                            >
+                              {cell.zoneLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setMode('browse')}
+                className="px-4 py-2 rounded border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm hover:text-dark-on-surface"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingForm}
+                onClick={(e) => void handleSubmitPlayerForm(e, false)}
+                className="px-4 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm font-semibold hover:bg-dark-surface-bright disabled:opacity-50"
+              >
+                {savingForm ? 'Saving...' : 'Save to DB Only'}
+              </button>
+              <button
+                type="submit"
+                disabled={savingForm}
+                className="px-4 py-2 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90 disabled:opacity-50"
+              >
+                {savingForm
+                  ? 'Saving...'
+                  : editingPlayerId
+                    ? 'Save Changes & Assign'
+                    : 'Save & Assign to Slot'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          /* Mode: Search / Browse Stored Players */
+          <div className="flex flex-col flex-1 min-h-0">
+            {/* Search + Position Filter */}
+            <div className="p-4 border-b border-dark-outline-variant flex flex-col gap-2.5 shrink-0">
+              <div className="relative">
+                <span
+                  className="material-symbols-outlined text-[18px] text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                >
+                  search
+                </span>
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search saved players by name, playstyle, or club..."
+                  className="w-full pl-9 pr-3 py-2 rounded bg-dark-surface-container border border-dark-outline-variant font-body text-body-sm text-dark-on-surface focus:border-dark-primary"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {POSITION_FILTER_CHIPS.map((pos) => {
                   const active = posFilter === pos;
                   return (
                     <button
                       key={pos}
                       type="button"
                       onClick={() => setPosFilter(pos)}
-                      className={`px-2 py-0.5 rounded font-mono text-[11px] transition-colors ${
+                      className={`px-2 py-0.5 rounded font-mono text-[10px] transition-colors ${
                         active
                           ? 'bg-dark-primary text-dark-on-primary font-bold'
                           : 'bg-dark-surface-container border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-on-surface'
                       }`}
                     >
-                      {pos === canonicalTargetPos && pos !== 'ALL' ? `${pos} (Slot)` : pos}
+                      {pos}
                     </button>
                   );
-                }
+                })}
+              </div>
+            </div>
+
+            {/* Player List */}
+            <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2 skills-scrollbar min-h-[260px]">
+              {loading && (
+                <p className="text-center py-6 font-body text-body-sm text-dark-on-surface-variant">
+                  Loading player cards...
+                </p>
               )}
-            </div>
 
-            <label className="inline-flex items-center gap-1.5 text-[11px] font-body text-dark-on-surface-variant cursor-pointer">
-              <input
-                type="checkbox"
-                checked={applySkills}
-                onChange={(e) => setApplySkills(e.target.checked)}
-                className="accent-[#1AE885]"
-              />
-              <span>Auto-sync player skills to slot</span>
-            </label>
-          </div>
-        </div>
-
-        {errorMsg && (
-          <div className="mx-gutter-xl mt-2 px-3 py-2 rounded bg-dark-tertiary-container/40 border border-dark-tertiary text-dark-tertiary font-body text-body-sm shrink-0">
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Custom / Scanned Player Form */}
-        {showCustomForm && (
-          <div className="mx-gutter-xl mt-3 p-3 rounded-lg bg-[#0F2117] border border-dark-primary/40 flex flex-col gap-2 shrink-0">
-            <span className="font-headline text-label-lg text-dark-primary">
-              Add Custom eFootball / PESDB Card
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <input
-                type="text"
-                value={customName}
-                onChange={(e) => setCustomName(e.target.value)}
-                placeholder="Player Name *"
-                className="sm:col-span-2 bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
-              />
-              <select
-                value={customPos}
-                onChange={(e) => setCustomPos(e.target.value)}
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-dark-on-surface"
-              >
-                {EFOOTBALL_POSITIONS.map((p) => (
-                  <option key={p} value={p}>
-                    Nat: {p}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                min={40}
-                max={120}
-                value={customOvr}
-                onChange={(e) => setCustomOvr(e.target.value)}
-                placeholder="OVR"
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-dark-on-surface"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <select
-                value={customPlaystyle}
-                onChange={(e) => setCustomPlaystyle(e.target.value)}
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
-              >
-                <option value="">No Playstyle</option>
-                {EFOOTBALL_PLAYSTYLES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={customPlayable}
-                onChange={(e) => setCustomPlayable(e.target.value)}
-                placeholder="Compatible (e.g. RB, LB, CMF)"
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-dark-on-surface"
-              />
-              <input
-                type="text"
-                value={customCardType}
-                onChange={(e) => setCustomCardType(e.target.value)}
-                placeholder="Card Type (Epic, POTW...)"
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
-              />
-              <input
-                type="text"
-                value={customClub}
-                onChange={(e) => setCustomClub(e.target.value)}
-                placeholder="Club / Team"
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={customSkills}
-                onChange={(e) => setCustomSkills(e.target.value)}
-                placeholder="Skills (comma-separated, e.g. Through Passing, One-touch Pass, Super-sub)"
-                className="flex-1 min-w-[200px] bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-body text-body-sm text-dark-on-surface"
-              />
-              <button
-                type="button"
-                disabled={savingCustom}
-                onClick={handleSaveCustomAndAssign}
-                className="px-3.5 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold disabled:opacity-50"
-              >
-                {savingCustom ? 'Saving...' : 'Save & Assign Player'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Player Results List */}
-        <div className="flex-1 overflow-y-auto skills-scrollbar p-gutter-xl flex flex-col gap-2">
-          {loading ? (
-            <div className="py-12 text-center font-body text-body-sm text-dark-on-surface-variant">
-              Searching player database...
-            </div>
-          ) : players.length === 0 ? (
-            <div className="py-12 text-center flex flex-col items-center gap-2">
-              <span className="font-headline text-title-sm text-dark-on-surface">
-                No matching player cards found
-              </span>
-              <span className="font-body text-body-sm text-dark-on-surface-variant">
-                Switch filter to <strong>ALL</strong>, click <strong>Scan Card</strong>, or click{' '}
-                <strong>+ Custom Card</strong> to add any player in seconds.
-              </span>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-              {players.map((p) => {
-                const alreadyInSquad = assignedIdsInSquad.has(p.id);
-                const isNaturalFit = p.naturalPosition.toUpperCase() === canonicalTargetPos;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSelectPlayer(p, applySkills)}
-                    className={`text-left rounded-lg border p-3 transition-colors flex flex-col gap-1.5 ${
-                      alreadyInSquad
-                        ? 'bg-[#0F1E16] border-dark-primary/50 hover:border-dark-primary'
-                        : 'bg-dark-surface-dim border-dark-outline-variant hover:border-dark-primary/70 hover:bg-dark-surface-container'
-                    }`}
+              {!loading && players.length === 0 && (
+                <div className="text-center py-8 px-4 rounded-md border border-dashed border-dark-outline-variant flex flex-col items-center gap-2.5">
+                  <span
+                    className="material-symbols-outlined text-3xl text-dark-primary/70"
+                    aria-hidden="true"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`w-8 h-8 rounded font-mono text-[13px] font-bold flex items-center justify-center shrink-0 ${
-                            isNaturalFit
-                              ? 'bg-dark-primary text-dark-on-primary'
-                              : 'bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant'
-                          }`}
-                        >
-                          {p.overallRating}
-                        </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-headline text-title-sm text-dark-on-surface truncate">
-                            {p.name}
-                          </span>
-                          <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
-                            {p.cardType}
-                            {p.club ? ` · ${p.club}` : ''}
-                          </span>
+                    person_add
+                  </span>
+                  <p className="font-headline text-title-sm text-dark-on-surface">
+                    No matching players in your database yet
+                  </p>
+                  <p className="font-body text-body-sm text-dark-on-surface-variant max-w-md">
+                    Add your players manually with eFHUB card images, squad OVR ratings,
+                    Attacking &amp; Defending playstyles, and playable zones.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetFormForCreate}
+                    className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      add_photo_alternate
+                    </span>
+                    <span>Add First Player Card</span>
+                  </button>
+                </div>
+              )}
+
+              {!loading &&
+                players.map((p) => {
+                  const alreadyInSquad = assignedIdsInSquad.has(p.id);
+                  const isCompatible =
+                    targetPositionCode === 'ALL' ||
+                    p.playablePositions.some(
+                      (pos) => normalizeRoleCode(pos) === normalizeRoleCode(targetPositionCode)
+                    );
+                  const imgSrc = resolvePlayerImageUrl(p.imageUrl);
+                  const atk = p.attackingPlaystyle || p.playerPlaystyle;
+                  const def = p.defendingPlaystyle;
+
+                  return (
+                    <div
+                      key={p.id}
+                      className={`rounded border p-3 flex items-center justify-between gap-3 transition-colors ${
+                        alreadyInSquad
+                          ? 'border-dark-secondary/40 bg-dark-surface-container/60'
+                          : 'border-dark-outline-variant bg-dark-surface-container hover:border-dark-primary/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {imgSrc ? (
+                          <img
+                            src={imgSrc}
+                            alt={p.name}
+                            className="w-11 h-14 rounded object-cover object-top border border-dark-primary/50 shrink-0 bg-dark-surface-dim"
+                          />
+                        ) : (
+                          <div className="w-11 h-14 rounded bg-dark-primary-container/70 border border-dark-primary/40 flex flex-col items-center justify-center shrink-0">
+                            <span className="font-mono text-sm font-bold text-dark-on-primary-container">
+                              {p.overallRating}
+                            </span>
+                            <span className="font-mono text-[9px] text-dark-on-primary-container/80">
+                              {p.naturalPosition}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex flex-col min-w-0 gap-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-headline text-title-sm text-dark-on-surface truncate">
+                              {p.name}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-dark-primary-container font-mono text-[10px] font-bold text-dark-on-primary-container">
+                              {p.overallRating} {p.naturalPosition}
+                            </span>
+                            {p.cardType && (
+                              <span className="px-1.5 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface-variant">
+                                {p.cardType}
+                              </span>
+                            )}
+                            {alreadyInSquad && (
+                              <span className="px-1.5 py-0.5 rounded bg-dark-secondary-container font-mono text-[10px] text-dark-on-secondary-container">
+                                In Squad
+                              </span>
+                            )}
+                            {!isCompatible && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 font-mono text-[10px] text-amber-300">
+                                Out of Natural Zone
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-body text-[11px] text-dark-on-surface-variant">
+                            {atk && (
+                              <span>
+                                <strong className="text-rose-300">ATK:</strong> {atk}
+                              </span>
+                            )}
+                            {def && (
+                              <span>
+                                <strong className="text-blue-300">DEF:</strong> {def}
+                              </span>
+                            )}
+                            {p.club && <span>{p.club}</span>}
+                          </div>
+
+                          <div className="flex flex-wrap gap-1 pt-0.5">
+                            {p.playablePositions.map((pos) => (
+                              <span
+                                key={pos}
+                                className="px-1.5 py-0.2 rounded bg-dark-surface-dim font-mono text-[10px] text-dark-primary"
+                              >
+                                {pos}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex flex-col items-end gap-0.5 shrink-0">
-                        <span className="px-2 py-0.5 rounded bg-dark-primary-container text-dark-on-primary-container font-mono text-[10px] font-bold">
-                          {p.naturalPosition}
-                        </span>
-                        {alreadyInSquad && (
-                          <span className="font-mono text-[9px] text-dark-secondary uppercase">
-                            In Squad
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openFormForEdit(p)}
+                          title="Edit rating, playstyles, image, or zones"
+                          className="p-1.5 rounded bg-dark-surface-dim border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-primary hover:border-dark-primary/50"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            edit
                           </span>
-                        )}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === p.id}
+                          onClick={() => void handleDeleteRecord(p)}
+                          title="Delete from My Player DB"
+                          className="p-1.5 rounded bg-dark-surface-dim border border-dark-outline-variant text-dark-on-surface-variant hover:text-rose-300 hover:border-rose-500/40 disabled:opacity-40"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            delete
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(p)}
+                          className="px-3 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90"
+                        >
+                          Assign
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      {p.playerPlaystyle && (
-                        <span className="px-2 py-0.5 rounded-full bg-[#12291E] border border-dark-primary/30 text-dark-primary font-label text-[10px] font-semibold">
-                          {p.playerPlaystyle}
-                        </span>
-                      )}
-                      <span className="font-mono text-[10px] text-dark-on-surface-variant">
-                        Pos: {p.playablePositions.join(' / ')}
-                      </span>
-                    </div>
-
-                    {p.skills.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {p.skills.slice(0, 5).map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-1.5 py-0.2 rounded bg-dark-surface-container text-dark-on-surface-variant font-mono text-[9px]"
-                          >
-                            {sk}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
+                  );
+                })}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -40,6 +40,7 @@ interface BlockRow {
   notes: string;
   players_json: string;
   bench_json?: string;
+  fluid_enabled?: number;
   team_tactics_json: string;
   tactical_summary_json: string;
   created_at: string;
@@ -467,6 +468,7 @@ export class BlockRepository {
     notes?: string;
     players: PlayerSlot[];
     bench?: BenchPlayerSlot[];
+    fluidFormationEnabled?: boolean;
     teamTactics?: Partial<TeamTacticsConfig>;
   }): Promise<MatchBlockDetail> {
     const id = `block-${crypto.randomUUID().slice(0, 8)}`;
@@ -474,6 +476,7 @@ export class BlockRepository {
     const targetMatches = input.targetMatches ?? 10;
     const normalizedPlayers = normalizePlayers(input.players);
     const bench = input.bench ?? [];
+    const fluidEnabled = Boolean(input.fluidFormationEnabled);
     const teamTactics = normalizeTeamTactics(input.teamTactics);
     const tacticalBreakdown = computeTacticalBreakdown(normalizedPlayers);
 
@@ -489,8 +492,8 @@ export class BlockRepository {
     await this.db.execute(
       `INSERT INTO match_blocks (
         id, formation_id, formation_name, name, target_matches, status, notes,
-        players_json, bench_json, team_tactics_json, tactical_summary_json, created_at, completed_at
-      ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, $11, NULL)`,
+        players_json, bench_json, fluid_enabled, team_tactics_json, tactical_summary_json, created_at, completed_at
+      ) VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, $11, $12, NULL)`,
       [
         id,
         linkedFormationId,
@@ -500,6 +503,7 @@ export class BlockRepository {
         input.notes ?? '',
         JSON.stringify(normalizedPlayers),
         JSON.stringify(bench),
+        fluidEnabled ? 1 : 0,
         JSON.stringify(teamTactics),
         JSON.stringify(tacticalBreakdown),
         now,
@@ -572,6 +576,7 @@ export class BlockRepository {
       notes: row.notes,
       players: normalizePlayers(JSON.parse(row.players_json) as PlayerSlot[]),
       bench: row.bench_json ? (JSON.parse(row.bench_json) as BenchPlayerSlot[]) : [],
+      fluidFormationEnabled: Boolean(row.fluid_enabled),
       teamTactics: normalizeTeamTactics(rawTactics),
       tacticalBreakdown: JSON.parse(row.tactical_summary_json) as TacticalBreakdown,
       summary,
@@ -847,6 +852,7 @@ export class BlockRepository {
       formationName?: string;
       players: PlayerSlot[];
       bench?: BenchPlayerSlot[];
+      fluidFormationEnabled?: boolean;
       teamTactics?: Partial<TeamTacticsConfig>;
     }
   ): Promise<MatchBlockDetail | null> {
@@ -875,6 +881,10 @@ export class BlockRepository {
       : [];
     const normalizedPlayers = normalizePlayers(input.players);
     const nextBench = input.bench !== undefined ? input.bench : existingBench;
+    const nextFluid =
+      input.fluidFormationEnabled !== undefined
+        ? Boolean(input.fluidFormationEnabled)
+        : Boolean(existing.fluid_enabled);
     const nextTactics = normalizeTeamTactics(input.teamTactics ?? existingTactics);
     const nextBreakdown = computeTacticalBreakdown(normalizedPlayers);
     const nextFormationName = input.formationName?.trim() || existing.formation_name;
@@ -885,14 +895,16 @@ export class BlockRepository {
            formation_name = $2,
            players_json = $3,
            bench_json = $4,
-           team_tactics_json = $5,
-           tactical_summary_json = $6
-       WHERE id = $7`,
+           fluid_enabled = $5,
+           team_tactics_json = $6,
+           tactical_summary_json = $7
+       WHERE id = $8`,
       [
         nextFormationId,
         nextFormationName,
         JSON.stringify(normalizedPlayers),
         JSON.stringify(nextBench),
+        nextFluid ? 1 : 0,
         JSON.stringify(nextTactics),
         JSON.stringify(nextBreakdown),
         blockId,

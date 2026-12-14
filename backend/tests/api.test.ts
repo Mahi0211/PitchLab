@@ -1023,54 +1023,102 @@ describe('PitchLab Node.js API', () => {
     await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
   });
 
-  it('supports seeded eFootball player DB search, custom card CRUD, and bulk import', async () => {
-    const canceloRes = await app.inject({
+  it('supports manual eFootball player DB CRUD, card image upload, rating updates, and search', async () => {
+    // Catalog begins empty (no automatic PESDB or seed dump)
+    const emptyRes = await app.inject({
       method: 'GET',
-      url: '/api/players?q=Cancelo',
+      url: '/api/players',
     });
-    assert.equal(canceloRes.statusCode, 200);
-    const canceloList = canceloRes.json().players;
-    assert.ok(canceloList.length >= 1);
-    assert.equal(canceloList[0].name, 'João Cancelo');
-    assert.equal(canceloList[0].playerPlaystyle, 'Full-back Finisher');
-    assert.ok(canceloList[0].playablePositions.includes('CMF'));
+    assert.equal(emptyRes.statusCode, 200);
+    assert.equal(emptyRes.json().players.length, 0);
 
-    const macRes = await app.inject({
-      method: 'GET',
-      url: '/api/players?q=Mac%20Allister&position=AMF',
-    });
-    assert.equal(macRes.statusCode, 200);
-    assert.equal(macRes.json().players[0].playerPlaystyle, 'Orchestrator');
-
-    const createPlayerRes = await app.inject({
+    // Manually create Joao Cancelo with attacking & defending playstyles + playable zones
+    const canceloCreateRes = await app.inject({
       method: 'POST',
       url: '/api/players',
       payload: {
-        name: 'Custom POTW Kubo',
-        naturalPosition: 'RWF',
-        playablePositions: ['RWF', 'AMF', 'RMF', 'SS'],
-        playerPlaystyle: 'Roaming Flank',
-        overallRating: 97,
-        cardType: 'Trending POTW',
-        club: 'San Sebastián',
-        skills: ['Double Touch', 'Through Passing', 'Long-Range Curler'],
+        name: 'João Cancelo',
+        naturalPosition: 'RB',
+        playablePositions: ['RB', 'LB', 'RMF', 'LMF', 'CMF'],
+        attackingPlaystyle: 'Full-back Finisher',
+        defendingPlaystyle: 'Attacking Full-back',
+        overallRating: 103,
+        cardType: 'Show Time',
+        club: 'FC Barcelona',
       },
     });
-    assert.equal(createPlayerRes.statusCode, 201);
-    const createdPlayerId = createPlayerRes.json().player.id;
+    assert.equal(canceloCreateRes.statusCode, 201);
+    const createdCancelo = canceloCreateRes.json().player;
+    assert.equal(createdCancelo.attackingPlaystyle, 'Full-back Finisher');
+    assert.equal(createdCancelo.defendingPlaystyle, 'Attacking Full-back');
+    assert.equal(createdCancelo.overallRating, 103);
 
-    // Seed card cannot be deleted; custom card can
-    const protectSeedDel = await app.inject({
-      method: 'DELETE',
-      url: '/api/players/seed-cancelo',
+    // Upload eFHUB card image to /api/players/:id/image
+    const boundary = '----PlayerCardBoundary123';
+    const imageMultipart = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\n` +
+          'Content-Disposition: form-data; name="image"; filename="cancelo-103.png"\r\n' +
+          'Content-Type: image/png\r\n\r\n'
+      ),
+      TINY_PNG,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+
+    const imgUploadRes = await app.inject({
+      method: 'POST',
+      url: `/api/players/${createdCancelo.id}/image`,
+      headers: {
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: imageMultipart,
     });
-    assert.equal(protectSeedDel.statusCode, 404);
+    assert.equal(imgUploadRes.statusCode, 200);
+    const withImage = imgUploadRes.json().player;
+    assert.ok(withImage.imageUrl);
+
+    const imgGetRes = await app.inject({
+      method: 'GET',
+      url: withImage.imageUrl,
+    });
+    assert.equal(imgGetRes.statusCode, 200);
+    assert.equal(imgGetRes.headers['content-type'], 'image/png');
+
+    // Update current squad rating & defending playstyle later via PATCH
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/players/${createdCancelo.id}`,
+      payload: {
+        overallRating: 104,
+        defendingPlaystyle: 'Defensive Full-back',
+      },
+    });
+    assert.equal(patchRes.statusCode, 200);
+    assert.equal(patchRes.json().player.overallRating, 104);
+    assert.equal(patchRes.json().player.defendingPlaystyle, 'Defensive Full-back');
+
+    // Search stored player by name & playable zone position
+    const searchRes = await app.inject({
+      method: 'GET',
+      url: '/api/players?q=Cancelo&position=CMF',
+    });
+    assert.equal(searchRes.statusCode, 200);
+    const foundList = searchRes.json().players;
+    assert.equal(foundList.length, 1);
+    assert.equal(foundList[0].overallRating, 104);
+    assert.ok(foundList[0].playablePositions.includes('CMF'));
 
     const delCustomRes = await app.inject({
       method: 'DELETE',
-      url: `/api/players/${createdPlayerId}`,
+      url: `/api/players/${createdCancelo.id}`,
     });
     assert.equal(delCustomRes.statusCode, 200);
+
+    const missingImgRes = await app.inject({
+      method: 'GET',
+      url: withImage.imageUrl,
+    });
+    assert.equal(missingImgRes.statusCode, 404);
 
     const bulkRes = await app.inject({
       method: 'POST',
@@ -1081,7 +1129,8 @@ describe('PitchLab Node.js API', () => {
             name: 'Imported Test Striker',
             naturalPosition: 'CF',
             playablePositions: ['CF', 'SS'],
-            playerPlaystyle: 'Goal Poacher',
+            attackingPlaystyle: 'Goal Poacher',
+            defendingPlaystyle: 'Balanced',
             overallRating: 92,
           },
         ],
@@ -1095,18 +1144,20 @@ describe('PitchLab Node.js API', () => {
     });
   });
 
-  it('tracks full 23-man squads (11 starters + 12 bench) and 16-player match logs with position switches', async () => {
+  it('tracks full 23-man squads, fluid attacking/defending formations, and 16-player match logs with position switches', async () => {
     const squadPlayers: PlayerSlot[] = SAMPLE_PLAYERS.map((p) => {
       if (p.id === 5) {
         return {
           ...p,
           assignedPlayer: {
-            playerId: 'seed-cancelo',
+            playerId: 'custom-cancelo',
             name: 'João Cancelo',
             naturalPosition: 'RB',
             playablePositions: ['RB', 'LB', 'RMF', 'LMF', 'CMF'],
             playerPlaystyle: 'Full-back Finisher',
-            overallRating: 88,
+            attackingPlaystyle: 'Full-back Finisher',
+            defendingPlaystyle: 'Attacking Full-back',
+            overallRating: 103,
           },
         };
       }
@@ -1114,12 +1165,27 @@ describe('PitchLab Node.js API', () => {
         return {
           ...p,
           assignedPlayer: {
-            playerId: 'seed-kante',
+            playerId: 'custom-kante',
             name: "N'Golo Kanté",
             naturalPosition: 'DMF',
             playablePositions: ['DMF', 'CMF'],
             playerPlaystyle: 'Box-to-Box',
-            overallRating: 87,
+            attackingPlaystyle: 'Box-to-Box',
+            defendingPlaystyle: 'Destroyer',
+            overallRating: 98,
+          },
+        };
+      }
+      if (p.id === 8) {
+        return {
+          ...p,
+          defensivePosition: {
+            x: 68,
+            y: 62,
+            code: 'DMF',
+            role: 'Defensive Midfielder',
+            cat: 'MF',
+            zoneId: 8,
           },
         };
       }
@@ -1136,6 +1202,8 @@ describe('PitchLab Node.js API', () => {
         name: `Bench Player ${i + 1}`,
         naturalPosition: i < 4 ? 'CB' : i < 8 ? 'CMF' : 'CF',
         playerPlaystyle: i >= 8 ? 'Goal Poacher' : 'Box-to-Box',
+        attackingPlaystyle: i >= 8 ? 'Goal Poacher' : 'Box-to-Box',
+        defendingPlaystyle: 'Balanced',
         overallRating: 86 + (i % 5),
       },
     }));
@@ -1144,16 +1212,21 @@ describe('PitchLab Node.js API', () => {
       method: 'POST',
       url: '/api/formations',
       payload: {
-        name: '23-Man Matchday Squad',
+        name: '23-Man Fluid Squad',
         players: squadPlayers,
         bench: bench12,
+        fluidFormationEnabled: true,
         teamTactics: SAMPLE_TACTICS,
       },
     });
     assert.equal(formRes.statusCode, 201);
     const savedForm = formRes.json().formation;
     assert.equal(savedForm.bench.length, 12);
+    assert.equal(savedForm.fluidFormationEnabled, true);
     assert.equal(savedForm.players[4].assignedPlayer.name, 'João Cancelo');
+    assert.equal(savedForm.players[7].code, 'CMF');
+    assert.equal(savedForm.players[7].defensivePosition.code, 'DMF');
+    assert.equal(savedForm.players[7].defensivePosition.zoneId, 8);
 
     const blockRes = await app.inject({
       method: 'POST',
@@ -1161,16 +1234,20 @@ describe('PitchLab Node.js API', () => {
       payload: {
         formationId: savedForm.id,
         formationName: savedForm.name,
-        name: '23-Man Sub & Switch Test',
+        name: '23-Man Fluid & Switch Test',
         targetMatches: 10,
         players: savedForm.players,
         bench: savedForm.bench,
+        fluidFormationEnabled: true,
         teamTactics: SAMPLE_TACTICS,
       },
     });
     assert.equal(blockRes.statusCode, 201);
-    const blockId = blockRes.json().block.id;
-    assert.equal(blockRes.json().block.bench.length, 12);
+    const createdBlock = blockRes.json().block;
+    const blockId = createdBlock.id;
+    assert.equal(createdBlock.bench.length, 12);
+    assert.equal(createdBlock.fluidFormationEnabled, true);
+    assert.equal(createdBlock.players[7].defensivePosition.code, 'DMF');
 
     // Log 16 players used (11 starters + 5 subs) with Cancelo switching RB -> CMF at 46'
     const sixteenAppearances = [

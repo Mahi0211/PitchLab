@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAX_SKILLS_PER_PLAYER } from '../data/formations';
-import { POSITION_FILTERS, SKILLS_CATALOG } from '../data/skills';
-import {
-  getZoneAllowedPositions,
-  getZoneAtCoords,
-  normalizeRoleCode,
-} from '../data/zones';
+import { resolvePlayerImageUrl } from '../api/playersApi';
 import {
   ATTACKING_APPROACHES,
   BUILD_UP_APPROACHES,
@@ -17,64 +11,76 @@ import {
   TEMPO_LEVELS,
   applyPlaystylePreset,
 } from '../data/tacticsCatalog';
+import {
+  getZoneAllowedPositions,
+  getZoneAtCoords,
+  normalizeRoleCode,
+} from '../data/zones';
 import type {
   BuildUpApproach,
   DefensiveApproach,
   PassingStyle,
   PlayerSlot,
-  SkillFilter,
   TeamPlaystyle,
   TeamTacticsConfig,
   TempoLevel,
   ZonePositionOption,
 } from '../types/formation';
+import { getDisplaySlotState } from './PitchCanvas';
 
-type SidebarPanelMode = 'skills' | 'instructions' | 'team';
+type SidebarPanelMode = 'profile' | 'instructions' | 'team';
 
 interface SkillSidebarProps {
   selectedPlayer: PlayerSlot;
-  activeSkillFilter: SkillFilter;
+  fluidEnabled: boolean;
+  fluidPhase: 'attacking' | 'defending';
   teamTactics: TeamTacticsConfig;
   onOpenPlayerPicker: (slotId: number) => void;
   onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
-  onChangeSkillFilter: (filter: SkillFilter) => void;
-  onToggleSkill: (skillName: string) => void;
+  onUpdatePlayerRating: (slotId: number, nextRating: number) => void;
   onToggleInstruction: (instructionName: string) => void;
   onChangeTeamTactics: (next: TeamTacticsConfig) => void;
 }
 
 export function SkillSidebar({
   selectedPlayer,
-  activeSkillFilter,
+  fluidEnabled,
+  fluidPhase,
   teamTactics,
   onOpenPlayerPicker,
   onChangePlayerRole,
-  onChangeSkillFilter,
-  onToggleSkill,
+  onUpdatePlayerRating,
   onToggleInstruction,
   onChangeTeamTactics,
 }: SkillSidebarProps) {
-  const [panelMode, setPanelMode] = useState<SidebarPanelMode>('skills');
+  const [panelMode, setPanelMode] = useState<SidebarPanelMode>('profile');
+  const [ratingDraft, setRatingDraft] = useState<string>('');
   const catalogRef = useRef<HTMLDivElement>(null);
+
+  const assigned = selectedPlayer.assignedPlayer;
+  const resolvedImg = resolvePlayerImageUrl(assigned?.imageUrl);
+  const displaySlot = getDisplaySlotState(selectedPlayer, fluidEnabled, fluidPhase);
 
   useEffect(() => {
     if (catalogRef.current) {
       catalogRef.current.scrollTop = 0;
     }
-  }, [activeSkillFilter, selectedPlayer.id, panelMode]);
+  }, [selectedPlayer.id, panelMode]);
 
-  const assignedSkillSet = new Set(selectedPlayer.skills);
+  useEffect(() => {
+    setRatingDraft(assigned?.overallRating ? String(assigned.overallRating) : '');
+  }, [selectedPlayer.id, assigned?.playerId, assigned?.overallRating]);
+
   const playerInstructions = selectedPlayer.instructions ?? [];
   const assignedInstructionSet = new Set(playerInstructions);
-  const currentZone = getZoneAtCoords(selectedPlayer.x, selectedPlayer.y);
+  const currentZone = getZoneAtCoords(displaySlot.x, displaySlot.y);
   const zoneAllowedPositions =
-    selectedPlayer.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
-  const canonicalSelectedCode = normalizeRoleCode(selectedPlayer.code);
+    displaySlot.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
+  const canonicalSelectedCode = normalizeRoleCode(displaySlot.code);
 
-  const filteredSkills =
-    activeSkillFilter === 'ALL'
-      ? SKILLS_CATALOG
-      : SKILLS_CATALOG.filter((skill) => skill.cat === activeSkillFilter);
+  const attackingStyle =
+    assigned?.attackingPlaystyle || assigned?.playerPlaystyle || '';
+  const defendingStyle = assigned?.defendingPlaystyle || '';
 
   const updateTactic = <K extends keyof TeamTacticsConfig>(
     key: K,
@@ -90,6 +96,13 @@ export function SkillSidebar({
     });
   };
 
+  const commitRating = (rawValue: string) => {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed) || parsed < 40 || parsed > 120) return;
+    if (Math.round(parsed) === assigned?.overallRating) return;
+    onUpdatePlayerRating(selectedPlayer.id, Math.round(parsed));
+  };
+
   return (
     <aside className="order-3 lg:order-1 w-full flex flex-col gap-gutter-md lg:h-[calc(100dvh-92px)] lg:min-h-[540px]">
       {/* Card 1: Selected Player Inspector */}
@@ -97,57 +110,86 @@ export function SkillSidebar({
         <header className="flex items-start justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <span className="w-10 h-10 rounded bg-dark-primary-container border border-dark-primary/35 text-dark-on-primary-container font-headline text-title-sm tabular-nums flex items-center justify-center shrink-0">
-              {selectedPlayer.code}
+              {displaySlot.code}
             </span>
             <div className="flex flex-col min-w-0">
-              <h2 className="font-headline text-title-sm text-dark-on-surface truncate">
-                {selectedPlayer.role}
-              </h2>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h2 className="font-headline text-title-sm text-dark-on-surface truncate">
+                  {displaySlot.role}
+                </h2>
+                {fluidEnabled && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[9px] font-bold uppercase shrink-0 ${
+                      fluidPhase === 'defending'
+                        ? 'bg-blue-500/20 text-blue-300 border border-blue-400/40'
+                        : 'bg-rose-500/20 text-rose-300 border border-rose-400/40'
+                    }`}
+                  >
+                    {fluidPhase === 'defending' ? 'DEF' : 'ATK'}
+                  </span>
+                )}
+              </div>
               <span className="font-label text-label-sm text-dark-on-surface-variant">
-                {selectedPlayer.cat} · Slot #{selectedPlayer.id}
+                {displaySlot.cat} · Slot #{selectedPlayer.id} · Z{currentZone.id}
               </span>
             </div>
           </div>
           <span className="font-mono text-mono-sm text-dark-on-primary-container tabular-nums shrink-0 pt-0.5">
-            {selectedPlayer.x.toFixed(1)}%, {selectedPlayer.y.toFixed(1)}%
+            {displaySlot.x.toFixed(1)}%, {displaySlot.y.toFixed(1)}%
           </span>
         </header>
 
-        {/* PESDB / eFootball Assigned Player Search Trigger */}
+        {/* Assigned Player Card Picker Trigger */}
         <button
           type="button"
           onClick={() => onOpenPlayerPicker(selectedPlayer.id)}
-          className="w-full text-left rounded bg-dark-surface-dim border border-dark-outline-variant hover:border-dark-primary/70 px-2.5 py-2 flex items-center justify-between gap-2 transition-colors"
+          className="w-full text-left rounded bg-dark-surface-dim border border-dark-outline-variant hover:border-dark-primary/70 px-2.5 py-2 flex items-center justify-between gap-2.5 transition-colors"
         >
-          {selectedPlayer.assignedPlayer ? (
-            <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-headline text-label-lg text-dark-primary truncate">
-                  {selectedPlayer.assignedPlayer.name}
-                </span>
-                {selectedPlayer.assignedPlayer.overallRating && (
-                  <span className="px-1.5 py-0.2 rounded bg-dark-primary-container font-mono text-[10px] font-bold text-dark-on-primary-container">
-                    {selectedPlayer.assignedPlayer.overallRating}
+          {assigned ? (
+            <div className="flex items-center gap-2.5 min-w-0">
+              {resolvedImg ? (
+                <img
+                  src={resolvedImg}
+                  alt={assigned.name}
+                  className="w-9 h-11 rounded object-cover object-top border border-dark-primary/50 shrink-0 bg-dark-surface-container"
+                />
+              ) : (
+                <div className="w-9 h-11 rounded border border-dark-outline-variant bg-dark-surface-container flex items-center justify-center font-mono text-xs font-bold text-dark-primary shrink-0">
+                  {assigned.overallRating ?? displaySlot.code}
+                </div>
+              )}
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-headline text-label-lg text-dark-primary truncate">
+                    {assigned.name}
                   </span>
-                )}
+                  {assigned.overallRating !== undefined && (
+                    <span className="px-1.5 py-0.2 rounded bg-dark-primary-container font-mono text-[10px] font-bold text-dark-on-primary-container shrink-0">
+                      {assigned.overallRating}
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
+                  Nat {assigned.naturalPosition}
+                  {attackingStyle ? ` · ${attackingStyle}` : ''}
+                </span>
               </div>
-              <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
-                {selectedPlayer.assignedPlayer.playerPlaystyle || 'No playstyle'} · Nat{' '}
-                {selectedPlayer.assignedPlayer.naturalPosition}
-              </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 text-dark-on-surface-variant min-w-0">
-              <span className="material-symbols-outlined text-[16px] text-dark-primary" aria-hidden="true">
-                search
+              <span
+                className="material-symbols-outlined text-[16px] text-dark-primary"
+                aria-hidden="true"
+              >
+                person_search
               </span>
               <span className="font-body text-[12px] truncate">
-                Assign Player from PESDB DB...
+                Add / Select Player Card...
               </span>
             </div>
           )}
           <span className="px-2 py-0.5 rounded bg-dark-surface-container-high font-label text-[10px] text-dark-on-surface shrink-0">
-            {selectedPlayer.assignedPlayer ? 'Change' : 'Search'}
+            {assigned ? 'Change' : 'Select'}
           </span>
         </button>
 
@@ -180,59 +222,7 @@ export function SkillSidebar({
           </div>
         )}
 
-        {/* Assigned Skills on Selected Player + 5-segment progress indicator */}
-        <div className="flex flex-col gap-gutter-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
-              Assigned Skills
-            </span>
-            <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">
-              {selectedPlayer.skills.length}/{MAX_SKILLS_PER_PLAYER}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
-            {Array.from({ length: MAX_SKILLS_PER_PLAYER }, (_, idx) => (
-              <span
-                key={idx}
-                className={`h-1.5 rounded-full transition-colors duration-state-change ${
-                  idx < selectedPlayer.skills.length
-                    ? 'bg-dark-primary'
-                    : 'bg-dark-surface-container-highest'
-                }`}
-              />
-            ))}
-          </div>
-
-          <div className="flex flex-wrap gap-gutter-xs min-h-[26px] pt-0.5">
-            {selectedPlayer.skills.length === 0 ? (
-              <span className="font-body text-body-sm text-dark-on-surface-variant">
-                Click a skill below to assign
-              </span>
-            ) : (
-              selectedPlayer.skills.map((skillName) => (
-                <span
-                  key={skillName}
-                  className="inline-flex items-center gap-gutter-xs pl-gutter-md pr-gutter-xs py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
-                >
-                  <span>{skillName}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${skillName}`}
-                    onClick={() => onToggleSkill(skillName)}
-                    className="inline-flex items-center justify-center w-4 h-4 rounded-full hover:bg-black/15"
-                  >
-                    <span className="material-symbols-outlined text-body-sm" aria-hidden="true">
-                      close
-                    </span>
-                  </button>
-                </span>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Assigned Individual Instructions (visible when any assigned) */}
+        {/* Assigned Individual Instructions */}
         {playerInstructions.length > 0 && (
           <div className="flex flex-col gap-1 pt-gutter-xs border-t border-dark-outline-variant">
             <div className="flex items-center justify-between">
@@ -267,9 +257,8 @@ export function SkillSidebar({
         )}
       </article>
 
-      {/* Card 2: Tabbed Skills / Individual Instructions / Team Tactics */}
+      {/* Card 2: Tabbed Player Profile / Instructions / Team Tactics */}
       <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md flex-1 min-h-0">
-        {/* Panel Mode Switcher */}
         <div
           className="bg-dark-surface-dim border border-dark-outline-variant rounded-full p-1 grid grid-cols-3 gap-1 shrink-0"
           role="tablist"
@@ -277,7 +266,7 @@ export function SkillSidebar({
         >
           {(
             [
-              { id: 'skills', label: 'Skills' },
+              { id: 'profile', label: 'Playstyle' },
               { id: 'instructions', label: 'Instructions' },
               { id: 'team', label: 'Team Tactics' },
             ] as const
@@ -302,96 +291,169 @@ export function SkillSidebar({
           })}
         </div>
 
-        {panelMode === 'skills' && (
-          <>
-            <div className="flex flex-col gap-gutter-sm shrink-0">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <h3 className="font-headline text-title-sm text-dark-on-surface">
-                  eFootball Skills
-                </h3>
-                <span
-                  className={`font-body text-body-sm ${
-                    activeSkillFilter === 'ALL'
-                      ? 'text-dark-on-surface-variant'
-                      : 'text-dark-on-primary-container'
-                  }`}
-                >
-                  {activeSkillFilter === 'ALL'
-                    ? 'Showing all positions'
-                    : `Filtered by ${activeSkillFilter}`}
-                </span>
-              </div>
-
-              <div
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded-full p-1 grid grid-cols-5 gap-1"
-                role="group"
-                aria-label="Filter skills by position"
-              >
-                {POSITION_FILTERS.map((filter) => {
-                  const isActive = filter.value === activeSkillFilter;
-                  return (
-                    <button
-                      key={filter.value}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => onChangeSkillFilter(filter.value)}
-                      className={
-                        isActive
-                          ? 'py-1 rounded-full bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold transition-colors duration-state-change text-center'
-                          : 'py-1 rounded-full text-dark-on-surface-variant hover:text-dark-on-surface font-label text-label-sm transition-colors duration-state-change text-center'
-                      }
-                    >
-                      <span>{filter.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div
-              ref={catalogRef}
-              className="flex flex-col gap-gutter-sm max-h-[380px] lg:max-h-none flex-1 min-h-[180px] overflow-y-auto skills-scrollbar pr-gutter-xs"
-            >
-              {filteredSkills.map((skill) => {
-                const isAssigned = assignedSkillSet.has(skill.name);
-                return (
-                  <div
-                    key={skill.name}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onToggleSkill(skill.name)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onToggleSkill(skill.name);
-                      }
-                    }}
-                    className={`rounded p-gutter-md flex flex-col gap-gutter-xs cursor-pointer transition-colors duration-state-change border ${
-                      isAssigned
-                        ? 'bg-[#12291E] border-dark-primary'
-                        : 'bg-dark-surface-container hover:bg-dark-surface-bright border-dark-outline-variant'
-                    }`}
-                  >
-                    <header className="flex items-center justify-between gap-gutter-sm">
-                      <h4 className="font-headline text-title-sm text-dark-on-surface">
-                        {skill.name}
-                      </h4>
-                      <span
-                        className={`font-label text-label-sm ${
-                          isAssigned ? 'text-dark-primary' : 'text-dark-on-surface-variant'
-                        }`}
-                      >
-                        {isAssigned ? 'Assigned' : skill.cat}
-                      </span>
-                    </header>
-                    <p className="font-body text-body-sm text-dark-on-surface-variant">
-                      {skill.desc}
-                    </p>
+        {panelMode === 'profile' && (
+          <div
+            ref={catalogRef}
+            className="flex flex-col gap-gutter-md max-h-[380px] lg:max-h-none flex-1 min-h-[180px] overflow-y-auto skills-scrollbar pr-gutter-xs"
+          >
+            {assigned ? (
+              <>
+                {/* Squad Rating Quick Editor */}
+                <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-gutter-md flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Current Squad Rating
+                    </span>
+                    <span className="font-mono text-[11px] text-dark-primary">
+                      Saved in My Player DB
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdatePlayerRating(
+                          selectedPlayer.id,
+                          (assigned.overallRating ?? 85) - 1
+                        )
+                      }
+                      className="w-8 h-8 rounded bg-dark-surface-dim border border-dark-outline-variant hover:border-dark-primary font-mono text-sm text-dark-on-surface"
+                    >
+                      -
+                    </button>
+                    <input
+                      type="number"
+                      min={40}
+                      max={120}
+                      value={ratingDraft}
+                      onChange={(e) => setRatingDraft(e.target.value)}
+                      onBlur={() => commitRating(ratingDraft)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          commitRating(ratingDraft);
+                        }
+                      }}
+                      className="flex-1 bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 text-center font-mono text-title-sm font-bold text-dark-on-surface tabular-nums focus:border-dark-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdatePlayerRating(
+                          selectedPlayer.id,
+                          (assigned.overallRating ?? 85) + 1
+                        )
+                      }
+                      className="w-8 h-8 rounded bg-dark-surface-dim border border-dark-outline-variant hover:border-dark-primary font-mono text-sm text-dark-on-surface"
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => commitRating(ratingDraft)}
+                      className="px-2.5 h-8 rounded bg-dark-primary-container border border-dark-primary/40 text-dark-on-primary-container font-label text-label-sm font-semibold hover:bg-dark-primary hover:text-dark-on-primary transition-colors"
+                    >
+                      Set
+                    </button>
+                  </div>
+                </div>
+
+                {/* Attacking & Defending Playstyles */}
+                <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-gutter-md flex flex-col gap-2.5">
+                  <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                    Player Playstyles
+                  </span>
+
+                  <div className="flex items-center justify-between gap-2 bg-rose-950/25 border border-rose-500/30 rounded px-2.5 py-2">
+                    <span className="font-label text-[10px] uppercase tracking-wider text-rose-300">
+                      Attacking
+                    </span>
+                    <span className="font-headline text-label-lg text-dark-on-surface text-right">
+                      {attackingStyle || 'Not set'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 bg-blue-950/25 border border-blue-500/30 rounded px-2.5 py-2">
+                    <span className="font-label text-[10px] uppercase tracking-wider text-blue-300">
+                      Defending
+                    </span>
+                    <span className="font-headline text-label-lg text-dark-on-surface text-right">
+                      {defendingStyle || 'Not set'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Playable Positions */}
+                <div className="rounded bg-dark-surface-container border border-dark-outline-variant p-gutter-md flex flex-col gap-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                      Playable Positions
+                    </span>
+                    <span className="font-mono text-[11px] text-dark-secondary">
+                      Natural: {assigned.naturalPosition}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(assigned.playablePositions && assigned.playablePositions.length > 0
+                      ? assigned.playablePositions
+                      : [assigned.naturalPosition]
+                    ).map((pos) => {
+                      const matchesSlot =
+                        normalizeRoleCode(pos) === canonicalSelectedCode;
+                      return (
+                        <span
+                          key={pos}
+                          className={`px-2 py-0.5 rounded font-mono text-[11px] font-semibold border ${
+                            matchesSlot
+                              ? 'bg-dark-primary text-dark-on-primary border-dark-primary'
+                              : 'bg-dark-surface-dim text-dark-on-surface border-dark-outline-variant'
+                          }`}
+                        >
+                          {pos}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayerPicker(selectedPlayer.id)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-dark-surface-container-high border border-dark-outline-variant hover:border-dark-primary/70 font-label text-label-sm text-dark-on-surface transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    edit
+                  </span>
+                  <span>Edit Card Details or Swap Player</span>
+                </button>
+              </>
+            ) : (
+              <div className="rounded bg-dark-surface-container border border-dashed border-dark-outline-variant p-gutter-lg flex flex-col items-center text-center gap-2.5">
+                <span
+                  className="material-symbols-outlined text-2xl text-dark-primary"
+                  aria-hidden="true"
+                >
+                  badge
+                </span>
+                <p className="font-headline text-title-sm text-dark-on-surface">
+                  No player assigned to #{selectedPlayer.id} ({displaySlot.code})
+                </p>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">
+                  Add a player card from your personal DB with image, Attacking &amp;
+                  Defending playstyles, squad rating, and playable zones.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayerPicker(selectedPlayer.id)}
+                  className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    add_circle
+                  </span>
+                  <span>Add / Select Player</span>
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         {panelMode === 'instructions' && (
@@ -401,7 +463,7 @@ export function SkillSidebar({
                 Player Instructions
               </h3>
               <span className="font-mono text-mono-sm text-dark-on-primary-container tabular-nums">
-                {playerInstructions.length}/{MAX_INSTRUCTIONS_PER_PLAYER} for {selectedPlayer.code}
+                {playerInstructions.length}/{MAX_INSTRUCTIONS_PER_PLAYER} for {displaySlot.code}
               </span>
             </div>
 

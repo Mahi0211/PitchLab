@@ -1,10 +1,22 @@
 import { useRef } from 'react';
 import type { KeyboardEvent, PointerEvent, RefObject } from 'react';
+import { resolvePlayerImageUrl } from '../api/playersApi';
 import { PITCH_BOUNDS } from '../data/formations';
-import type { PlayerSlot } from '../types/formation';
+import type { PlayerSlot, PositionCategory } from '../types/formation';
+
+export type PitchInteractionMode = 'add' | 'change';
+export type FluidPhase = 'attacking' | 'defending';
 
 interface PlayerNodeProps {
   player: PlayerSlot;
+  displayX: number;
+  displayY: number;
+  displayCode: string;
+  displayRole: string;
+  displayCat: PositionCategory;
+  pitchMode: PitchInteractionMode;
+  fluidEnabled: boolean;
+  fluidPhase: FluidPhase;
   isSelected: boolean;
   isDragging: boolean;
   pitchRef: RefObject<HTMLDivElement | null>;
@@ -19,8 +31,23 @@ function clampCoord(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(value * 10) / 10));
 }
 
+function getShortDisplayName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length <= 1) return fullName;
+  if (parts[0].length <= 2) return fullName; // e.g., "J. Cancelo"
+  return parts.slice(-1)[0];
+}
+
 export function PlayerNode({
   player,
+  displayX,
+  displayY,
+  displayCode,
+  displayRole,
+  displayCat,
+  pitchMode,
+  fluidEnabled,
+  fluidPhase,
   isSelected,
   isDragging,
   pitchRef,
@@ -37,15 +64,21 @@ export function PlayerNode({
     startY: 0,
   });
 
-  const isGK = player.cat === 'GK';
-  const skillCount = player.skills.length;
+  const isGK = displayCat === 'GK';
   const assigned = player.assignedPlayer;
-  const shortName = assigned
-    ? assigned.name.split(' ').slice(-1)[0]
-    : null;
+  const resolvedImg = resolvePlayerImageUrl(assigned?.imageUrl);
+  const canDrag = pitchMode === 'change';
 
   const handlePointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
+    onSelect(player.id);
+
+    if (!canDrag) {
+      // In 'Add' mode, clicking a position opens the player search & add dialog directly.
+      onRequestAssignPlayer?.(player.id);
+      return;
+    }
+
     dragStateRef.current = {
       dragging: true,
       moved: false,
@@ -54,10 +87,10 @@ export function PlayerNode({
     };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.currentTarget.focus();
-    onSelect(player.id);
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLButtonElement>) => {
+    if (!canDrag) return;
     const state = dragStateRef.current;
     if (!state.dragging || !pitchRef.current) return;
 
@@ -93,6 +126,7 @@ export function PlayerNode({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (!canDrag) return;
     const step = e.shiftKey ? 2 : 0.5;
     let dx = 0;
     let dy = 0;
@@ -104,19 +138,37 @@ export function PlayerNode({
     else return;
 
     e.preventDefault();
-    const nextX = clampCoord(player.x + dx, PITCH_BOUNDS.minX, PITCH_BOUNDS.maxX);
-    const nextY = clampCoord(player.y + dy, PITCH_BOUNDS.minY, PITCH_BOUNDS.maxY);
+    const nextX = clampCoord(displayX + dx, PITCH_BOUNDS.minX, PITCH_BOUNDS.maxX);
+    const nextY = clampCoord(displayY + dy, PITCH_BOUNDS.minY, PITCH_BOUNDS.maxY);
     onMove(player.id, nextX, nextY);
     onDragEnd(true);
   };
+
+  const phaseBorderClass = isSelected
+    ? 'border-2 border-dark-primary shadow-[0_0_18px_rgba(26,232,133,0.5)]'
+    : fluidEnabled
+      ? fluidPhase === 'attacking'
+        ? 'border-[1.5px] border-[#FB7185]/85 hover:border-[#F43F5E]'
+        : 'border-[1.5px] border-[#60A5FA]/85 hover:border-[#3B82F6]'
+      : isGK
+        ? 'border-[1.5px] border-[#F5A623]/75 hover:border-[#F5A623]'
+        : 'border-[1.5px] border-[#395043] hover:border-dark-primary/70';
+
+  const posBadgeClass = fluidEnabled
+    ? fluidPhase === 'attacking'
+      ? 'bg-[#E11D48] text-white'
+      : 'bg-[#2563EB] text-white'
+    : isGK
+      ? 'bg-[#F5A623] text-[#111512]'
+      : 'bg-dark-primary text-dark-on-primary';
 
   return (
     <button
       type="button"
       data-player-id={player.id}
-      aria-label={`${player.code} (${player.role}) at ${player.x.toFixed(1)}%, ${player.y.toFixed(1)}%`}
+      aria-label={`${assigned ? `${assigned.name} · ` : ''}${displayCode} (${displayRole}) at ${displayX.toFixed(1)}%, ${displayY.toFixed(1)}%`}
       aria-pressed={isSelected}
-      style={{ left: `${player.x}%`, top: `${player.y}%` }}
+      style={{ left: `${displayX}%`, top: `${displayY}%` }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}
@@ -126,65 +178,89 @@ export function PlayerNode({
         onRequestAssignPlayer?.(player.id);
       }}
       onKeyDown={handleKeyDown}
-      className={`player-node absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 cursor-grab active:cursor-grabbing focus:outline-none ${
-        isDragging ? 'z-30 scale-105' : isSelected ? 'z-20' : 'z-10'
+      className={`player-node absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5 focus:outline-none ${
+        canDrag ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+      } ${
+        isDragging
+          ? 'z-30 scale-105 transition-none'
+          : `${isSelected ? 'z-20' : 'z-10'} transition-[left,top,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]`
       }`}
     >
-      <div
-        className={`relative w-11 h-10 sm:w-12 sm:h-11 md:w-14 md:h-12 rounded flex items-center justify-center bg-[#151D19]/95 transition-all duration-state-change ${
-          isSelected
-            ? 'border-2 border-dark-primary shadow-[0_0_16px_rgba(26,232,133,0.45)]'
-            : 'border border-[#2C3A33] hover:border-dark-primary/60 shadow-sm'
-        }`}
-      >
-        <svg
-          viewBox="0 0 64 56"
-          className="w-6 h-5 sm:w-7 sm:h-6 md:w-8 md:h-7 pointer-events-none"
-          aria-hidden="true"
-        >
-          <path
-            d="M18 6 L25 6 C27 11 37 11 39 6 L46 6 L60 17 L53 28 L46 24 L46 50 L18 50 L18 24 L11 28 L4 17 Z"
-            fill={isGK ? '#F5A623' : '#FFFFFF'}
-          />
-        </svg>
-        {skillCount > 0 && (
-          <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-dark-primary text-dark-on-primary font-mono text-[11px] font-bold tabular-nums flex items-center justify-center border-2 border-[#0E3B21]">
-            {skillCount}
-          </span>
-        )}
-      </div>
-      <span
-        className={`font-headline text-body-sm sm:text-label-lg font-bold tracking-wide leading-none pointer-events-none drop-shadow-sm ${
-          isSelected ? 'text-dark-primary' : 'text-white'
-        }`}
-      >
-        {player.code}
-      </span>
-      {shortName ? (
-        <span
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRequestAssignPlayer?.(player.id);
-          }}
-          title={`${assigned?.name}${assigned?.playerPlaystyle ? ` · ${assigned.playerPlaystyle}` : ''} (Click to search/change player)`}
-          className="px-1.5 py-0.5 rounded bg-[#0B1610]/95 border border-dark-primary/50 text-[9px] font-mono text-dark-on-surface leading-none whitespace-nowrap hover:border-dark-primary cursor-pointer shadow"
-        >
-          {shortName}
-        </span>
-      ) : (
-        isSelected && (
-          <span
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onRequestAssignPlayer?.(player.id);
-            }}
-            className="px-1.5 py-0.5 rounded bg-[#0E2419]/95 border border-dark-primary/60 text-[9px] font-mono text-dark-primary leading-none whitespace-nowrap cursor-pointer hover:bg-dark-primary hover:text-dark-on-primary"
+      {assigned ? (
+        <>
+          {/* Player Image / Card Portrait (Focused) */}
+          <div
+            className={`relative w-12 h-14 sm:w-14 sm:h-16 md:w-15 md:h-[68px] rounded-md overflow-hidden bg-[#0E1914] transition-all duration-150 shadow-lg ${phaseBorderClass}`}
           >
-            + Player
-          </span>
-        )
+            {resolvedImg ? (
+              <img
+                src={resolvedImg}
+                alt={assigned.name}
+                draggable={false}
+                className="w-full h-full object-cover object-top select-none pointer-events-none"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#172C22] to-[#0B1410] px-1">
+                <span className="font-headline text-[14px] sm:text-[15px] font-bold text-white/95 leading-none tabular-nums">
+                  {assigned.overallRating ?? '88'}
+                </span>
+                <span className="font-mono text-[9px] text-dark-primary uppercase mt-0.5 leading-none">
+                  {assigned.naturalPosition}
+                </span>
+              </div>
+            )}
+
+            {/* Top-left OVR Pill when photo exists */}
+            {resolvedImg && assigned.overallRating && (
+              <span className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded bg-black/80 font-mono text-[9px] font-bold text-white tabular-nums leading-tight">
+                {assigned.overallRating}
+              </span>
+            )}
+
+            {/* Top-right Current Position Tag */}
+            <span
+              className={`absolute top-0.5 right-0.5 px-1 py-0.2 rounded font-mono text-[8px] font-bold uppercase leading-tight ${posBadgeClass}`}
+            >
+              {displayCode}
+            </span>
+          </div>
+
+          {/* Crisp Focused Player Name + Role Bar */}
+          <div
+            className={`px-1.5 py-0.5 rounded bg-[#07110C]/95 border shadow-md flex items-center gap-1 max-w-[104px] pointer-events-none ${
+              isSelected ? 'border-dark-primary/80' : 'border-[#253B2E]'
+            }`}
+          >
+            <span className="font-headline text-[11px] font-bold tracking-tight text-white antialiased truncate leading-none">
+              {getShortDisplayName(assigned.name)}
+            </span>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Empty Position Slot (clean circular/shield node without jersey icon) */}
+          <div
+            className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg flex flex-col items-center justify-center bg-[#0D1813]/95 transition-all duration-150 shadow-md ${phaseBorderClass}`}
+          >
+            <span
+              className={`font-headline text-[13px] font-bold tracking-wide leading-none pointer-events-none ${
+                isGK ? 'text-[#F5A623]' : isSelected ? 'text-dark-primary' : 'text-white'
+              }`}
+            >
+              {displayCode}
+            </span>
+            {pitchMode === 'add' && (
+              <span className="font-mono text-[8px] text-dark-primary leading-none mt-0.5">
+                + ADD
+              </span>
+            )}
+          </div>
+          {pitchMode === 'add' && (
+            <span className="px-1.5 py-0.5 rounded bg-[#07110C]/95 border border-dark-primary/50 font-mono text-[9px] font-semibold text-dark-primary leading-none pointer-events-none">
+              Click Slot
+            </span>
+          )}
+        </>
       )}
     </button>
   );

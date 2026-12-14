@@ -42,9 +42,12 @@ export interface AssignedPlayerRef {
   naturalPosition: string;
   playablePositions?: string[];
   playerPlaystyle?: string;
+  attackingPlaystyle?: string;
+  defendingPlaystyle?: string;
   overallRating?: number;
   cardType?: string;
   club?: string;
+  imageUrl?: string;
 }
 
 export interface PlayerCatalogRecord {
@@ -53,16 +56,28 @@ export interface PlayerCatalogRecord {
   naturalPosition: string;
   playablePositions: string[];
   playerPlaystyle: string;
+  attackingPlaystyle: string;
+  defendingPlaystyle: string;
   overallRating: number;
   cardType: string;
   club: string;
   nationality?: string;
   weakFoot?: string;
   skills: string[];
+  imageUrl?: string;
   pesdbId?: string;
   source: 'seed' | 'custom' | 'vision_scan' | 'imported';
   createdAt: string;
   updatedAt: string;
+}
+
+export interface DefensiveSlotPosition {
+  x: number;
+  y: number;
+  code: string;
+  role: string;
+  cat: PositionCategory;
+  zoneId?: number;
 }
 
 export interface BenchPlayerSlot {
@@ -81,6 +96,7 @@ export interface PlayerSlot {
   cat: PositionCategory;
   x: number;
   y: number;
+  defensivePosition?: DefensiveSlotPosition;
   skills: string[];
   instructions?: string[];
   zoneId?: number;
@@ -91,6 +107,7 @@ export interface FormationDefinition {
   name: string;
   players: PlayerSlot[];
   bench?: BenchPlayerSlot[];
+  fluidFormationEnabled?: boolean;
   teamTactics?: TeamTacticsConfig;
 }
 
@@ -175,6 +192,7 @@ export interface SavedFormationRecord {
   notes: string;
   players: PlayerSlot[];
   bench: BenchPlayerSlot[];
+  fluidFormationEnabled: boolean;
   teamTactics: TeamTacticsConfig;
   tacticalBreakdown: TacticalBreakdown;
   createdAt: string;
@@ -617,6 +635,7 @@ export interface MatchBlockDetail {
   notes: string;
   players: PlayerSlot[];
   bench: BenchPlayerSlot[];
+  fluidFormationEnabled: boolean;
   teamTactics: TeamTacticsConfig;
   tacticalBreakdown: TacticalBreakdown;
   summary: MatchBlockSummary;

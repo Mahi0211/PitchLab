@@ -1,6 +1,17 @@
 import type { PlayerCatalogRecord } from '../types/formation';
 import { API_BASE, requestJson } from './http';
 
+export function resolvePlayerImageUrl(imageUrl?: string): string | undefined {
+  if (!imageUrl) return undefined;
+  if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://') || imageUrl.startsWith('data:')) {
+    return imageUrl;
+  }
+  if (imageUrl.startsWith('/api/')) {
+    return `${API_BASE}${imageUrl.slice(4)}`;
+  }
+  return `${API_BASE}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`;
+}
+
 export async function fetchPlayers(params?: {
   q?: string;
   position?: string;
@@ -22,11 +33,12 @@ export async function createCustomPlayer(payload: {
   naturalPosition: string;
   playablePositions?: string[];
   playerPlaystyle?: string;
+  attackingPlaystyle?: string;
+  defendingPlaystyle?: string;
   overallRating?: number;
   cardType?: string;
   club?: string;
   nationality?: string;
-  skills?: string[];
 }): Promise<PlayerCatalogRecord> {
   const data = await requestJson<{ player: PlayerCatalogRecord }>('/players', {
     method: 'POST',
@@ -35,51 +47,46 @@ export async function createCustomPlayer(payload: {
   return data.player;
 }
 
-export async function extractPlayerCardFromImage(file: File): Promise<{
-  extracted: {
-    name: string;
-    naturalPosition: string;
-    playablePositions: string[];
-    playerPlaystyle: string;
-    overallRating: number;
-    cardType: string;
-    club: string;
-    nationality: string;
-    skills: string[];
-  };
-  modelUsed: string;
-}> {
-  const formData = new FormData();
-  formData.append('card', file, file.name);
-
-  const response = await fetch(`${API_BASE}/players/extract`, {
-    method: 'POST',
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const errBody = await response.json().catch(() => ({ error: 'Unable to scan card' }));
-    throw new Error(errBody.error || `API ${response.status}`);
-  }
-  return response.json();
-}
-
-export async function importPlayersBulk(
-  players: Array<{
-    name: string;
-    naturalPosition: string;
+export async function updateCustomPlayer(
+  id: string,
+  payload: {
+    name?: string;
+    naturalPosition?: string;
     playablePositions?: string[];
     playerPlaystyle?: string;
+    attackingPlaystyle?: string;
+    defendingPlaystyle?: string;
     overallRating?: number;
     cardType?: string;
     club?: string;
-    skills?: string[];
-  }>
-): Promise<{ importedCount: number; players: PlayerCatalogRecord[] }> {
-  return requestJson<{ importedCount: number; players: PlayerCatalogRecord[] }>('/players/import', {
+  }
+): Promise<PlayerCatalogRecord> {
+  const data = await requestJson<{ player: PlayerCatalogRecord }>(
+    `/players/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+  return data.player;
+}
+
+export async function uploadPlayerCardImage(
+  playerId: string,
+  file: File
+): Promise<PlayerCatalogRecord> {
+  const formData = new FormData();
+  formData.append('image', file, file.name);
+  const response = await fetch(`${API_BASE}/players/${encodeURIComponent(playerId)}/image`, {
     method: 'POST',
-    body: JSON.stringify({ players }),
+    body: formData,
   });
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => ({ error: 'Unable to upload player image' }));
+    throw new Error(errBody.error || `API ${response.status}`);
+  }
+  const data = (await response.json()) as { player: PlayerCatalogRecord };
+  return data.player;
 }
 
 export async function deleteCustomPlayer(id: string): Promise<void> {

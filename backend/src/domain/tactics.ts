@@ -35,6 +35,14 @@ export function normalizePlayers(players: readonly PlayerSlot[]): PlayerSlot[] {
     skills: [...(player.skills ?? [])],
     instructions: [...(player.instructions ?? [])],
     zoneId: getZoneAtCoords(player.x, player.y).id,
+    ...(player.defensivePosition
+      ? {
+          defensivePosition: {
+            ...player.defensivePosition,
+            zoneId: getZoneAtCoords(player.defensivePosition.x, player.defensivePosition.y).id,
+          },
+        }
+      : {}),
     ...(player.assignedPlayer
       ? {
           assignedPlayer: {
