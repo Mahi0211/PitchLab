@@ -188,75 +188,79 @@ export function PlayerNode({
     >
       {assigned ? (
         <>
-          {/* Player Image / Card Portrait (Focused) */}
+          {/* Square Top-Half Player Portrait (Left/Right Slightly Trimmed) */}
           <div
-            className={`relative w-12 h-14 sm:w-14 sm:h-16 md:w-15 md:h-[68px] rounded-md overflow-hidden bg-[#0E1914] transition-all duration-150 shadow-lg ${phaseBorderClass}`}
+            className={`relative w-16 h-16 sm:w-[70px] sm:h-[70px] md:w-[76px] md:h-[76px] rounded-xl overflow-hidden bg-[#0E1914] transition-all duration-150 shadow-lg ${phaseBorderClass}`}
           >
             {resolvedImg ? (
-              <img
-                src={resolvedImg}
-                alt={assigned.name}
-                draggable={false}
-                className="w-full h-full object-cover object-top select-none pointer-events-none"
-              />
+              <>
+                <img
+                  src={resolvedImg}
+                  alt={assigned.name}
+                  draggable={false}
+                  className="w-full h-full object-cover object-top scale-[1.34] origin-[50%_10%] select-none pointer-events-none"
+                />
+                <div
+                  className="absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-black/50 to-transparent pointer-events-none"
+                  aria-hidden="true"
+                />
+              </>
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#172C22] to-[#0B1410] px-1">
-                <span className="font-headline text-[14px] sm:text-[15px] font-bold text-white/95 leading-none tabular-nums">
+                <span className="font-headline text-[16px] sm:text-[18px] font-bold text-white/95 leading-none tabular-nums">
                   {assigned.overallRating ?? '88'}
                 </span>
-                <span className="font-mono text-[9px] text-dark-primary uppercase mt-0.5 leading-none">
+                <span className="font-mono text-[10px] text-dark-primary uppercase mt-0.5 leading-none">
                   {assigned.naturalPosition}
                 </span>
               </div>
             )}
 
-            {/* Top-left OVR Pill when photo exists */}
-            {resolvedImg && assigned.overallRating && (
-              <span className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded bg-black/80 font-mono text-[9px] font-bold text-white tabular-nums leading-tight">
-                {assigned.overallRating}
-              </span>
-            )}
-
             {/* Top-right Current Position Tag */}
             <span
-              className={`absolute top-0.5 right-0.5 px-1 py-0.2 rounded font-mono text-[8px] font-bold uppercase leading-tight ${posBadgeClass}`}
+              className={`absolute top-1 right-1 px-1.5 py-0.2 rounded font-mono text-[9px] font-bold uppercase leading-tight shadow ${posBadgeClass}`}
             >
               {displayCode}
             </span>
           </div>
 
-          {/* Crisp Focused Player Name + Role Bar */}
+          {/* Crisp Focused Player Name + OVR Plate */}
           <div
-            className={`px-1.5 py-0.5 rounded bg-[#07110C]/95 border shadow-md flex items-center gap-1 max-w-[104px] pointer-events-none ${
-              isSelected ? 'border-dark-primary/80' : 'border-[#253B2E]'
+            className={`px-2 py-0.5 rounded-full bg-[#07110C]/95 border shadow-md flex items-center gap-1 max-w-[116px] pointer-events-none ${
+              isSelected ? 'border-dark-primary/85' : 'border-[#253B2E]'
             }`}
           >
-            <span className="font-headline text-[11px] font-bold tracking-tight text-white antialiased truncate leading-none">
+            {assigned.overallRating !== undefined && (
+              <span className="font-mono text-[10px] font-bold text-dark-primary tabular-nums leading-none shrink-0">
+                {assigned.overallRating}
+              </span>
+            )}
+            <span className="font-headline text-[11px] sm:text-[12px] font-bold tracking-tight text-white antialiased truncate leading-none">
               {getShortDisplayName(assigned.name)}
             </span>
           </div>
         </>
       ) : (
         <>
-          {/* Empty Position Slot (clean circular/shield node without jersey icon) */}
+          {/* Empty Square Position Card (Slightly Enlarged for Pitch Balance) */}
           <div
-            className={`relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg flex flex-col items-center justify-center bg-[#0D1813]/95 transition-all duration-150 shadow-md ${phaseBorderClass}`}
+            className={`relative w-14 h-14 sm:w-[60px] sm:h-[60px] md:w-[66px] md:h-[66px] rounded-xl flex flex-col items-center justify-center bg-[#0D1813]/95 transition-all duration-150 shadow-md ${phaseBorderClass}`}
           >
             <span
-              className={`font-headline text-[13px] font-bold tracking-wide leading-none pointer-events-none ${
+              className={`font-headline text-[14px] sm:text-[15px] font-bold tracking-wide leading-none pointer-events-none ${
                 isGK ? 'text-[#F5A623]' : isSelected ? 'text-dark-primary' : 'text-white'
               }`}
             >
               {displayCode}
             </span>
             {pitchMode === 'add' && (
-              <span className="font-mono text-[8px] text-dark-primary leading-none mt-0.5">
+              <span className="font-mono text-[9px] text-dark-primary leading-none mt-1">
                 + ADD
               </span>
             )}
           </div>
           {pitchMode === 'add' && (
-            <span className="px-1.5 py-0.5 rounded bg-[#07110C]/95 border border-dark-primary/50 font-mono text-[9px] font-semibold text-dark-primary leading-none pointer-events-none">
+            <span className="px-2 py-0.5 rounded-full bg-[#07110C]/95 border border-dark-primary/50 font-mono text-[10px] font-semibold text-dark-primary leading-none pointer-events-none">
               Click Slot
             </span>
           )}

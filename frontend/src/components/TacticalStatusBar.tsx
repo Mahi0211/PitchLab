@@ -307,13 +307,15 @@ export function TacticalStatusBar({
                     B{slotNum}
                   </span>
                   {imgSrc ? (
-                    <img
-                      src={imgSrc}
-                      alt={assigned.name}
-                      className="w-7 h-8 rounded object-cover object-top border border-dark-primary/40 shrink-0"
-                    />
+                    <div className="w-8 h-8 rounded-lg overflow-hidden border border-dark-primary/40 shrink-0 bg-dark-surface-dim">
+                      <img
+                        src={imgSrc}
+                        alt={assigned.name}
+                        className="w-full h-full object-cover object-top scale-[1.32] origin-[50%_10%]"
+                      />
+                    </div>
                   ) : (
-                    <span className="w-7 h-8 rounded bg-dark-primary-container/60 border border-dark-primary/35 flex items-center justify-center font-mono text-[10px] font-bold text-dark-on-primary-container shrink-0">
+                    <span className="w-8 h-8 rounded-lg bg-dark-primary-container/60 border border-dark-primary/35 flex items-center justify-center font-mono text-[10px] font-bold text-dark-on-primary-container shrink-0">
                       {assigned.overallRating ?? assigned.naturalPosition}
                     </span>
                   )}

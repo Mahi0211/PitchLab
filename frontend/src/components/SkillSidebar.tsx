@@ -148,13 +148,15 @@ export function SkillSidebar({
           {assigned ? (
             <div className="flex items-center gap-2.5 min-w-0">
               {resolvedImg ? (
-                <img
-                  src={resolvedImg}
-                  alt={assigned.name}
-                  className="w-9 h-11 rounded object-cover object-top border border-dark-primary/50 shrink-0 bg-dark-surface-container"
-                />
+                <div className="w-10 h-10 rounded-lg overflow-hidden border border-dark-primary/50 shrink-0 bg-dark-surface-container">
+                  <img
+                    src={resolvedImg}
+                    alt={assigned.name}
+                    className="w-full h-full object-cover object-top scale-[1.32] origin-[50%_10%]"
+                  />
+                </div>
               ) : (
-                <div className="w-9 h-11 rounded border border-dark-outline-variant bg-dark-surface-container flex items-center justify-center font-mono text-xs font-bold text-dark-primary shrink-0">
+                <div className="w-10 h-10 rounded-lg border border-dark-outline-variant bg-dark-surface-container flex items-center justify-center font-mono text-xs font-bold text-dark-primary shrink-0">
                   {assigned.overallRating ?? displaySlot.code}
                 </div>
               )}
