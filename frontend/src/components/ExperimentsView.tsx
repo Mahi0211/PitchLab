@@ -582,27 +582,6 @@ export function ExperimentsView({
                         tone: 'neutral',
                       });
                     }
-                    if (typeof m.saves === 'number') {
-                      statCells.push({
-                        label: 'Saves',
-                        value: `${m.saves}`,
-                        tone: 'neutral',
-                      });
-                    }
-                    if (typeof m.crosses === 'number') {
-                      statCells.push({
-                        label: 'Crosses',
-                        value: `${m.crosses}`,
-                        tone: 'neutral',
-                      });
-                    }
-                    if (typeof m.offsides === 'number') {
-                      statCells.push({
-                        label: 'Offsides',
-                        value: `${m.offsides}`,
-                        tone: 'neutral',
-                      });
-                    }
                     if (typeof m.avgRating === 'number') {
                       statCells.push({
                         label: 'Rating',
@@ -686,7 +665,7 @@ export function ExperimentsView({
                         </div>
 
                         {statCells.length > 0 && (
-                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-row lg:items-stretch gap-2">
                             {statCells.map((cell) => {
                               const valueClass =
                                 cell.tone === 'emerald'
@@ -699,12 +678,15 @@ export function ExperimentsView({
                               return (
                                 <div
                                   key={cell.label}
-                                  className="bg-dark-surface-dim/80 border border-dark-outline-variant/80 rounded-md px-3 py-2 flex flex-col gap-0.5"
+                                  className="lg:flex-1 min-w-0 bg-dark-surface-dim/80 border border-dark-outline-variant/80 rounded-md px-2.5 py-1.5 flex flex-col justify-center gap-0.5"
                                 >
-                                  <span className="font-body text-[11px] text-dark-on-surface-variant">
+                                  <span className="font-body text-[11px] text-dark-on-surface-variant truncate">
                                     {cell.label}
                                   </span>
-                                  <span className={`font-mono text-[13px] font-bold tabular-nums ${valueClass}`}>
+                                  <span
+                                    title={cell.value}
+                                    className={`font-mono text-[12px] font-bold tabular-nums leading-snug ${valueClass}`}
+                                  >
                                     {cell.value}
                                   </span>
                                 </div>
