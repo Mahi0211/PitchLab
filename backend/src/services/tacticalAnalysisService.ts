@@ -16,18 +16,18 @@ import { getZoneById } from '../domain/zones.js';
 import { callGeminiGenerateContent, extractGeminiJson } from './geminiClient.js';
 import type { ScreenshotStorageService } from './screenshotStorageService.js';
 
-export const DEFAULT_ANALYST_PROMPT = `Act as a Senior eFootball Tactical Analyst, Football Data Scientist & Competitive Gameplay Coach.
+export const DEFAULT_ANALYST_PROMPT = `Act as an Elite eFootball Tactical Analyst, Football Data Scientist & Competitive Gameplay Coach.
 
-Your mission is to synthesize ALL THREE datasets in this experiment into an executive, insight-first tactical coaching report:
-1. Locked Formation, 20-Zone positioning, roles, skills, individual instructions, and Team Playstyle.
-2. 10-Match Scorecard results (W/D/L trajectory, GF/GA trends, opponent shapes).
-3. Extracted eFootball Analysis screenshots (Dribbling, Defending, Shooting, Goal Type, Passing, Special Controls) with "You" vs Div. 4/3/2/1 bar benchmarks.
+Your mission is to synthesize ALL datasets in this experiment into an executive, scannable, insight-first tactical coaching report:
+1. Locked Formation, 20-Zone coordinates, Fluid Formation (Attacking vs. Defending shapes), starters & 12 bench players (Attacking + Defending Playstyles), and Individual Instructions.
+2. 10-Match Results & Telemetry (W/D/L early-vs-late trajectory, opponent formation & playstyle, full match stats, per-position match ratings/consistency, sub minutes, mid-match switches, short observations, plus Goal Build-Up origins & Concede Causes).
+3. Extracted eFootball Analysis screenshots (Dribbling, Defending, Shooting, Goal Type, Passing, Special Controls) compared against Div. 4/3/2/1 benchmarks.
 
 Strict presentation & reasoning rules:
-- NEVER regurgitate, list back, or summarize the raw match-by-match table, formation roster list, or raw screenshot percentages the user already submitted. Treat the inputs as known context and jump straight into WHY results happened and WHAT to change.
-- Cross-correlate command habits (Dash %, Match-up %, Stunning Shot %, Low Through Ball %, Call for Pressure, Cursor Change) with conceded goals and playstyle structure.
-- Separate measured facts from tactical hypotheses, never invent missing numbers, and flag missing screenshot areas concisely only when relevant to a diagnosis.
-- Format your response in clean, scannable Markdown (concise headings, targeted callouts, concrete role/instruction tweaks).`;
+- NEVER parrot raw M1-M10 scoreboards, full roster lists, or raw screenshot percentages the user already entered. Cite specific figures ONLY inside causal insights explaining WHY results happened, WHICH positions delivered consistently vs. leaked, WHAT improved, and WHAT to change next.
+- Evaluate Position Priority & Consistency from logged player ratings and G/A/KP/Def contributions, and connect Individual Instructions + short observations to Goal Build-Up and Concede Causes.
+- Suggest concrete improvements using BOTH existing squad roles/Fluid shifts AND external player playstyle profiles (Attacking + Defending).
+- Separate confirmed measurements from hypotheses, treat "unknown" goal causes or unrecorded stats honestly without inventing values, and output clean, structured Markdown.`;
 
 const optStr = z.union([z.string(), z.null(), z.undefined()]).transform((v) =>
   typeof v === 'string' && v.trim() ? v.trim() : undefined
@@ -975,7 +975,51 @@ function buildStructuredHeuristic(params: {
   };
 }
 
-function buildReadableTacticalBrief(block: MatchBlockDetail): string {
+function formatCountMap(counts: Map<string, number>): string {
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([k, v]) => `${k}×${v}`)
+    .join(', ');
+}
+
+function summarizeHalfSlice(
+  label: string,
+  slice: readonly MatchBlockDetail['matches'][number][]
+): string {
+  const n = slice.length;
+  if (n === 0) return '';
+  let w = 0;
+  let d = 0;
+  let l = 0;
+  let gf = 0;
+  let ga = 0;
+  const possVals: number[] = [];
+  const passVals: number[] = [];
+  for (const m of slice) {
+    if (m.result === 'W') w += 1;
+    else if (m.result === 'D') d += 1;
+    else l += 1;
+    gf += m.goalsFor;
+    ga += m.goalsAgainst;
+    if (typeof m.possessionPct === 'number') possVals.push(m.possessionPct);
+    if (typeof m.passAccuracyPct === 'number') passVals.push(m.passAccuracyPct);
+  }
+  const winPct = Math.round((w / n) * 100);
+  const gfPg = (gf / n).toFixed(2);
+  const gaPg = (ga / n).toFixed(2);
+  const avgPoss =
+    possVals.length > 0
+      ? `${(possVals.reduce((a, b) => a + b, 0) / possVals.length).toFixed(1)}% Poss`
+      : null;
+  const avgPass =
+    passVals.length > 0
+      ? `${(passVals.reduce((a, b) => a + b, 0) / passVals.length).toFixed(1)}% Pass`
+      : null;
+  const extras = [avgPoss, avgPass].filter(Boolean).join(', ');
+  return `${label}: ${w}W-${d}D-${l}L (${winPct}% win), GF/G=${gfPg}, GA/G=${gaPg}${extras ? `, ${extras}` : ''}`;
+}
+
+export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
   const { players, bench, teamTactics, summary, matches, screenshots, tacticalBreakdown, previousComparison } = block;
   const { countsByZone } = computeZoneOccupancy(players);
 
@@ -1016,6 +1060,34 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       return `  - B${b.benchSlot} (${b.code}): ${a.name} (${styleStr}, Nat ${a.naturalPosition}${a.overallRating ? `, OVR ${a.overallRating}` : ''})`;
     });
 
+  // Aggregate per-slot/player match ratings across all matches so AI has zero arithmetic drift
+  const ratingAgg = new Map<
+    string,
+    {
+      slotId: number;
+      code: string;
+      playerName: string;
+      playstyle: string;
+      positions: Set<string>;
+      ratings: number[];
+      starters: number;
+      subs: number;
+      goals: number;
+      assists: number;
+      keyPasses: number;
+      defContrib: number;
+      standouts: number;
+      underperf: number;
+      observations: string[];
+    }
+  >();
+
+  const scoredPatterns = new Map<string, number>();
+  const scoredPaths = new Map<string, number>();
+  const concedeCauses = new Map<string, number>();
+  const concedePaths = new Map<string, number>();
+  const concedeInvolved = new Map<string, number>();
+
   const matchLines = matches.map((m) => {
     const stats = [
       m.opponentFormation ? `OppForm=${m.opponentFormation}` : null,
@@ -1040,32 +1112,170 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       .filter(Boolean)
       .join(', ');
 
-    const appearanceNotes = (m.playerRatings ?? [])
-      .filter(
-        (r) =>
-          r.appearanceRole === 'sub_on' ||
-          (r.switchedPositions && r.switchedPositions.length > 1) ||
-          r.performanceTag !== 'neutral'
-      )
-      .map((r) => {
-        const who = r.playerName ? `${r.playerName} (${r.code})` : `#${r.slotId} ${r.code}`;
-        const switchChain =
-          r.switchedPositions && r.switchedPositions.length > 1
-            ? ` [Switched: ${r.switchedPositions
-                .map((s) => `${s.position}${typeof s.fromMinute === 'number' ? ` ${s.fromMinute}'` : ''}`)
-                .join(' → ')}]`
-            : '';
-        const subTag =
-          r.appearanceRole === 'sub_on'
-            ? ` [Sub On ${r.minuteOn ?? '?'}']`
-            : typeof r.minuteOff === 'number' && r.minuteOff < 90
-              ? ` [Off ${r.minuteOff}']`
-              : '';
-        return `${who}${subTag}${switchChain}: ${r.rating}${r.goals ? ` (${r.goals}G)` : ''}${r.assists ? ` (${r.assists}A)` : ''}`;
-      });
+    const allRatingNotes = (m.playerRatings ?? []).map((r) => {
+      const slotMeta = players.find((p) => p.id === r.slotId);
+      const displayName = r.playerName || slotMeta?.assignedPlayer?.name || '';
+      const displayStyle =
+        r.playerPlaystyle ||
+        slotMeta?.assignedPlayer?.attackingPlaystyle ||
+        slotMeta?.assignedPlayer?.playerPlaystyle ||
+        '';
+      const aggKey = `${r.slotId}::${displayName || r.code}`;
+      const existing = ratingAgg.get(aggKey) ?? {
+        slotId: r.slotId,
+        code: r.code,
+        playerName: displayName,
+        playstyle: displayStyle,
+        positions: new Set<string>(),
+        ratings: [],
+        starters: 0,
+        subs: 0,
+        goals: 0,
+        assists: 0,
+        keyPasses: 0,
+        defContrib: 0,
+        standouts: 0,
+        underperf: 0,
+        observations: [],
+      };
+      existing.positions.add(r.code);
+      for (const sw of r.switchedPositions ?? []) {
+        if (sw.position) existing.positions.add(sw.position);
+      }
+      existing.ratings.push(r.rating);
+      if (r.appearanceRole === 'sub_on') existing.subs += 1;
+      else existing.starters += 1;
+      existing.goals += r.goals ?? 0;
+      existing.assists += r.assists ?? 0;
+      existing.keyPasses += r.keyPasses ?? 0;
+      existing.defContrib += r.defensiveContributions ?? 0;
+      if (r.performanceTag === 'standout') existing.standouts += 1;
+      if (r.performanceTag === 'underperformed') existing.underperf += 1;
+      if (r.observation?.trim()) existing.observations.push(`M${m.matchNumber}: ${r.observation.trim()}`);
+      ratingAgg.set(aggKey, existing);
 
-    return `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${stats ? ` [${stats}]` : ''}${appearanceNotes.length > 0 ? ` | Appearances/Subs: ${appearanceNotes.join('; ')}` : ''}${m.notes ? ` | Obs: "${m.notes}"` : ''}`;
+      const who = displayName ? `#${r.slotId} ${displayName}(${r.code})` : `#${r.slotId} ${r.code}`;
+      const switchChain =
+        r.switchedPositions && r.switchedPositions.length > 1
+          ? `[Switched:${r.switchedPositions
+              .map((s) => `${s.position}${typeof s.fromMinute === 'number' ? `@${s.fromMinute}'` : ''}`)
+              .join('→')}]`
+          : '';
+      const subTag =
+        r.appearanceRole === 'sub_on'
+          ? `[SubOn ${r.minuteOn ?? '?'}']`
+          : typeof r.minuteOff === 'number' && r.minuteOff < 90
+            ? `[Off ${r.minuteOff}']`
+            : '';
+      const perfTag = r.performanceTag && r.performanceTag !== 'neutral' ? `(${r.performanceTag})` : '';
+      const contribs = [
+        r.goals ? `${r.goals}G` : '',
+        r.assists ? `${r.assists}A` : '',
+        r.keyPasses ? `${r.keyPasses}KP` : '',
+        r.defensiveContributions ? `${r.defensiveContributions}Def` : '',
+      ]
+        .filter(Boolean)
+        .join('/');
+      const obsNote = r.observation?.trim() ? ` "${r.observation.trim()}"` : '';
+      return `${who}${subTag}${switchChain}:${r.rating}${perfTag}${contribs ? `(${contribs})` : ''}${obsNote}`;
+    });
+
+    const scoredLines = (m.scoredGoals ?? []).map((g) => {
+      const pathStr = g.originZoneId ? `Z${g.originZoneId}->Z${g.zoneId}` : `Z${g.zoneId}`;
+      const pat = g.buildUpPattern || 'unknown';
+      scoredPaths.set(pathStr, (scoredPaths.get(pathStr) ?? 0) + 1);
+      scoredPatterns.set(pat, (scoredPatterns.get(pat) ?? 0) + 1);
+      const actors = [
+        g.scorerCode ? `S=${g.scorerCode}` : '',
+        g.assistCode ? `A=${g.assistCode}` : '',
+      ]
+        .filter(Boolean)
+        .join(',');
+      return `${g.minute !== undefined ? `${g.minute}' ` : ''}${pathStr}[pat=${pat}${actors ? `,${actors}` : ''}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
+    });
+
+    const concededLines = (m.concededGoals ?? []).map((g) => {
+      const pathStr = g.originZoneId ? `Z${g.originZoneId}->Z${g.zoneId}` : `Z${g.zoneId}`;
+      const cause = g.concedeCause || 'unknown';
+      concedePaths.set(pathStr, (concedePaths.get(pathStr) ?? 0) + 1);
+      concedeCauses.set(cause, (concedeCauses.get(cause) ?? 0) + 1);
+      for (const code of g.involvedPlayerCodes ?? []) {
+        concedeInvolved.set(code, (concedeInvolved.get(code) ?? 0) + 1);
+      }
+      const inv =
+        g.involvedPlayerCodes && g.involvedPlayerCodes.length > 0
+          ? `,exposed=${g.involvedPlayerCodes.join('/')}`
+          : '';
+      return `${g.minute !== undefined ? `${g.minute}' ` : ''}${pathStr}[cause=${cause}${inv}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
+    });
+
+    const segments = [
+      `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${stats ? ` [${stats}]` : ''}`,
+      scoredLines.length > 0 ? `ScoredGoals: ${scoredLines.join('; ')}` : '',
+      concededLines.length > 0 ? `ConcededGoals: ${concededLines.join('; ')}` : '',
+      allRatingNotes.length > 0 ? `PlayerRatings(${allRatingNotes.length}): ${allRatingNotes.join('; ')}` : '',
+      m.notes ? `MatchObs: "${m.notes}"` : '',
+    ].filter(Boolean);
+
+    return segments.join(' | ');
   });
+
+  const playerAggregateLines = Array.from(ratingAgg.values())
+    .sort((a, b) => a.slotId - b.slotId)
+    .map((agg) => {
+      const avg = (agg.ratings.reduce((s, v) => s + v, 0) / agg.ratings.length).toFixed(2);
+      const min = Math.min(...agg.ratings).toFixed(1);
+      const max = Math.max(...agg.ratings).toFixed(1);
+      const label = agg.playerName
+        ? `#${agg.slotId} ${agg.playerName} (${agg.playstyle || agg.code})`
+        : `#${agg.slotId} ${agg.code}`;
+      const obsJoined =
+        agg.observations.length > 0 ? ` | Notes: ${agg.observations.slice(0, 4).join(' ; ')}` : '';
+      return `  - ${label} | PosPlayed: ${Array.from(agg.positions).join(',')} | Apps: ${agg.ratings.length} (${agg.starters} Start/${agg.subs} Sub) | Rating: avg ${avg} (${min}–${max}) | G/A/KP/Def: ${agg.goals}/${agg.assists}/${agg.keyPasses}/${agg.defContrib} | Tags: ${agg.standouts} standout, ${agg.underperf} underperf${obsJoined}`;
+    });
+
+  const matchAveragesLine = [
+    summary.avgPossessionPct !== null ? `Poss=${summary.avgPossessionPct}%` : null,
+    summary.avgShots !== null ? `Shots=${summary.avgShots} (${summary.avgShotsOnTarget ?? '?'} SOT)` : null,
+    summary.shotConversionPct !== null ? `ShotConv=${summary.shotConversionPct}%` : null,
+    summary.avgTotalPasses !== null || summary.avgSuccessfulPasses !== null
+      ? `Passes=${summary.avgSuccessfulPasses ?? '?'}/${summary.avgTotalPasses ?? '?'}`
+      : null,
+    summary.avgPassAccuracyPct !== null ? `PassAcc=${summary.avgPassAccuracyPct}%` : null,
+    summary.avgCrosses !== null ? `Crosses=${summary.avgCrosses}` : null,
+    summary.avgInterceptions !== null ? `Int=${summary.avgInterceptions}` : null,
+    summary.avgTackles !== null ? `Tackles=${summary.avgTackles}` : null,
+    summary.avgSaves !== null ? `Saves=${summary.avgSaves}` : null,
+    summary.avgCorners !== null ? `Corners=${summary.avgCorners}` : null,
+    summary.avgFreeKicks !== null ? `FK=${summary.avgFreeKicks}` : null,
+    summary.avgFouls !== null ? `Fouls=${summary.avgFouls}` : null,
+    summary.avgOffsides !== null ? `Offsides=${summary.avgOffsides}` : null,
+    summary.avgRating !== null ? `TeamRating=${summary.avgRating}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const trajectoryLine =
+    matches.length >= 4
+      ? (() => {
+          const mid = Math.floor(matches.length / 2);
+          const early = summarizeHalfSlice(`Early (M1–M${mid})`, matches.slice(0, mid));
+          const late = summarizeHalfSlice(
+            `Late (M${mid + 1}–M${matches.length})`,
+            matches.slice(mid)
+          );
+          return `PROGRESSION TRAJECTORY: ${early} | ${late}`;
+        })()
+      : '';
+
+  const goalSummaryLines = [
+    scoredPaths.size > 0 || scoredPatterns.size > 0
+      ? `SCORED GOAL SUMMARY: Paths=[${formatCountMap(scoredPaths) || 'none'}] | Patterns=[${formatCountMap(scoredPatterns) || 'none'}]`
+      : '',
+    concedePaths.size > 0 || concedeCauses.size > 0
+      ? `CONCEDED GOAL SUMMARY: Paths=[${formatCountMap(concedePaths) || 'none'}] | Causes=[${formatCountMap(concedeCauses) || 'none'}]${concedeInvolved.size > 0 ? ` | ExposedPositions=[${formatCountMap(concedeInvolved)}]` : ''}`
+      : '',
+  ].filter(Boolean);
 
   const screenshotLines = screenshots.map((s) => {
     const entriesText =
@@ -1094,7 +1304,12 @@ function buildReadableTacticalBrief(block: MatchBlockDetail): string {
     ...playerLines,
     benchLines.length > 0 ? 'SUBSTITUTE BENCH OPTIONS:' : '',
     ...benchLines,
-    'MATCH-BY-MATCH RESULTS, SUBS & IN-GAME POSITION SWITCHES:',
+    matchAveragesLine ? `MATCH TELEMETRY AVERAGES: ${matchAveragesLine}` : '',
+    trajectoryLine,
+    ...goalSummaryLines,
+    playerAggregateLines.length > 0 ? 'POSITION & PLAYER PERFORMANCE AGGREGATE ACROSS MATCHES:' : '',
+    ...playerAggregateLines,
+    'MATCH-BY-MATCH RESULTS, GOALS, RATINGS & OBSERVATIONS:',
     ...(matchLines.length > 0 ? matchLines : ['  - No matches logged']),
     'IN-GAME eFOOTBALL ANALYSIS SCREENSHOTS (You vs Div. 4-1):',
     ...(screenshotLines.length > 0 ? screenshotLines : ['  - None uploaded']),

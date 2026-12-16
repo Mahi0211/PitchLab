@@ -665,13 +665,61 @@ describe('PitchLab Node.js API', () => {
         url: `/api/blocks/${blockId}/matches`,
         payload: {
           opponent: 'Division 2 Opponent',
+          opponentFormation: '4-2-2-2',
+          opponentApproach: 'Quick Counter',
           result: 'L',
           goalsFor: 1,
           goalsAgainst: 3,
           possessionPct: 44,
           shots: 7,
           shotsOnTarget: 2,
-          passAccuracyPct: 79,
+          totalPasses: 90,
+          successfulPasses: 71,
+          tackles: 6,
+          interceptions: 11,
+          playerRatings: [
+            {
+              slotId: 3,
+              playerName: 'Marc Guehi',
+              code: 'CB',
+              appearanceRole: 'starter',
+              rating: 5.5,
+              performanceTag: 'neutral',
+              observation: 'Caught high on first two through balls',
+            },
+            {
+              slotId: 10,
+              playerName: 'Adama Traore',
+              code: 'CF',
+              appearanceRole: 'starter',
+              rating: 7.5,
+              goals: 1,
+              keyPasses: 2,
+              performanceTag: 'neutral',
+              observation: 'Consistent attacking threat',
+            },
+          ],
+          scoredGoals: [
+            {
+              minute: 72,
+              originZoneId: 13,
+              zoneId: 20,
+              method: 'Low cutback finish',
+              scorerCode: 'CF',
+              assistCode: 'CMF',
+              buildUpPattern: 'cutback',
+            },
+          ],
+          concededGoals: [
+            {
+              minute: 28,
+              originZoneId: 10,
+              zoneId: 2,
+              method: 'Wide counter behind advancing RB',
+              concedeCause: 'wing_overload',
+              involvedPlayerCodes: ['RB'],
+            },
+          ],
         },
       });
       assert.equal(matchRes.statusCode, 201);
@@ -688,8 +736,13 @@ describe('PitchLab Node.js API', () => {
       const savedPromptId = savedPromptRes.json().prompt.id;
 
       // 1) Partial Gemini JSON response merges safely onto structured scorecard without failing validation
-      globalThis.fetch = (async () =>
-        new Response(
+      let capturedGeminiPrompt = '';
+      globalThis.fetch = (async (_url, init) => {
+        const parsedBody = JSON.parse(String(init?.body ?? '{}')) as {
+          contents?: Array<{ parts?: Array<{ text?: string }> }>;
+        };
+        capturedGeminiPrompt = parsedBody.contents?.[0]?.parts?.[0]?.text ?? '';
+        return new Response(
           JSON.stringify({
             candidates: [
               {
@@ -708,7 +761,8 @@ describe('PitchLab Node.js API', () => {
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
-        )) as typeof fetch;
+        );
+      }) as typeof fetch;
 
       const geminiAnalyzeRes = await localApp.inject({
         method: 'POST',
@@ -720,6 +774,14 @@ describe('PitchLab Node.js API', () => {
         },
       });
       assert.equal(geminiAnalyzeRes.statusCode, 201);
+      assert.ok(capturedGeminiPrompt.includes('POSITION & PLAYER PERFORMANCE AGGREGATE ACROSS MATCHES'));
+      assert.ok(capturedGeminiPrompt.includes('Marc Guehi'));
+      assert.ok(capturedGeminiPrompt.includes('Caught high on first two through balls'));
+      assert.ok(capturedGeminiPrompt.includes('SCORED GOAL SUMMARY:'));
+      assert.ok(capturedGeminiPrompt.includes('cutback'));
+      assert.ok(capturedGeminiPrompt.includes('CONCEDED GOAL SUMMARY:'));
+      assert.ok(capturedGeminiPrompt.includes('wing_overload'));
+      assert.ok(capturedGeminiPrompt.includes('ExposedPositions=[RB×1]'));
       const geminiAnalysis = geminiAnalyzeRes.json().analysis;
       assert.equal(geminiAnalysis.provider, 'gemini');
       assert.equal(geminiAnalysis.modelUsed, 'gemini-3.5-flash-lite');
