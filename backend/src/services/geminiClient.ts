@@ -1,6 +1,8 @@
 const DEFAULT_GEMINI_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-2.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
   'gemini-2.5-flash',
 ] as const;
 
@@ -67,7 +69,7 @@ export async function callGeminiGenerateContent(params: {
   }
 
   let lastReason = 'Gemini API call failed.';
-  const retryDelays = [1200, 2600];
+  const retryDelays = [800];
 
   while (queue.length > 0) {
     const model = queue.shift()!;
@@ -79,7 +81,7 @@ export async function callGeminiGenerateContent(params: {
 
     for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
       const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => controller.abort(), 90000);
+      const timeoutHandle = setTimeout(() => controller.abort(), 45000);
       let response: Response;
       try {
         response = await fetch(endpoint, {
@@ -94,13 +96,13 @@ export async function callGeminiGenerateContent(params: {
       } catch (err) {
         const isAbort = err instanceof Error && err.name === 'AbortError';
         lastReason = isAbort
-          ? `Gemini request timed out after 90s (${model}).`
+          ? `Gemini request timed out after 45s (${model}).`
           : `Gemini network error (${model}): ${err instanceof Error ? err.message : 'Unknown error'}`;
         if (attempt < retryDelays.length) {
           await sleep(retryDelays[attempt]);
           continue;
         }
-        return { ok: false, reason: lastReason };
+        break; // Move on to next fallback model in queue
       } finally {
         clearTimeout(timeoutHandle);
       }
@@ -119,22 +121,29 @@ export async function callGeminiGenerateContent(params: {
 
       const rawErr = await response.text().catch(() => '');
       const message = parseErrorMessage(rawErr, response.statusText);
-      lastReason = `Gemini Vision HTTP ${response.status} (${model}): ${message.slice(0, 160)}`;
+      lastReason = `Gemini HTTP ${response.status} (${model}): ${message.slice(0, 160)}`;
 
       if (response.status === 404) {
         const suggested = extractSuggestedModel(message);
         if (suggested && !tried.has(suggested)) {
           queue.unshift(suggested);
         }
-        break; // move to next model in queue
+        break; // Move immediately to next fallback model in queue
       }
 
-      if ((response.status === 429 || response.status === 503) && attempt < retryDelays.length) {
-        await sleep(retryDelays[attempt]);
-        continue;
+      if (response.status === 429 || response.status === 503) {
+        if (attempt < retryDelays.length) {
+          await sleep(retryDelays[attempt]);
+          continue;
+        }
+        break; // Switch to next fallback model once retries on this model are exhausted
       }
 
-      // Non-retryable error (e.g. invalid API key 400/403)
+      if (response.status === 408 || response.status >= 500) {
+        break; // Try next fallback model on transient server errors
+      }
+
+      // Non-retryable client/auth error (e.g. invalid API key 400/401/403)
       return { ok: false, reason: lastReason };
     }
   }

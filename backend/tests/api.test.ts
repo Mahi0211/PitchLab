@@ -528,6 +528,51 @@ describe('PitchLab Node.js API', () => {
     }
   });
 
+  it('automatically fails over to the next Gemini model when primary keeps returning HTTP 503', async () => {
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      if (url.includes('gemini-3.5-flash-lite:')) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary.',
+            },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const res = await callGeminiGenerateContent({
+        apiKey: 'test-key',
+        preferredModel: 'gemini-3.5-flash-lite',
+        parts: [{ text: 'ping' }],
+      });
+      assert.equal(res.ok, true);
+      if (res.ok) {
+        assert.equal(res.modelUsed, 'gemini-2.5-flash-lite');
+      }
+      // Tried primary twice (initial + 1 retry), then failed over to fallback model
+      assert.equal(requestedUrls.length, 3);
+      assert.ok(requestedUrls[0].includes('gemini-3.5-flash-lite:'));
+      assert.ok(requestedUrls[1].includes('gemini-3.5-flash-lite:'));
+      assert.ok(requestedUrls[2].includes('gemini-2.5-flash-lite:'));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('supports custom AI prompt profile CRUD and protects the built-in default', async () => {
     const initialListRes = await app.inject({ method: 'GET', url: '/api/prompts' });
     assert.equal(initialListRes.statusCode, 200);
