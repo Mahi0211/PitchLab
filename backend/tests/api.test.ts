@@ -1617,6 +1617,62 @@ describe('PitchLab Node.js API', () => {
       assert.equal(sentContents[1].role, 'model');
       assert.equal(sentContents[2].role, 'user');
       assert.ok(sentContents[2].parts[0].text.includes('4-3-2-1'));
+
+      // 3b) Multimodal Coach request with player build PNG image + text notes file
+      const coachBoundary = '----CoachAttachmentBoundary777';
+      const coachMultipart = Buffer.concat([
+        Buffer.from(
+          `--${coachBoundary}\r\n` +
+            'Content-Disposition: form-data; name="message"\r\n\r\n' +
+            'Does this Cancelo eFHUB build fit my right CMF/DMF fluid role?\r\n'
+        ),
+        Buffer.from(
+          `--${coachBoundary}\r\n` +
+            'Content-Disposition: form-data; name="history"\r\n\r\n' +
+            JSON.stringify([
+              { role: 'user', content: 'How did Gavi perform?' },
+              { role: 'assistant', content: 'Gavi averaged 7.4 cleanly.' },
+            ]) +
+            '\r\n'
+        ),
+        Buffer.from(
+          `--${coachBoundary}\r\n` +
+            'Content-Disposition: form-data; name="files"; filename="cancelo-build.png"\r\n' +
+            'Content-Type: image/png\r\n\r\n'
+        ),
+        TINY_PNG,
+        Buffer.from('\r\n'),
+        Buffer.from(
+          `--${coachBoundary}\r\n` +
+            'Content-Disposition: form-data; name="files"; filename="build-notes.txt"\r\n' +
+            'Content-Type: text/plain\r\n\r\n' +
+            'Dexterity 8, Lower Body 10, Defending 8\r\n'
+        ),
+        Buffer.from(`--${coachBoundary}--\r\n`),
+      ]);
+
+      const mediaCoachRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/coach`,
+        headers: {
+          'content-type': `multipart/form-data; boundary=${coachBoundary}`,
+        },
+        payload: coachMultipart,
+      });
+      assert.equal(mediaCoachRes.statusCode, 200);
+      const mediaJson = mediaCoachRes.json();
+      assert.equal(mediaJson.attachments.length, 2);
+      assert.equal(mediaJson.attachments[0].isImage, true);
+      assert.equal(mediaJson.attachments[1].name, 'build-notes.txt');
+
+      const mediaContents = capturedCoachPayload.contents as Array<{
+        role: string;
+        parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
+      }>;
+      const latestTurnParts = mediaContents[mediaContents.length - 1].parts;
+      assert.equal(latestTurnParts.length, 3);
+      assert.equal(latestTurnParts[1].inlineData?.mimeType, 'image/png');
+      assert.ok(latestTurnParts[2].text?.includes('Lower Body 10'));
     } finally {
       globalThis.fetch = originalFetch;
       await localApp.close();

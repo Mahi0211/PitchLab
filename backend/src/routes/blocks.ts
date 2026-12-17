@@ -8,7 +8,11 @@ import {
   syncBlockTacticsSchema,
   updateScreenshotSchema,
 } from '../domain/schemas.js';
-import { askAiCoach } from '../services/coachService.js';
+import {
+  askAiCoach,
+  isSupportedCoachMimeType,
+  type CoachAttachmentUpload,
+} from '../services/coachService.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
 import type { PromptRepository } from '../repositories/promptRepo.js';
 import {
@@ -462,14 +466,6 @@ export function registerBlockRoutes(
   });
 
   app.post<{ Params: { id: string } }>('/api/blocks/:id/coach', async (request, reply) => {
-    const parsed = coachChatSchema.safeParse(request.body ?? {});
-    if (!parsed.success) {
-      return reply.code(400).send({
-        error: 'Invalid AI Coach chat payload',
-        details: parsed.error.flatten(),
-      });
-    }
-
     const block = await blockRepo.getBlockDetail(request.params.id);
     if (!block) {
       return reply.code(404).send({ error: 'Match block not found' });
@@ -481,10 +477,74 @@ export function registerBlockRoutes(
       });
     }
 
+    let rawMessage = '';
+    let rawHistory: unknown = undefined;
+    const attachments: CoachAttachmentUpload[] = [];
+
+    if (request.isMultipart()) {
+      for await (const part of request.parts()) {
+        if (part.type === 'file') {
+          const filename = part.filename || `attachment-${attachments.length + 1}`;
+          const mime = part.mimetype || 'application/octet-stream';
+          if (!isSupportedCoachMimeType(mime, filename)) {
+            await part.toBuffer();
+            return reply.code(400).send({
+              error: `Unsupported file type for "${filename}". Allowed: PNG, JPEG, WebP, GIF, PDF, TXT, MD, CSV, JSON.`,
+            });
+          }
+          if (attachments.length >= 4) {
+            await part.toBuffer();
+            return reply.code(400).send({
+              error: 'Maximum 4 files/images per AI Coach message.',
+            });
+          }
+          const buffer = await part.toBuffer();
+          attachments.push({
+            originalFilename: filename,
+            mimeType: mime,
+            buffer,
+          });
+        } else if (part.fieldname === 'message') {
+          rawMessage = typeof part.value === 'string' ? part.value : String(part.value ?? '');
+        } else if (part.fieldname === 'history') {
+          const str = typeof part.value === 'string' ? part.value : '';
+          if (str.trim()) {
+            try {
+              rawHistory = JSON.parse(str);
+            } catch {
+              return reply.code(400).send({ error: 'Invalid conversation history JSON' });
+            }
+          }
+        }
+      }
+    } else {
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      rawMessage = typeof body.message === 'string' ? body.message : '';
+      rawHistory = body.history;
+    }
+
+    const parsed = coachChatSchema.safeParse({
+      message: rawMessage,
+      history: rawHistory,
+    });
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Invalid AI Coach chat payload',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    if (!parsed.data.message.trim() && attachments.length === 0) {
+      return reply.code(400).send({
+        error: 'Enter a question or attach at least one image/file.',
+      });
+    }
+
     const result = await askAiCoach({
       block,
       message: parsed.data.message,
       history: parsed.data.history,
+      attachments,
       config,
     });
 

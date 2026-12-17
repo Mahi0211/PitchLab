@@ -270,13 +270,21 @@ export const upsertPromptSchema = z.object({
   systemPrompt: z.string().trim().min(10).max(65000),
 });
 
+export const coachAttachmentMetaSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  mimeType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().nonnegative(),
+  isImage: z.boolean(),
+});
+
 export const coachChatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
-  content: z.string().trim().min(1).max(8000),
+  content: z.string().trim().max(8000),
+  attachments: z.array(coachAttachmentMetaSchema).max(6).optional(),
 });
 
 export const coachChatSchema = z.object({
-  message: z.string().trim().min(1).max(4000),
+  message: z.string().trim().max(4000).default(''),
   history: z.array(coachChatMessageSchema).max(24).optional(),
 });
 

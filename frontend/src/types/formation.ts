@@ -603,10 +603,19 @@ export interface ClubTacticalReport {
   recommendations: SixPartRecommendation[];
 }
 
+export interface CoachAttachmentMeta {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  isImage: boolean;
+  previewDataUrl?: string;
+}
+
 export interface CoachChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  attachments?: CoachAttachmentMeta[];
   createdAt: string;
   provider?: 'gemini' | 'heuristic';
   modelUsed?: string;
@@ -619,6 +628,7 @@ export interface CoachChatResponse {
   modelUsed?: string;
   providerReason?: string;
   suggestedQuestions: string[];
+  attachments?: CoachAttachmentMeta[];
 }
 
 export interface TacticalAnalysisReport {

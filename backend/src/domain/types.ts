@@ -593,9 +593,17 @@ export interface ClubTacticalReport {
   recommendations: SixPartRecommendation[];
 }
 
+export interface CoachAttachmentMeta {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  isImage: boolean;
+}
+
 export interface CoachChatMessageInput {
   role: 'user' | 'assistant';
   content: string;
+  attachments?: CoachAttachmentMeta[];
 }
 
 export interface CoachChatResponse {
@@ -604,6 +612,7 @@ export interface CoachChatResponse {
   modelUsed?: string;
   providerReason?: string;
   suggestedQuestions: string[];
+  attachments?: CoachAttachmentMeta[];
 }
 
 export interface TacticalAnalysisReport {

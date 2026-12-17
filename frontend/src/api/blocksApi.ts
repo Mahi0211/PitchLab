@@ -204,14 +204,51 @@ export async function askBlockAiCoach(
   blockId: string,
   payload: {
     message: string;
-    history?: Array<Pick<CoachChatMessage, 'role' | 'content'>>;
+    history?: Array<Pick<CoachChatMessage, 'role' | 'content' | 'attachments'>>;
+    files?: File[];
   }
 ): Promise<CoachChatResponse> {
+  const cleanHistory = payload.history?.map((msg) => ({
+    role: msg.role,
+    content: msg.content,
+    ...(msg.attachments && msg.attachments.length > 0
+      ? {
+          attachments: msg.attachments.map((att) => ({
+            name: att.name,
+            mimeType: att.mimeType,
+            sizeBytes: att.sizeBytes,
+            isImage: att.isImage,
+          })),
+        }
+      : {}),
+  }));
+
+  if (payload.files && payload.files.length > 0) {
+    const formData = new FormData();
+    formData.append('message', payload.message);
+    if (cleanHistory && cleanHistory.length > 0) {
+      formData.append('history', JSON.stringify(cleanHistory));
+    }
+    for (const file of payload.files) {
+      formData.append('files', file, file.name);
+    }
+    return requestJson<CoachChatResponse>(
+      `/blocks/${encodeURIComponent(blockId)}/coach`,
+      {
+        method: 'POST',
+        body: formData,
+      }
+    );
+  }
+
   return requestJson<CoachChatResponse>(
     `/blocks/${encodeURIComponent(blockId)}/coach`,
     {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        message: payload.message,
+        history: cleanHistory,
+      }),
     }
   );
 }

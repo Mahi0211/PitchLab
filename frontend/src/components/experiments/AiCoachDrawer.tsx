@@ -1,6 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { askBlockAiCoach } from '../../api/blocksApi';
-import type { CoachChatMessage, MatchBlockDetail } from '../../types/formation';
+import type {
+  CoachAttachmentMeta,
+  CoachChatMessage,
+  MatchBlockDetail,
+} from '../../types/formation';
 import { MarkdownReportRenderer } from './MarkdownReportRenderer';
 
 interface AiCoachDrawerProps {
@@ -8,15 +20,64 @@ interface AiCoachDrawerProps {
   onNotify?: (message: string) => void;
 }
 
+interface PendingCoachAttachment {
+  id: string;
+  file: File;
+  meta: CoachAttachmentMeta;
+}
+
 const SESSION_PREFIX = 'pitchlab:ai-coach:';
+const MAX_ATTACHMENTS = 4;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function createImageThumbnail(file: File): Promise<string | undefined> {
+  if (!file.type.startsWith('image/')) return undefined;
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 160;
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(undefined);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.72));
+      } catch {
+        resolve(undefined);
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(undefined);
+    };
+    img.src = objectUrl;
+  });
+}
 
 function buildWelcomeMessage(block: MatchBlockDetail): string {
   const mCount = block.summary.matchesPlayed;
   const sCount = block.screenshots.length;
   if (mCount === 10 && sCount === 6) {
-    return "Welcome, Coach! I've analyzed your 10 matches and 6 screenshots. I've got your tactical report ready. Ask me anything about your players, formations, gameplay, or areas where you can improve. Let's make your next performance better!";
+    return "Welcome, Coach! I've analyzed your 10 matches and 6 screenshots. I've got your tactical report ready. Ask me anything about your players, formations, gameplay, or areas where you can improve — you can also upload or paste screenshots of player builds or formations for detailed analysis!";
   }
-  return `Welcome, Coach! I've analyzed your ${mCount} match${mCount === 1 ? '' : 'es'} and ${sCount} screenshot${sCount === 1 ? '' : 's'}. I've got your tactical report ready. Ask me anything about your players, formations, gameplay, or areas where you can improve. Let's make your next performance better!`;
+  return `Welcome, Coach! I've analyzed your ${mCount} match${mCount === 1 ? '' : 'es'} and ${sCount} screenshot${sCount === 1 ? '' : 's'}. I've got your tactical report ready. Ask me anything about your players, formations, gameplay, or areas where you can improve — you can also upload or paste player build or formation images!`;
 }
 
 function buildClientStarterPrompts(block: MatchBlockDetail): string[] {
@@ -86,6 +147,8 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     loadSessionMessages(block.id)
   );
   const [draft, setDraft] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<PendingCoachAttachment[]>([]);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [starterPrompts, setStarterPrompts] = useState<string[]>(() =>
@@ -94,26 +157,24 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync thread & starter prompts whenever switching experiments
   useEffect(() => {
     setMessages(loadSessionMessages(block.id));
     setStarterPrompts(buildClientStarterPrompts(block));
+    setPendingAttachments([]);
     setErrorMsg(null);
   }, [block.id, block.latestAnalysis?.id]);
 
-  // Persist conversation history for the current report session
   useEffect(() => {
     saveSessionMessages(block.id, messages);
   }, [block.id, messages]);
 
-  // Auto-scroll smoothly when messages arrive or drawer opens
   useEffect(() => {
     if (!isOpen) return;
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [isOpen, messages, sending]);
 
-  // Focus input when opening on desktop/tablet
   useEffect(() => {
     if (!isOpen) return;
     const timer = window.setTimeout(() => {
@@ -128,25 +189,127 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     return null;
   }
 
+  const addFilesToQueue = async (incomingFiles: FileList | File[]) => {
+    const fileArray = Array.from(incomingFiles);
+    if (fileArray.length === 0) return;
+
+    const remainingSlots = MAX_ATTACHMENTS - pendingAttachments.length;
+    if (remainingSlots <= 0) {
+      setErrorMsg(`Maximum ${MAX_ATTACHMENTS} files/images can be attached per message.`);
+      return;
+    }
+
+    const accepted: PendingCoachAttachment[] = [];
+    for (const file of fileArray.slice(0, remainingSlots)) {
+      if (file.size > MAX_FILE_BYTES) {
+        setErrorMsg(`"${file.name}" exceeds the 10 MB size limit.`);
+        continue;
+      }
+      const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+      const previewDataUrl = isImage ? await createImageThumbnail(file) : undefined;
+      accepted.push({
+        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        meta: {
+          name: file.name || `image-${accepted.length + 1}.png`,
+          mimeType: file.type || (isImage ? 'image/png' : 'text/plain'),
+          sizeBytes: file.size,
+          isImage,
+          previewDataUrl,
+        },
+      });
+    }
+
+    if (accepted.length > 0) {
+      setErrorMsg(null);
+      setPendingAttachments((prev) => [...prev, ...accepted].slice(0, MAX_ATTACHMENTS));
+    }
+  };
+
+  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      void addFilesToQueue(e.target.files);
+    }
+    e.target.value = '';
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const clipboardFiles: File[] = [];
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file) {
+          const namedFile =
+            file.name && file.name !== 'image.png'
+              ? file
+              : new File([file], `screenshot-${Date.now()}.png`, {
+                  type: file.type || 'image/png',
+                });
+          clipboardFiles.push(namedFile);
+        }
+      }
+    }
+    if (clipboardFiles.length > 0) {
+      e.preventDefault();
+      void addFilesToQueue(clipboardFiles);
+    }
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLElement>) => {
+    if (e.dataTransfer?.types?.includes('Files')) {
+      e.preventDefault();
+      setIsDraggingOver(true);
+    }
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setIsDraggingOver(false);
+    if (e.dataTransfer?.files?.length) {
+      void addFilesToQueue(e.dataTransfer.files);
+    }
+  };
+
+  const handleRemovePendingAttachment = (id: string) => {
+    setPendingAttachments((prev) => prev.filter((item) => item.id !== id));
+  };
+
   const handleSend = async (explicitPrompt?: string) => {
+    const attachmentsToSend = explicitPrompt ? [] : pendingAttachments;
     const cleanText = (explicitPrompt ?? draft).trim();
-    if (!cleanText || sending) return;
+
+    if ((!cleanText && attachmentsToSend.length === 0) || sending) return;
+
+    const attachmentMetas = attachmentsToSend.map((item) => item.meta);
+    const displayContent =
+      cleanText ||
+      `Analyze ${attachmentMetas.length === 1 ? attachmentMetas[0].name : `these ${attachmentMetas.length} attached files`} against my tactical report.`;
 
     const userMsg: CoachChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
-      content: cleanText,
+      content: displayContent,
+      attachments: attachmentMetas.length > 0 ? attachmentMetas : undefined,
       createdAt: new Date().toISOString(),
     };
 
     const historySnapshot = messages.map((m) => ({
       role: m.role,
       content: m.content,
+      attachments: m.attachments,
     }));
 
     setMessages((prev) => [...prev, userMsg]);
     if (!explicitPrompt) {
       setDraft('');
+      setPendingAttachments([]);
     }
     setErrorMsg(null);
     setSending(true);
@@ -155,6 +318,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
       const response = await askBlockAiCoach(block.id, {
         message: cleanText,
         history: historySnapshot,
+        files: attachmentsToSend.map((item) => item.file),
       });
 
       const coachMsg: CoachChatMessage = {
@@ -182,11 +346,14 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
 
   const handleNewConversation = () => {
     setMessages([]);
+    setPendingAttachments([]);
     setErrorMsg(null);
     setStarterPrompts(buildClientStarterPrompts(block));
     saveSessionMessages(block.id, []);
     inputRef.current?.focus();
   };
+
+  const canSend = (draft.trim().length > 0 || pendingAttachments.length > 0) && !sending;
 
   return (
     <>
@@ -210,17 +377,14 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
             title="Ask Your AI Coach"
             className="relative w-[60px] h-[60px] rounded-full flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary transition-transform duration-200 hover:scale-105 active:scale-95"
           >
-            {/* Subtle Ambient Pulse Halo */}
             <span
               className="ai-coach-halo absolute -inset-1.5 rounded-full bg-dark-primary/20 blur-md pointer-events-none"
               aria-hidden="true"
             />
-            {/* Smooth Continuous Circular Orbital Ring */}
             <span
               className="ai-coach-ring absolute inset-0 rounded-full pointer-events-none"
               aria-hidden="true"
             />
-            {/* Inner Coach Emblem */}
             <span className="relative w-[52px] h-[52px] rounded-full bg-[#0C1812] border border-dark-primary/40 shadow-[0_8px_24px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center text-dark-primary group-hover:bg-[#10241A] transition-colors">
               <svg
                 viewBox="0 0 24 24"
@@ -248,14 +412,32 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
         </div>
       )}
 
-      {/* Slide-Out AI Coach Sidebar (Report stays visible on tablet/desktop alongside drawer) */}
+      {/* Slide-Out AI Coach Sidebar */}
       <aside
         aria-label="AI Coach Tactical Assistant"
         aria-hidden={!isOpen}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
         className={`fixed inset-y-0 right-0 z-50 w-full sm:w-[440px] lg:w-[490px] bg-dark-surface-container-low/98 border-l border-dark-primary/30 shadow-[-12px_0_40px_rgba(0,0,0,0.65)] backdrop-blur-md flex flex-col transform transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
         }`}
       >
+        {/* Drag & Drop Visual Overlay */}
+        {isDraggingOver && (
+          <div className="absolute inset-0 z-50 bg-[#0A1912]/90 border-2 border-dashed border-dark-primary rounded-l-lg flex flex-col items-center justify-center gap-2 p-6 text-center pointer-events-none">
+            <span className="material-symbols-outlined text-4xl text-dark-primary" aria-hidden="true">
+              upload_file
+            </span>
+            <p className="font-headline text-title-sm text-white">
+              Drop Player Build Image, Formation, or File
+            </p>
+            <p className="font-body text-body-sm text-dark-on-surface-variant">
+              Supports PNG, JPEG, WebP, PDF, TXT, CSV, MD, JSON (up to 4 per message)
+            </p>
+          </div>
+        )}
+
         {/* Header */}
         <header className="px-4 py-3.5 bg-[#0A130E] border-b border-dark-outline-variant flex items-start justify-between gap-3 shrink-0">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -325,7 +507,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
             </div>
           </div>
 
-          {/* Starter Questions (highlighted initially, and accessible on New Chat) */}
+          {/* Starter Questions */}
           {messages.length === 0 && (
             <div className="flex flex-col gap-2 pt-1">
               <span className="font-label text-[10px] uppercase tracking-wider text-dark-on-surface-variant px-1">
@@ -362,8 +544,44 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
                   <span className="font-mono text-[10px] text-dark-on-surface-variant px-1">
                     You
                   </span>
-                  <div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-dark-primary-container border border-dark-primary/45 px-3.5 py-2.5 font-body text-body-sm text-white leading-relaxed whitespace-pre-wrap">
-                    {msg.content}
+                  <div className="max-w-[88%] rounded-2xl rounded-tr-sm bg-dark-primary-container border border-dark-primary/45 px-3.5 py-2.5 flex flex-col gap-2">
+                    {msg.attachments && msg.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {msg.attachments.map((att, idx) =>
+                          att.isImage && att.previewDataUrl ? (
+                            <div
+                              key={`${att.name}-${idx}`}
+                              className="rounded-lg overflow-hidden border border-dark-primary/40 bg-black/30 flex flex-col"
+                            >
+                              <img
+                                src={att.previewDataUrl}
+                                alt={att.name}
+                                className="max-w-[140px] max-h-[140px] object-contain"
+                              />
+                              <span className="px-1.5 py-0.5 font-mono text-[9px] text-dark-on-surface-variant truncate max-w-[140px] bg-[#0A140F]">
+                                {att.name}
+                              </span>
+                            </div>
+                          ) : (
+                            <span
+                              key={`${att.name}-${idx}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0B1711] border border-dark-outline-variant font-mono text-[10px] text-dark-primary"
+                            >
+                              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                                {att.isImage ? 'image' : 'description'}
+                              </span>
+                              <span className="truncate max-w-[160px]">{att.name}</span>
+                              <span className="text-dark-on-surface-variant">
+                                {formatFileSize(att.sizeBytes)}
+                              </span>
+                            </span>
+                          )
+                        )}
+                      </div>
+                    )}
+                    <div className="font-body text-body-sm text-white leading-relaxed whitespace-pre-wrap">
+                      {msg.content}
+                    </div>
                   </div>
                 </div>
               );
@@ -408,7 +626,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
                   <span className="w-1.5 h-1.5 rounded-full bg-dark-primary animate-bounce" />
                 </div>
                 <span className="font-body text-[12px] text-dark-on-surface-variant">
-                  Analyzing your tactical report &amp; 10-match data...
+                  Analyzing your message, shared files &amp; tactical report...
                 </span>
               </div>
             </div>
@@ -423,7 +641,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
           <div ref={bottomRef} />
         </div>
 
-        {/* Bottom Input Bar */}
+        {/* Bottom Input Bar with File/Image Sharing */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -431,24 +649,91 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
           }}
           className="p-3 bg-[#0A130E] border-t border-dark-outline-variant flex flex-col gap-2 shrink-0"
         >
+          {/* Pending Attachments Preview Strip */}
+          {pendingAttachments.length > 0 && (
+            <div className="flex flex-wrap gap-2 pb-1">
+              {pendingAttachments.map((item) => (
+                <div
+                  key={item.id}
+                  className="relative group flex items-center gap-2 rounded-lg bg-dark-surface-container border border-dark-primary/40 p-1.5 pr-6 max-w-[200px]"
+                >
+                  {item.meta.isImage && item.meta.previewDataUrl ? (
+                    <img
+                      src={item.meta.previewDataUrl}
+                      alt={item.meta.name}
+                      className="w-9 h-9 rounded object-cover shrink-0 border border-dark-outline-variant"
+                    />
+                  ) : (
+                    <span className="w-9 h-9 rounded bg-dark-surface-dim border border-dark-outline-variant flex items-center justify-center text-dark-primary shrink-0">
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                        description
+                      </span>
+                    </span>
+                  )}
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-mono text-[10px] text-dark-on-surface truncate">
+                      {item.meta.name}
+                    </span>
+                    <span className="font-mono text-[9px] text-dark-on-surface-variant">
+                      {formatFileSize(item.meta.sizeBytes)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.meta.name}`}
+                    onClick={() => handleRemovePendingAttachment(item.id)}
+                    className="absolute top-1 right-1 w-4 h-4 rounded-full bg-dark-surface-dim text-dark-on-surface-variant hover:text-rose-300 flex items-center justify-center"
+                  >
+                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                      close
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="flex items-end gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*,.pdf,.txt,.md,.csv,.tsv,.json,.log"
+              onChange={handleFileInputChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={sending || pendingAttachments.length >= MAX_ATTACHMENTS}
+              onClick={() => fileInputRef.current?.click()}
+              title="Attach player build image, formation screenshot, or file (max 4)"
+              aria-label="Attach image or file"
+              className="h-[42px] w-[42px] rounded-lg bg-dark-surface-container border border-dark-outline-variant text-dark-primary hover:border-dark-primary/70 hover:bg-[#13261C] inline-flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
+            >
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                add_photo_alternate
+              </span>
+            </button>
+
             <textarea
               ref={inputRef}
               rows={2}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onPaste={handlePaste}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   void handleSend();
                 }
               }}
-              placeholder="Ask about players, 4-3-2-1 fit, defending gaps, or next match changes..."
+              placeholder="Ask about players, formations, or attach/paste a player build or tactic..."
               className="flex-1 bg-dark-surface-container border border-dark-outline-variant rounded-lg px-3 py-2 font-body text-body-sm text-dark-on-surface placeholder:text-dark-on-surface-variant/70 resize-none focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
             />
+
             <button
               type="submit"
-              disabled={sending || !draft.trim()}
+              disabled={!canSend}
               aria-label="Send message to AI Coach"
               className="h-[42px] px-3.5 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-45 transition-opacity shrink-0"
             >
@@ -459,7 +744,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
             </button>
           </div>
           <span className="font-mono text-[10px] text-dark-on-surface-variant">
-            Enter to send · Shift+Enter for new line · Grounded strictly in your generated report
+            Attach / Paste (Ctrl+V) / Drop images &amp; files · Grounded strictly in your generated report
           </span>
         </form>
       </aside>
