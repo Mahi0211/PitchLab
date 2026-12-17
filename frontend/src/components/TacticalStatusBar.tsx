@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { resolvePlayerImageUrl } from '../api/playersApi';
+import { PITCH_BOUNDS } from '../data/formations';
 import {
   getZoneAllowedPositions,
   getZoneAtCoords,
@@ -27,6 +29,7 @@ interface TacticalStatusBarProps {
   experimentCount: number;
   teamTactics: TeamTacticsConfig;
   onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
+  onSetPlayerCoords: (id: number, x: number, y: number) => void;
   onSavePosition: () => void;
   onCloneVersion: () => void;
   onStartExperiment: () => void;
@@ -49,6 +52,7 @@ export function TacticalStatusBar({
   experimentCount,
   teamTactics,
   onChangePlayerRole,
+  onSetPlayerCoords,
   onSavePosition,
   onCloneVersion,
   onStartExperiment,
@@ -65,6 +69,48 @@ export function TacticalStatusBar({
   const canSave = pendingPositionSave || (isCustomSelected && isDirty);
   const saveLabel = isCustomSelected ? 'Save Changes' : 'Save Position';
   const filledBenchCount = bench.filter((b) => Boolean(b.assignedPlayer)).length;
+
+  const [xInput, setXInput] = useState(displaySlot.x.toFixed(1));
+  const [yInput, setYInput] = useState(displaySlot.y.toFixed(1));
+  const editingXRef = useRef(false);
+  const editingYRef = useRef(false);
+
+  useEffect(() => {
+    if (!editingXRef.current) {
+      setXInput(displaySlot.x.toFixed(1));
+    }
+    if (!editingYRef.current) {
+      setYInput(displaySlot.y.toFixed(1));
+    }
+  }, [selectedPlayer.id, displaySlot.x, displaySlot.y, fluidEnabled, fluidPhase]);
+
+  const commitCoordInput = (axis: 'x' | 'y', raw: string) => {
+    const num = Number(raw);
+    if (!Number.isFinite(num) || raw.trim() === '') {
+      setXInput(displaySlot.x.toFixed(1));
+      setYInput(displaySlot.y.toFixed(1));
+      return;
+    }
+    if (axis === 'x') {
+      const clampedX = Math.max(
+        PITCH_BOUNDS.minX,
+        Math.min(PITCH_BOUNDS.maxX, Math.round(num * 10) / 10)
+      );
+      setXInput(clampedX.toFixed(1));
+      if (clampedX !== displaySlot.x) {
+        onSetPlayerCoords(selectedPlayer.id, clampedX, displaySlot.y);
+      }
+    } else {
+      const clampedY = Math.max(
+        PITCH_BOUNDS.minY,
+        Math.min(PITCH_BOUNDS.maxY, Math.round(num * 10) / 10)
+      );
+      setYInput(clampedY.toFixed(1));
+      if (clampedY !== displaySlot.y) {
+        onSetPlayerCoords(selectedPlayer.id, displaySlot.x, clampedY);
+      }
+    }
+  };
 
   return (
     <aside
@@ -212,18 +258,104 @@ export function TacticalStatusBar({
             </div>
           )}
           <div className="grid grid-cols-2 gap-gutter-sm">
-            <div className="bg-dark-surface-dim border border-dark-outline-variant rounded px-gutter-sm py-1.5 flex items-center justify-between">
-              <span className="font-label text-label-sm text-dark-on-surface-variant">X</span>
-              <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">
-                {displaySlot.x.toFixed(1)}%
+            <label className="bg-dark-surface-dim border border-dark-outline-variant focus-within:border-dark-primary rounded px-gutter-sm py-1 flex items-center justify-between gap-1.5 transition-colors">
+              <span className="font-label text-label-sm text-dark-on-surface-variant shrink-0">
+                X
               </span>
-            </div>
-            <div className="bg-dark-surface-dim border border-dark-outline-variant rounded px-gutter-sm py-1.5 flex items-center justify-between">
-              <span className="font-label text-label-sm text-dark-on-surface-variant">Y</span>
-              <span className="font-mono text-mono-sm text-dark-on-surface tabular-nums">
-                {displaySlot.y.toFixed(1)}%
+              <div className="flex items-center gap-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onSetPlayerCoords(selectedPlayer.id, 50, displaySlot.y)}
+                  disabled={Math.abs(displaySlot.x - 50) < 0.05}
+                  title="Center X axis at exactly 50.0%"
+                  className="px-1 py-0.5 rounded bg-dark-surface-container-high border border-dark-outline-variant font-mono text-[9px] text-dark-primary hover:border-dark-primary/60 disabled:opacity-35 disabled:pointer-events-none shrink-0"
+                >
+                  50%
+                </button>
+                <input
+                  type="number"
+                  step={0.1}
+                  min={PITCH_BOUNDS.minX}
+                  max={PITCH_BOUNDS.maxX}
+                  aria-label="Position X coordinate (%)"
+                  value={xInput}
+                  onFocus={() => {
+                    editingXRef.current = true;
+                  }}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setXInput(raw);
+                    const n = Number(raw);
+                    if (
+                      raw.trim() !== '' &&
+                      Number.isFinite(n) &&
+                      n >= PITCH_BOUNDS.minX &&
+                      n <= PITCH_BOUNDS.maxX
+                    ) {
+                      onSetPlayerCoords(selectedPlayer.id, n, displaySlot.y);
+                    }
+                  }}
+                  onBlur={() => {
+                    editingXRef.current = false;
+                    commitCoordInput('x', xInput);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-14 bg-transparent border-0 p-0 text-right font-mono text-mono-sm text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none"
+                />
+                <span className="font-mono text-[11px] text-dark-on-surface-variant shrink-0">
+                  %
+                </span>
+              </div>
+            </label>
+
+            <label className="bg-dark-surface-dim border border-dark-outline-variant focus-within:border-dark-primary rounded px-gutter-sm py-1 flex items-center justify-between gap-1.5 transition-colors">
+              <span className="font-label text-label-sm text-dark-on-surface-variant shrink-0">
+                Y
               </span>
-            </div>
+              <div className="flex items-center gap-1 min-w-0">
+                <input
+                  type="number"
+                  step={0.1}
+                  min={PITCH_BOUNDS.minY}
+                  max={PITCH_BOUNDS.maxY}
+                  aria-label="Position Y coordinate (%)"
+                  value={yInput}
+                  onFocus={() => {
+                    editingYRef.current = true;
+                  }}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setYInput(raw);
+                    const n = Number(raw);
+                    if (
+                      raw.trim() !== '' &&
+                      Number.isFinite(n) &&
+                      n >= PITCH_BOUNDS.minY &&
+                      n <= PITCH_BOUNDS.maxY
+                    ) {
+                      onSetPlayerCoords(selectedPlayer.id, displaySlot.x, n);
+                    }
+                  }}
+                  onBlur={() => {
+                    editingYRef.current = false;
+                    commitCoordInput('y', yInput);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-16 bg-transparent border-0 p-0 text-right font-mono text-mono-sm text-dark-on-surface tabular-nums focus:ring-0 focus:outline-none"
+                />
+                <span className="font-mono text-[11px] text-dark-on-surface-variant shrink-0">
+                  %
+                </span>
+              </div>
+            </label>
           </div>
         </div>
 

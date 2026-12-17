@@ -24,6 +24,7 @@ import { Toast } from './components/Toast';
 import {
   DEFAULT_FORMATION_KEY,
   DEFAULT_SELECTED_PLAYER_ID,
+  PITCH_BOUNDS,
   STANDARD_FORMATIONS,
   clonePlayers,
 } from './data/formations';
@@ -287,6 +288,23 @@ export function App() {
       setPendingPositionSave(true);
     }
   }, []);
+
+  const handleSetPlayerCoords = useCallback(
+    (id: number, rawX: number, rawY: number) => {
+      const clampedX = Math.max(
+        PITCH_BOUNDS.minX,
+        Math.min(PITCH_BOUNDS.maxX, Math.round(rawX * 10) / 10)
+      );
+      const clampedY = Math.max(
+        PITCH_BOUNDS.minY,
+        Math.min(PITCH_BOUNDS.maxY, Math.round(rawY * 10) / 10)
+      );
+      handleMovePlayer(id, clampedX, clampedY);
+      setIsDirty(true);
+      setPendingPositionSave(true);
+    },
+    [handleMovePlayer]
+  );
 
   const handleChangePlayerRole = useCallback(
     (id: number, option: ZonePositionOption) => {
@@ -960,6 +978,7 @@ export function App() {
             experimentCount={blocks.length}
             teamTactics={teamTactics}
             onChangePlayerRole={handleChangePlayerRole}
+            onSetPlayerCoords={handleSetPlayerCoords}
             onSavePosition={handleSavePosition}
             onCloneVersion={handleCloneVersion}
             onStartExperiment={() => setIsStartExperimentModalOpen(true)}
