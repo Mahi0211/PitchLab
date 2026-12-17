@@ -46,13 +46,20 @@ export function extractGeminiJson(rawText: string): unknown {
   }
 }
 
+export interface GeminiContentTurn {
+  role: 'user' | 'model';
+  parts: Array<Record<string, unknown>>;
+}
+
 export async function callGeminiGenerateContent(params: {
   apiKey: string;
   preferredModel: string;
-  parts: Array<Record<string, unknown>>;
+  parts?: Array<Record<string, unknown>>;
+  contents?: GeminiContentTurn[];
+  systemInstruction?: string;
   generationConfig?: Record<string, unknown>;
 }): Promise<{ ok: true; text: string; modelUsed: string } | { ok: false; reason: string }> {
-  const { apiKey, preferredModel, parts, generationConfig } = params;
+  const { apiKey, preferredModel, parts, contents, systemInstruction, generationConfig } = params;
 
   const queue: string[] = [];
   const tried = new Set<string>();
@@ -67,6 +74,22 @@ export async function callGeminiGenerateContent(params: {
   for (const fallback of DEFAULT_GEMINI_FALLBACK_MODELS) {
     enqueue(fallback);
   }
+
+  const normalizedContents: GeminiContentTurn[] =
+    contents && contents.length > 0
+      ? contents
+      : [{ role: 'user', parts: parts ?? [] }];
+
+  const requestBody: Record<string, unknown> = {
+    contents: normalizedContents,
+    generationConfig: generationConfig ?? { temperature: 0.2 },
+  };
+  if (systemInstruction?.trim()) {
+    requestBody.systemInstruction = {
+      parts: [{ text: systemInstruction.trim() }],
+    };
+  }
+  const serializedBody = JSON.stringify(requestBody);
 
   let lastReason = 'Gemini API call failed.';
   const retryDelays = [800];
@@ -88,10 +111,7 @@ export async function callGeminiGenerateContent(params: {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts }],
-            generationConfig: generationConfig ?? { temperature: 0.2 },
-          }),
+          body: serializedBody,
         });
       } catch (err) {
         const isAbort = err instanceof Error && err.name === 'AbortError';

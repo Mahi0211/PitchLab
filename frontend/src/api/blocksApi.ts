@@ -1,6 +1,8 @@
 import type {
   BenchPlayerSlot,
   BlockScreenshotRecord,
+  CoachChatMessage,
+  CoachChatResponse,
   ExtractedScreenshotEntry,
   MatchBlockDetail,
   MatchBlockListItem,
@@ -196,4 +198,20 @@ export async function analyzeMatchBlock(
     }
   );
   return data.analysis;
+}
+
+export async function askBlockAiCoach(
+  blockId: string,
+  payload: {
+    message: string;
+    history?: Array<Pick<CoachChatMessage, 'role' | 'content'>>;
+  }
+): Promise<CoachChatResponse> {
+  return requestJson<CoachChatResponse>(
+    `/blocks/${encodeURIComponent(blockId)}/coach`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
 }

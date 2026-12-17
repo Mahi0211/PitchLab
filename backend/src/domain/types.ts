@@ -593,6 +593,19 @@ export interface ClubTacticalReport {
   recommendations: SixPartRecommendation[];
 }
 
+export interface CoachChatMessageInput {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface CoachChatResponse {
+  reply: string;
+  provider: 'gemini' | 'heuristic';
+  modelUsed?: string;
+  providerReason?: string;
+  suggestedQuestions: string[];
+}
+
 export interface TacticalAnalysisReport {
   id: string;
   blockId: string;

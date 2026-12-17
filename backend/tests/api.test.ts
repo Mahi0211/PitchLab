@@ -1439,4 +1439,229 @@ describe('PitchLab Node.js API', () => {
     await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
     await app.inject({ method: 'DELETE', url: `/api/formations/${savedForm.id}` });
   });
+
+  it('unlocks report-aware multi-turn AI Coach chat only after report generation', async () => {
+    const localUploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'pitchlab-coach-test-'));
+    const originalFetch = globalThis.fetch;
+    const localApp = await buildApp({
+      databaseUrl: '',
+      supabaseUrl: '',
+      supabaseServiceRoleKey: '',
+      dbPath: ':memory:',
+      uploadDir: localUploadDir,
+      geminiApiKey: 'test-key',
+      geminiModel: 'gemini-3.5-flash-lite',
+    });
+
+    try {
+      const playersWithGavi: PlayerSlot[] = SAMPLE_PLAYERS.map((p) =>
+        p.id === 7
+          ? {
+              ...p,
+              assignedPlayer: {
+                playerId: 'plr-gavi',
+                name: 'Gavi',
+                naturalPosition: 'CMF',
+                playablePositions: ['CMF', 'AMF', 'DMF'],
+                attackingPlaystyle: 'Box-to-Box',
+                defendingPlaystyle: 'Aggressive Pressing',
+                overallRating: 96,
+              },
+            }
+          : p
+      );
+
+      const blockRes = await localApp.inject({
+        method: 'POST',
+        url: '/api/blocks',
+        payload: {
+          formationName: '4-1-2-3 AI Coach Test',
+          name: 'Coach Context Experiment',
+          targetMatches: 10,
+          players: playersWithGavi,
+          teamTactics: SAMPLE_TACTICS,
+        },
+      });
+      assert.equal(blockRes.statusCode, 201);
+      const blockId = blockRes.json().block.id;
+
+      await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/matches`,
+        payload: {
+          opponent: 'Division 1 Press Test',
+          opponentFormation: '4-2-1-3',
+          opponentApproach: 'Quick Counter',
+          result: 'L',
+          goalsFor: 1,
+          goalsAgainst: 3,
+          possessionPct: 48,
+          shots: 8,
+          shotsOnTarget: 4,
+          totalPasses: 98,
+          successfulPasses: 80,
+          playerRatings: [
+            {
+              slotId: 7,
+              playerName: 'Gavi',
+              code: 'CMF',
+              appearanceRole: 'starter',
+              rating: 7.4,
+              goals: 0,
+              assists: 1,
+              keyPasses: 3,
+              performanceTag: 'standout',
+              observation: 'Covered transitions nonstop but lacked pivot partner',
+            },
+          ],
+          concededGoals: [
+            {
+              minute: 64,
+              originZoneId: 15,
+              zoneId: 2,
+              method: 'Central counter through single pivot gap',
+              concedeCause: 'transition',
+              involvedPlayerCodes: ['DMF'],
+            },
+          ],
+        },
+      });
+
+      // 1) Coach endpoint rejects cleanly before report is generated
+      const lockedRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/coach`,
+        payload: { message: 'How did Gavi perform?' },
+      });
+      assert.equal(lockedRes.statusCode, 409);
+
+      // 2) Generate report first (falls back deterministically when mock throws 400 or succeeds with Gemini)
+      let capturedCoachPayload: Record<string, unknown> = {};
+      globalThis.fetch = (async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        if (body.systemInstruction) {
+          capturedCoachPayload = body;
+          return new Response(
+            JSON.stringify({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: '### 1. Direct Verdict\n**Situational** — Moving to a 4-3-2-1 with 2 DMFs directly shields your Zone 7 transition leak while keeping Gavi active in midfield.',
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        customPromptResponse: '## Executive Report\nGavi averaged 7.4 while Zone 2 conceded from central transition gaps.',
+                        summary: 'Good attacking creation but vulnerable single pivot in transitions.',
+                        weaknesses: ['Single Zone 7 pivot exposed in transitions'],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }) as typeof fetch;
+
+      const analyzeRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/analyze`,
+        payload: { preliminary: true },
+      });
+      assert.equal(analyzeRes.statusCode, 201);
+
+      // 3) Ask multi-turn follow-up Coach question and confirm systemInstruction carries report cleanly without duplicating in contents
+      const coachRes = await localApp.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/coach`,
+        payload: {
+          message: 'Would a 4-3-2-1 formation work with 2 DMFs, 1 CMF, and 2 AMFs?',
+          history: [
+            { role: 'user', content: 'How did Gavi perform? Was he good or average?' },
+            { role: 'assistant', content: 'Gavi posted a strong 7.4 rating with 1 assist and 3 key passes.' },
+          ],
+        },
+      });
+      assert.equal(coachRes.statusCode, 200);
+      const coachJson = coachRes.json();
+      assert.equal(coachJson.provider, 'gemini');
+      assert.ok(coachJson.reply.includes('Situational'));
+      assert.equal(coachJson.suggestedQuestions.length, 4);
+      assert.ok(coachJson.suggestedQuestions[0].includes('Gavi'));
+
+      const sysInstructionText = String(
+        ((capturedCoachPayload.systemInstruction as { parts?: Array<{ text?: string }> })?.parts?.[0]?.text) ?? ''
+      );
+      assert.ok(sysInstructionText.includes('Gavi averaged 7.4'));
+      assert.ok(sysInstructionText.includes('Central counter through single pivot gap'));
+      const sentContents = capturedCoachPayload.contents as Array<{ role: string; parts: Array<{ text: string }> }>;
+      assert.equal(sentContents.length, 3);
+      assert.equal(sentContents[0].role, 'user');
+      assert.equal(sentContents[1].role, 'model');
+      assert.equal(sentContents[2].role, 'user');
+      assert.ok(sentContents[2].parts[0].text.includes('4-3-2-1'));
+    } finally {
+      globalThis.fetch = originalFetch;
+      await localApp.close();
+      await fs.rm(localUploadDir, { recursive: true, force: true });
+    }
+
+    // 4) Offline report-grounded Coach fallback without GEMINI_API_KEY
+    const offlineBlockRes = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: '4-1-2-3 Offline Coach',
+        name: 'Offline Coach Block',
+        targetMatches: 10,
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    const offlineBlockId = offlineBlockRes.json().block.id;
+    await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${offlineBlockId}/matches`,
+      payload: {
+        opponent: 'Offline Test',
+        result: 'L',
+        goalsFor: 0,
+        goalsAgainst: 2,
+        playerRatings: [{ slotId: 7, playerName: 'Gavi', code: 'CMF', rating: 6.2, observation: 'Struggled against double press' }],
+      },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${offlineBlockId}/analyze`,
+      payload: { preliminary: true },
+    });
+    const offlineCoachRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${offlineBlockId}/coach`,
+      payload: { message: 'How did Gavi perform?' },
+    });
+    assert.equal(offlineCoachRes.statusCode, 200);
+    assert.equal(offlineCoachRes.json().provider, 'heuristic');
+    assert.ok(offlineCoachRes.json().reply.includes('Gavi'));
+    assert.ok(offlineCoachRes.json().reply.includes('6.2'));
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${offlineBlockId}` });
+  });
 });

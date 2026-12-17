@@ -2,11 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import type { ServerConfig } from '../config.js';
 import {
   analyzeBlockSchema,
+  coachChatSchema,
   createBlockSchema,
   createMatchLogSchema,
   syncBlockTacticsSchema,
   updateScreenshotSchema,
 } from '../domain/schemas.js';
+import { askAiCoach } from '../services/coachService.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
 import type { PromptRepository } from '../repositories/promptRepo.js';
 import {
@@ -457,5 +459,35 @@ export function registerBlockRoutes(
     });
 
     return reply.code(201).send({ analysis: saved });
+  });
+
+  app.post<{ Params: { id: string } }>('/api/blocks/:id/coach', async (request, reply) => {
+    const parsed = coachChatSchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: 'Invalid AI Coach chat payload',
+        details: parsed.error.flatten(),
+      });
+    }
+
+    const block = await blockRepo.getBlockDetail(request.params.id);
+    if (!block) {
+      return reply.code(404).send({ error: 'Match block not found' });
+    }
+
+    if (!block.latestAnalysis) {
+      return reply.code(409).send({
+        error: 'Generate the Executive AI Tactical Report first to unlock AI Coach.',
+      });
+    }
+
+    const result = await askAiCoach({
+      block,
+      message: parsed.data.message,
+      history: parsed.data.history,
+      config,
+    });
+
+    return reply.code(200).send(result);
   });
 }

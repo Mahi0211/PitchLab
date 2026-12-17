@@ -15,6 +15,7 @@ import type {
 } from '../../types/formation';
 import { ExperimentGraphs } from './ExperimentGraphs';
 import { MarkdownReportRenderer } from './MarkdownReportRenderer';
+import { AiCoachDrawer } from './AiCoachDrawer';
 
 const MAX_PROMPT_CHARS = 65000;
 
@@ -235,7 +236,9 @@ export function ClubReportPanel({
   };
 
   return (
-    <section className="flex flex-col gap-gutter-md">
+    <section
+      className={`flex flex-col gap-gutter-md ${analysis ? 'pb-20' : ''}`}
+    >
       {/* Control Header */}
       <div className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -722,6 +725,9 @@ export function ClubReportPanel({
           )}
         </div>
       )}
+
+      {/* Floating Interactive AI Coach Assistant (unlocks once report is generated) */}
+      {analysis && <AiCoachDrawer block={block} onNotify={onNotify} />}
     </section>
   );
 }

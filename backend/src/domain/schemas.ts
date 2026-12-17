@@ -270,6 +270,16 @@ export const upsertPromptSchema = z.object({
   systemPrompt: z.string().trim().min(10).max(65000),
 });
 
+export const coachChatMessageSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().trim().min(1).max(8000),
+});
+
+export const coachChatSchema = z.object({
+  message: z.string().trim().min(1).max(4000),
+  history: z.array(coachChatMessageSchema).max(24).optional(),
+});
+
 export const upsertPlayerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   naturalPosition: z.string().trim().min(1).max(16),

@@ -50,3 +50,40 @@
 .skills-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: #3f5048;
 }
+
+@keyframes coach-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes coach-halo {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.07);
+  }
+}
+
+.ai-coach-ring {
+  background: conic-gradient(
+    from 0deg,
+    rgba(26, 232, 133, 0.95) 0deg,
+    rgba(26, 232, 133, 0.12) 115deg,
+    rgba(245, 176, 65, 0.8) 205deg,
+    rgba(26, 232, 133, 0.15) 305deg,
+    rgba(26, 232, 133, 0.95) 360deg
+  );
+  animation: coach-orbit 6s linear infinite;
+}
+
+.ai-coach-halo {
+  animation: coach-halo 3.2s ease-in-out infinite;
+}
