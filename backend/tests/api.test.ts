@@ -869,16 +869,22 @@ describe('PitchLab Node.js API', () => {
     }
   });
 
-  it('supports shared multi-role mappings in zones 5, 6, 8, 10, 13, and 15', async () => {
+  it('supports shared multi-role mappings in zones 5, 6, 7, 8, 10, 13, 14, and 15', async () => {
     const zone5 = getZoneById(5)!;
     const zone6 = getZoneById(6)!;
+    const zone7 = getZoneById(7)!;
     const zone8 = getZoneById(8)!;
     const zone10 = getZoneById(10)!;
     const zone13 = getZoneById(13)!;
+    const zone14 = getZoneById(14)!;
     const zone15 = getZoneById(15)!;
 
     assert.deepEqual(
       getZoneAllowedPositions(zone6).map((p) => p.code),
+      ['DMF', 'CMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone7).map((p) => p.code),
       ['DMF', 'CMF']
     );
     assert.deepEqual(
@@ -888,6 +894,10 @@ describe('PitchLab Node.js API', () => {
     assert.deepEqual(
       getZoneAllowedPositions(zone13).map((p) => p.code),
       ['CMF', 'AMF']
+    );
+    assert.deepEqual(
+      getZoneAllowedPositions(zone14).map((p) => p.code),
+      ['AMF', 'CMF']
     );
     assert.deepEqual(
       getZoneAllowedPositions(zone15).map((p) => p.code),
@@ -902,11 +912,15 @@ describe('PitchLab Node.js API', () => {
       ['RB', 'RMF']
     );
 
-    // Kante DMF -> CMF in Z6/Z8; CMF/AMF in Z13/Z15; LB/LMF in Z5; RB/RMF in Z10
+    // Kante DMF -> CMF in Z6/Z7/Z8; CMF/AMF in Z13/Z14/Z15; LB/LMF in Z5; RB/RMF in Z10
     assert.equal(resolveZonePosition(zone6, 'CMF').code, 'CMF');
+    assert.equal(resolveZonePosition(zone7, 'CMF').code, 'CMF');
+    assert.equal(resolveZonePosition(zone7, 'CF').code, 'DMF');
     assert.equal(resolveZonePosition(zone8, 'DMF').code, 'DMF');
     assert.equal(resolveZonePosition(zone6, 'CF').code, 'DMF');
     assert.equal(resolveZonePosition(zone13, 'AMF').code, 'AMF');
+    assert.equal(resolveZonePosition(zone14, 'CMF').code, 'CMF');
+    assert.equal(resolveZonePosition(zone14, 'CF').code, 'AMF');
     assert.equal(resolveZonePosition(zone15, 'CAM').code, 'AMF');
     assert.equal(resolveZonePosition(zone5, 'LMF').code, 'LMF');
     assert.equal(resolveZonePosition(zone10, 'RM').code, 'RMF');
@@ -916,11 +930,17 @@ describe('PitchLab Node.js API', () => {
       if (p.id === 5) {
         return { ...p, code: 'RMF', role: 'Right Midfielder', cat: 'MF', x: 84, y: 58 }; // Zone 10 as RMF
       }
+      if (p.id === 6) {
+        return { ...p, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 50, y: 58 }; // Zone 7 as CMF
+      }
       if (p.id === 7) {
         return { ...p, code: 'AMF', role: 'Attacking Midfielder', cat: 'MF', x: 32, y: 38 }; // Zone 13 as AMF
       }
       if (p.id === 8) {
         return { ...p, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 66, y: 58 }; // Zone 8 as CMF
+      }
+      if (p.id === 9) {
+        return { ...p, code: 'CMF', role: 'Center Midfielder', cat: 'MF', x: 50, y: 34 }; // Zone 14 as CMF
       }
       return p;
     });
@@ -937,14 +957,20 @@ describe('PitchLab Node.js API', () => {
     assert.equal(createRes.statusCode, 201);
     const saved = createRes.json().formation;
     const savedRmf = saved.players.find((p: PlayerSlot) => p.id === 5);
+    const savedZ7Cmf = saved.players.find((p: PlayerSlot) => p.id === 6);
     const savedAmf = saved.players.find((p: PlayerSlot) => p.id === 7);
     const savedCmf = saved.players.find((p: PlayerSlot) => p.id === 8);
+    const savedZ14Cmf = saved.players.find((p: PlayerSlot) => p.id === 9);
     assert.equal(savedRmf.zoneId, 10);
     assert.equal(savedRmf.code, 'RMF');
+    assert.equal(savedZ7Cmf.zoneId, 7);
+    assert.equal(savedZ7Cmf.code, 'CMF');
     assert.equal(savedAmf.zoneId, 13);
     assert.equal(savedAmf.code, 'AMF');
     assert.equal(savedCmf.zoneId, 8);
     assert.equal(savedCmf.code, 'CMF');
+    assert.equal(savedZ14Cmf.zoneId, 14);
+    assert.equal(savedZ14Cmf.code, 'CMF');
     assert.equal(saved.tacticalBreakdown.midfielders.roles[2].count, 1); // L-RMF = 1
 
     const delRes = await app.inject({

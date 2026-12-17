@@ -92,11 +92,15 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 7,
     name: 'Central Pivot Zone',
-    shortRole: 'No. 6 / Deep Playmaker',
-    tacticalMeaning: 'Defensive midfield and build-up orchestration',
+    shortRole: 'Pivot (DMF) / Central CMF',
+    tacticalMeaning: 'Shared central build-up zone for Defensive Midfielder (DMF) or Center Midfielder (CMF)',
     channel: 'Central Channel',
     level: 'Build-Up / Defensive Midfield Line',
     position: { code: 'DMF', role: 'Defensive Midfielder', cat: 'MF' },
+    allowedPositions: [
+      { code: 'DMF', role: 'Defensive Midfielder', cat: 'MF' },
+      { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+    ],
     rect: { left: 38, top: 50, width: 24, height: 33.2 },
   },
   {
@@ -176,11 +180,15 @@ export const PITCH_ZONES: readonly PitchZoneDefinition[] = [
   {
     id: 14,
     name: 'Central Attacking Zone (Zone 14)',
-    shortRole: 'No. 10 / Advanced Playmaker',
-    tacticalMeaning: 'Advanced playmaker / central No. 10',
+    shortRole: 'No. 10 (AMF) / Central CMF',
+    tacticalMeaning: 'Shared central attacking zone for Attacking Midfielder (AMF) or Center Midfielder (CMF)',
     channel: 'Central Channel',
     level: 'Advanced Midfield / Attacking Line',
     position: { code: 'AMF', role: 'Attacking Midfielder', cat: 'MF' },
+    allowedPositions: [
+      { code: 'AMF', role: 'Attacking Midfielder', cat: 'MF' },
+      { code: 'CMF', role: 'Center Midfielder', cat: 'MF' },
+    ],
     rect: { left: 38, top: 16.8, width: 24, height: 33.2 },
   },
   {

@@ -65,7 +65,7 @@ const PITCH_ZONE_ROWS: readonly {
       items: [
         { code: 'LMF', zoneLabel: 'Z5/Z11 Wide L' },
         { code: 'AMF', zoneLabel: 'Z13/Z14/Z15' },
-        { code: 'CMF', zoneLabel: 'Z6/8/13/15' },
+        { code: 'CMF', zoneLabel: 'Z6-8 / Z13-15' },
         { code: 'RMF', zoneLabel: 'Z10/Z16 Wide R' },
       ],
     },
