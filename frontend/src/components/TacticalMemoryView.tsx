@@ -54,25 +54,25 @@ export function TacticalMemoryView({
 
   return (
     <main className="flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-gutter-md max-w-5xl mx-auto">
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-6 flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>
-            <h2 className="font-headline text-headline-md text-dark-on-surface">
+            <h2 className="font-headline text-[20px] font-bold text-white">
               AI Tactical Memory
             </h2>
-            <p className="font-body text-body-sm text-dark-on-surface-variant">
+            <p className="font-body text-[12.5px] text-dark-on-surface-variant">
               Query your entire history of 10-match experiments, formation versions, and 20-zone
               results. Every answer cites verified stored experiments only.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full bg-dark-primary-container text-dark-on-primary-container font-mono text-mono-sm tabular-nums">
+            <span className="px-3 py-1 rounded-full bg-[#0D261A] border border-dark-primary/40 text-dark-primary font-mono text-[11px] tabular-nums">
               {savedFormationCount} formations · {experimentCount} experiments
             </span>
             <button
               type="button"
               onClick={onGoToLab}
-              className="px-gutter-md py-gutter-xs rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm"
+              className="px-3 py-1.5 rounded-lg bg-[#151E19] border border-dark-outline-variant text-white font-label text-[12px]"
             >
               Formation Lab
             </button>
@@ -85,27 +85,27 @@ export function TacticalMemoryView({
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ask about your historical setups (e.g. Which setup gave better defensive stability?)"
-            className="flex-1 bg-dark-surface-container-high border border-dark-outline-variant rounded px-gutter-md py-gutter-sm font-body text-body-md text-dark-on-surface focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
+            className="flex-1 bg-[#090E0C] border border-dark-outline-variant rounded-lg px-3.5 py-2 font-body text-[13px] text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
           />
           <button
             type="submit"
             disabled={loading || question.trim().length < 2}
-            className="px-gutter-lg py-gutter-sm rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold disabled:opacity-50"
+            className="px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold disabled:opacity-50"
           >
             {loading ? 'Querying...' : 'Ask Memory'}
           </button>
         </form>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {PRESET_QUESTIONS.map((q) => (
             <button
               key={q}
               type="button"
               disabled={loading}
               onClick={() => void askQuestion(q)}
-              className="text-left bg-dark-surface-container hover:bg-dark-surface-bright border border-dark-outline-variant rounded p-2.5 font-body text-body-sm text-dark-secondary transition-colors"
+              className="text-left bg-[#090E0C] hover:bg-[#131C17] border border-dark-outline-variant rounded-lg p-3 font-body text-[12px] text-dark-on-secondary-container transition-colors"
             >
-              “{q}”
+              &ldquo;{q}&rdquo;
             </button>
           ))}
         </div>
@@ -113,22 +113,22 @@ export function TacticalMemoryView({
         {error && <p className="font-body text-body-sm text-dark-error">{error}</p>}
 
         {history.length > 0 && (
-          <div className="flex flex-col gap-gutter-md pt-2">
+          <div className="flex flex-col gap-3 pt-2">
             {history.map((item, idx) => (
               <article
                 key={idx}
-                className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm"
+                className="bg-[#090E0C] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-headline text-title-sm text-dark-on-surface">
+                  <h3 className="font-headline text-[14px] font-bold text-white">
                     Q: {item.question}
                   </h3>
-                  <span className="px-2 py-0.5 rounded-full bg-dark-primary-container text-dark-on-primary-container font-mono text-[10px] uppercase">
+                  <span className="px-2 py-0.5 rounded-full bg-[#0D261A] border border-dark-primary/40 text-dark-primary font-mono text-[10px] uppercase">
                     {item.response.provider}
                   </span>
                 </div>
 
-                <p className="font-body text-body-md text-dark-on-surface leading-relaxed">
+                <p className="font-body text-[13px] text-dark-on-surface leading-relaxed">
                   {item.response.answer}
                 </p>
 
@@ -137,7 +137,7 @@ export function TacticalMemoryView({
                     {item.response.citations.map((c) => (
                       <div
                         key={c.blockId}
-                        className="bg-dark-surface-dim border border-dark-outline-variant rounded p-2 flex flex-col gap-0.5 font-mono text-[11px]"
+                        className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-2.5 flex flex-col gap-0.5 font-mono text-[11px]"
                       >
                         <span className="text-dark-primary font-semibold truncate">
                           {c.blockName}
@@ -145,8 +145,8 @@ export function TacticalMemoryView({
                         <span className="text-dark-on-surface-variant truncate">
                           {c.formationName} · {c.teamPlaystyle}
                         </span>
-                        <span className="text-dark-on-surface">{c.record}</span>
-                        <span className="text-dark-secondary">{c.keyStat}</span>
+                        <span className="text-white">{c.record}</span>
+                        <span className="text-dark-on-secondary-container">{c.keyStat}</span>
                       </div>
                     ))}
                   </div>

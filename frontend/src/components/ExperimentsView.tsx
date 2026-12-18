@@ -13,6 +13,7 @@ import type {
   MatchLogRecord,
 } from '../types/formation';
 import { ClubReportPanel } from './experiments/ClubReportPanel';
+import { MatchInspectorDrawer } from './experiments/MatchInspectorDrawer';
 import { PostMatchModal } from './experiments/PostMatchModal';
 import { ScreenshotWorkbench } from './experiments/ScreenshotWorkbench';
 import { SquadSummaryStrip } from './SquadSummaryStrip';
@@ -21,6 +22,7 @@ type ExperimentSubTab = 'matches' | 'screenshots' | 'report' | 'tactics';
 
 interface ExperimentsViewProps {
   blocks: MatchBlockListItem[];
+  requestedBlockId?: string | null;
   onOpenStartModal: () => void;
   onGoToLab: () => void;
   onBlockUpdated: (block: MatchBlockDetail) => void;
@@ -29,8 +31,19 @@ interface ExperimentsViewProps {
   onNotify: (message: string) => void;
 }
 
+function groupZoneCounts(zoneIds: number[]): string {
+  const counts = new Map<number, number>();
+  for (const id of zoneIds) {
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([z, count]) => (count > 1 ? `Z${z} ×${count}` : `Z${z}`))
+    .join(', ');
+}
+
 export function ExperimentsView({
   blocks,
+  requestedBlockId,
   onOpenStartModal,
   onGoToLab,
   onBlockUpdated,
@@ -42,6 +55,9 @@ export function ExperimentsView({
   const [detail, setDetail] = useState<MatchBlockDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [subTab, setSubTab] = useState<ExperimentSubTab>('matches');
+  const [expandedMatchIds, setExpandedMatchIds] = useState<Set<string>>(new Set());
+  const [drawerMatchId, setDrawerMatchId] = useState<string | null>(null);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [editingMatch, setEditingMatch] = useState<MatchLogRecord | null>(null);
   const [modalInitialTab, setModalInitialTab] = useState<'stats' | 'players' | 'goals' | 'notes'>(
@@ -49,6 +65,12 @@ export function ExperimentsView({
   );
   const [submittingMatch, setSubmittingMatch] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (requestedBlockId && blocks.some((b) => b.id === requestedBlockId)) {
+      setSelectedBlockId(requestedBlockId);
+    }
+  }, [requestedBlockId, blocks]);
 
   useEffect(() => {
     if (!selectedBlockId && blocks.length > 0) {
@@ -67,7 +89,11 @@ export function ExperimentsView({
     setLoadingDetail(true);
     fetchBlockDetail(selectedBlockId)
       .then((res) => {
-        if (active) setDetail(res);
+        if (!active) return;
+        setDetail(res);
+        const firstId = res.matches[0]?.id;
+        setExpandedMatchIds(firstId ? new Set([firstId]) : new Set());
+        setDrawerMatchId(firstId ?? null);
       })
       .catch(() => {
         if (active) setDetail(null);
@@ -102,6 +128,15 @@ export function ExperimentsView({
     setIsLogModalOpen(true);
   };
 
+  const toggleMatchExpand = (matchId: string) => {
+    setExpandedMatchIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(matchId)) next.delete(matchId);
+      else next.add(matchId);
+      return next;
+    });
+  };
+
   const handleSaveMatch = async (payload: MatchLogInput) => {
     if (!detail) return;
     setSubmittingMatch(true);
@@ -116,6 +151,8 @@ export function ExperimentsView({
       } else {
         const res = await logMatchInBlock(detail.id, payload);
         syncBlock(res.block);
+        setExpandedMatchIds((prev) => new Set(prev).add(res.match.id));
+        setDrawerMatchId(res.match.id);
         setIsLogModalOpen(false);
         onNotify(
           res.blockCompleted
@@ -162,31 +199,31 @@ export function ExperimentsView({
   if (blocks.length === 0) {
     return (
       <main className="flex-1 w-full px-page-margin py-gutter-xl flex items-center justify-center">
-        <div className="bg-dark-surface-container-low border border-dark-outline-variant rounded-xl p-gutter-xl max-w-lg w-full flex flex-col items-center text-center gap-gutter-md">
-          <div className="w-12 h-12 rounded-lg bg-dark-primary-container border border-dark-primary/40 flex items-center justify-center text-dark-primary">
+        <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-8 max-w-lg w-full flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-xl bg-[#0D261A] border border-dark-primary/40 flex items-center justify-center text-dark-primary">
             <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">
               science
             </span>
           </div>
-          <h2 className="font-headline text-headline-md text-dark-on-surface">
+          <h2 className="font-headline text-headline-md text-white">
             No 10-Match Experiments Yet
           </h2>
           <p className="font-body text-body-md text-dark-on-surface-variant">
             Design your formation, 20-zone positioning, individual instructions, and team tactics in
             Formation Lab, then lock a snapshot to begin a 10-match eFootball experiment.
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-gutter-sm pt-gutter-xs">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={onOpenStartModal}
-              className="px-gutter-lg py-gutter-sm rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold"
+              className="px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold"
             >
               Start Experiment From Current Setup
             </button>
             <button
               type="button"
               onClick={onGoToLab}
-              className="px-gutter-lg py-gutter-sm rounded-lg bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-lg"
+              className="px-4 py-2 rounded-lg bg-[#151E19] border border-dark-outline-variant text-white font-label text-[12px]"
             >
               Back to Formation Lab
             </button>
@@ -197,134 +234,119 @@ export function ExperimentsView({
   }
 
   const isCompleted = Boolean(detail && detail.summary.matchesPlayed >= detail.targetMatches);
-  const progressPct = detail
-    ? Math.round((detail.summary.matchesPlayed / Math.max(1, detail.targetMatches)) * 100)
-    : 0;
+  const evidencePct = detail ? Math.round((detail.screenshots.length / 6) * 100) : 0;
+  const activeDrawerMatch =
+    detail?.matches.find((m) => m.id === drawerMatchId) ?? detail?.matches[0] ?? null;
 
   return (
-    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[336px_minmax(0,1fr)] gap-gutter-lg items-start">
-      {/* Left List of Experiments */}
-      <aside className="bg-dark-surface-container-low border border-dark-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
-        <div className="flex items-start justify-between gap-gutter-sm">
-          <div className="flex flex-col">
-            <h2 className="font-headline text-title-md text-dark-on-surface">
-              10-Match Experiments
-            </h2>
-            <span className="font-body text-[12px] text-dark-on-surface-variant">
-              Select an active or completed block
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenStartModal}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90 shrink-0"
-          >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-              add
-            </span>
-            <span>New</span>
-          </button>
+    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-5 items-start max-w-[1600px] mx-auto">
+      {/* Left Experiment Selector Panel */}
+      <aside className="flex flex-col gap-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="font-headline text-[15px] font-bold text-white">
+            10-Match Experiments
+          </h2>
+          <span className="font-mono text-[11px] text-dark-on-surface-variant">
+            {blocks.length} block{blocks.length === 1 ? '' : 's'}
+          </span>
         </div>
 
-        <div className="flex flex-col gap-gutter-sm">
+        <div className="flex flex-col gap-2.5">
           {blocks.map((block) => {
             const isSelected = block.id === selectedBlockId;
             const blockDone = block.status === 'completed';
             const resultsByMatch = block.summary.trendSeries ?? [];
+            const hasStarted = block.summary.matchesPlayed > 0;
             return (
               <button
                 key={block.id}
                 type="button"
                 onClick={() => setSelectedBlockId(block.id)}
-                className={`text-left rounded-lg p-gutter-md border transition-colors duration-state-change flex flex-col gap-2 ${
+                className={`text-left rounded-xl p-3.5 border transition-all duration-state-change flex flex-col gap-1.5 ${
                   isSelected
-                    ? 'bg-[#0D2117] border-dark-primary/80 shadow-[0_0_0_1px_rgba(26,232,133,0.18)]'
-                    : 'bg-[#0F1713] hover:bg-dark-surface-container border-dark-outline-variant'
+                    ? 'bg-[#0C1C14] border-dark-primary shadow-[0_0_24px_rgba(26,232,133,0.12)]'
+                    : 'bg-[#0F1512] hover:bg-[#131B17] border-dark-outline-variant'
                 }`}
               >
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-headline text-title-sm text-dark-on-surface truncate">
-                    {block.name}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-headline text-[13.5px] font-bold text-white truncate">
+                    {block.formationName}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
-                      blockDone
-                        ? 'bg-[#122E20] border border-dark-primary/35 text-dark-primary'
-                        : 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
+                    className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${
+                      blockDone ? 'text-dark-primary' : 'text-dark-on-secondary-container'
                     }`}
                   >
                     {block.summary.matchesPlayed}/{block.targetMatches}
                   </span>
                 </div>
 
-                <span className="font-mono text-[11px] text-dark-on-surface-variant truncate">
-                  {block.formationName} · {block.teamTactics.teamPlaystyle}
+                <span className="font-body text-[11.5px] text-dark-on-surface-variant truncate">
+                  {block.teamTactics.teamPlaystyle} · {block.summary.wins}W-{block.summary.draws}D-
+                  {block.summary.losses}L
                 </span>
 
-                {/* 10-Segment Match Outcome Strip */}
-                <div
-                  className="grid gap-1 pt-0.5"
-                  style={{ gridTemplateColumns: `repeat(${block.targetMatches}, minmax(0, 1fr))` }}
-                  aria-hidden="true"
-                >
-                  {Array.from({ length: block.targetMatches }, (_, idx) => {
-                    const matchOutcome = resultsByMatch[idx]?.result;
-                    const segClass =
-                      matchOutcome === 'W'
-                        ? 'bg-dark-primary'
-                        : matchOutcome === 'D'
-                          ? 'bg-dark-secondary'
-                          : matchOutcome === 'L'
-                            ? 'bg-[#D95367]'
-                            : 'bg-[#1C2822]';
-                    return <span key={idx} className={`h-1.5 rounded-full ${segClass}`} />;
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between font-mono text-[11px] pt-0.5">
-                  <span className="text-dark-primary">
-                    {block.summary.wins}W-{block.summary.draws}D-{block.summary.losses}L
-                  </span>
-                  <span className="text-dark-on-surface-variant">
-                    {block.screenshotCount}/6 screens
-                  </span>
-                </div>
+                {hasStarted && (
+                  <div
+                    className="grid gap-1 pt-1.5"
+                    style={{ gridTemplateColumns: `repeat(${block.targetMatches}, minmax(0, 1fr))` }}
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: block.targetMatches }, (_, idx) => {
+                      const matchOutcome = resultsByMatch[idx]?.result;
+                      const segClass =
+                        matchOutcome === 'W'
+                          ? 'bg-dark-primary'
+                          : matchOutcome === 'D'
+                            ? 'bg-dark-on-secondary-container'
+                            : matchOutcome === 'L'
+                              ? 'bg-[#E05368]'
+                              : 'bg-[#1D2823]';
+                      return <span key={idx} className={`h-1 rounded-full ${segClass}`} />;
+                    })}
+                  </div>
+                )}
               </button>
             );
           })}
         </div>
       </aside>
 
-      {/* Right Experiment Detail */}
-      <section className="bg-dark-surface-container-low border border-dark-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg min-w-0">
+      {/* Right Experiment Workbench */}
+      <section className="flex flex-col gap-5 min-w-0">
         {loadingDetail || !detail ? (
-          <div className="py-12 text-center font-body text-body-md text-dark-on-surface-variant">
+          <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl py-16 text-center font-body text-body-md text-dark-on-surface-variant">
             Loading experiment details...
           </div>
         ) : (
           <>
-            {/* Top Title & Action Header */}
-            <header className="flex flex-wrap items-start justify-between gap-gutter-md">
+            {/* Experiment Header Row */}
+            <header className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-gutter-sm">
-                  <h2 className="font-headline text-headline-lg text-dark-on-surface">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="font-headline text-[22px] font-bold text-white tracking-tight">
                     {detail.name}
                   </h2>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${
                       isCompleted
-                        ? 'bg-[#122E20] border border-dark-primary/35 text-dark-primary'
+                        ? 'bg-[#0F2A1C] border border-dark-primary/45 text-dark-primary'
                         : 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
                     }`}
                   >
-                    {isCompleted ? 'Completed (10/10)' : 'In Progress'}
+                    <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                      {isCompleted ? 'check_circle' : 'schedule'}
+                    </span>
+                    <span>{isCompleted ? 'Completed' : 'In Progress'}</span>
                   </span>
                 </div>
-                <span className="font-mono text-mono-sm text-dark-primary/90">
-                  Locked Formation: {detail.formationName} · {detail.teamTactics.teamPlaystyle}
+                <span className="font-body text-[12.5px] text-dark-on-surface-variant">
+                  Locked Formation:{' '}
+                  <strong className="text-white font-semibold">{detail.formationName}</strong> ·{' '}
+                  {detail.teamTactics.teamPlaystyle}
                 </span>
                 {detail.notes && (
-                  <p className="font-body text-body-sm text-dark-on-surface-variant pt-0.5">
+                  <p className="font-body text-[12px] text-dark-on-surface-variant/85 pt-0.5">
                     {detail.notes}
                   </p>
                 )}
@@ -335,99 +357,102 @@ export function ExperimentsView({
                   <button
                     type="button"
                     onClick={openNewMatchModal}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold hover:opacity-90"
                   >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                       add_circle
                     </span>
                     <span>Log Match {detail.summary.matchesPlayed + 1}</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#101714] border border-dark-outline-variant hover:border-dark-primary/60 text-dark-on-surface font-label text-[12px] font-medium transition-colors"
+                >
+                  <span
+                    className="material-symbols-outlined text-[15px] text-dark-primary"
+                    aria-hidden="true"
+                  >
+                    view_sidebar
+                  </span>
+                  <span>Match Drawer</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleDeleteExperiment}
                   title="Delete experiment"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#0F1713] border border-dark-outline-variant text-dark-on-surface-variant hover:text-dark-error"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#101714] border border-dark-outline-variant text-dark-on-surface-variant hover:text-[#F27988] hover:border-[#6E2634] transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     delete
                   </span>
                 </button>
               </div>
             </header>
 
-            {/* 5-Card KPI Metrics Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-gutter-sm">
-              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-2">
+            {/* Single Unified 5-Column KPI Strip */}
+            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
+              <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
-                  Progress
+                  Points Earned
                 </span>
-                <span className="font-headline text-headline-md text-dark-on-surface font-bold tabular-nums">
-                  {detail.summary.matchesPlayed}/{detail.targetMatches}
-                </span>
-                <div className="w-full h-1 rounded-full bg-[#1C2822] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-dark-primary transition-all duration-300"
-                    style={{ width: `${progressPct}%` }}
-                  />
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-headline text-[24px] font-bold text-dark-primary tabular-nums leading-none">
+                    {detail.summary.wins * 3 + detail.summary.draws}
+                  </span>
+                  <span className="font-mono text-[12px] text-dark-on-surface-variant">
+                    / {detail.targetMatches * 3}
+                  </span>
                 </div>
               </div>
 
-              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+              <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
-                  Points
+                  Win Rate
                 </span>
-                <span className="font-headline text-headline-md text-dark-primary font-bold tabular-nums">
-                  {detail.summary.wins * 3 + detail.summary.draws} pts
+                <span className="font-headline text-[24px] font-bold text-white tabular-nums leading-none">
+                  {detail.summary.winRatePct}%
                 </span>
-                <span className="font-mono text-[11px] text-dark-on-surface-variant">
-                  of {detail.targetMatches * 3} max
+                <span className="font-mono text-[11px] font-semibold text-dark-primary">
+                  {detail.summary.wins}W-{detail.summary.draws}D-{detail.summary.losses}L
                 </span>
               </div>
 
-              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+              <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
-                  GF / GA
-                </span>
-                <span className="font-headline text-headline-md text-dark-on-surface font-bold tabular-nums">
-                  {detail.summary.goalsFor} / {detail.summary.goalsAgainst}
+                  Goal Diff
                 </span>
                 <span
-                  className={`font-mono text-[11px] tabular-nums ${
+                  className={`font-headline text-[24px] font-bold tabular-nums leading-none ${
                     detail.summary.goalDifference >= 0 ? 'text-dark-primary' : 'text-[#F26B7A]'
                   }`}
                 >
                   {detail.summary.goalDifference >= 0 ? '+' : ''}
-                  {detail.summary.goalDifference} GD
+                  {detail.summary.goalDifference}
+                </span>
+                <span className="font-mono text-[11px] text-dark-on-surface-variant tabular-nums">
+                  {detail.summary.goalsFor} GF / {detail.summary.goalsAgainst} GA
                 </span>
               </div>
 
-              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+              <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
-                  Record
+                  Matches
                 </span>
-                <span className="font-headline text-headline-md text-dark-on-surface font-bold tabular-nums">
-                  {detail.summary.wins}W-{detail.summary.draws}D-{detail.summary.losses}L
-                </span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    detail.summary.winRatePct >= 50 ? 'text-dark-primary' : 'text-dark-secondary'
-                  }`}
-                >
-                  {detail.summary.winRatePct}% WR
+                <span className="font-headline text-[24px] font-bold text-white tabular-nums leading-none">
+                  {detail.summary.matchesPlayed}/{detail.targetMatches}
                 </span>
               </div>
 
-              <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-3.5 flex flex-col justify-between gap-1">
+              <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
-                  Completion
+                  Evidence
                 </span>
-                <span
-                  className={`font-headline text-headline-md font-bold tabular-nums ${
-                    progressPct >= 100 ? 'text-dark-primary' : 'text-dark-secondary'
-                  }`}
-                >
-                  {progressPct}%
+                <span className="font-headline text-[24px] font-bold text-white tabular-nums leading-none">
+                  {evidencePct}%
                 </span>
                 <span className="font-mono text-[11px] text-dark-on-surface-variant tabular-nums">
                   {detail.screenshots.length}/6 screens
@@ -435,13 +460,15 @@ export function ExperimentsView({
               </div>
             </div>
 
-            {/* Match Progression Timeline */}
+            {/* Match Progression Pills */}
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="uppercase tracking-wider text-dark-on-surface-variant">
-                  Match Progression Timeline
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant">
+                  Match Progression
                 </span>
-                <span className="text-dark-on-surface-variant">Click any slot to inspect</span>
+                <span className="font-body text-[11.5px] text-dark-on-surface-variant">
+                  Click any match to inspect in drawer
+                </span>
               </div>
 
               <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
@@ -449,6 +476,7 @@ export function ExperimentsView({
                   const matchNum = idx + 1;
                   const match = detail.matches[idx];
                   const isNextEmpty = !match && idx === detail.matches.length;
+                  const isDrawerFocus = Boolean(match && match.id === drawerMatchId && isDrawerOpen);
                   return (
                     <button
                       key={matchNum}
@@ -456,33 +484,51 @@ export function ExperimentsView({
                       disabled={!match && !isNextEmpty}
                       onClick={() => {
                         if (match) {
-                          openEditMatchModal(match);
+                          setDrawerMatchId(match.id);
+                          setExpandedMatchIds((prev) => new Set(prev).add(match.id));
+                          setIsDrawerOpen(true);
                         } else if (isNextEmpty) {
                           openNewMatchModal();
                         }
                       }}
                       title={
                         match
-                          ? `Click to inspect or edit Match #${matchNum}`
+                          ? `Inspect Match #${matchNum} in drawer`
                           : isNextEmpty
-                            ? `Click to log Match #${matchNum}`
+                            ? `Log Match #${matchNum}`
                             : `Match #${matchNum}`
                       }
-                      className={`rounded-lg border py-2.5 px-2 flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                      className={`rounded-xl border py-2 px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all ${
                         match
                           ? match.result === 'W'
-                            ? 'bg-[#0E2419] border-dark-primary text-dark-primary hover:bg-[#133223] cursor-pointer'
+                            ? `${
+                                isDrawerFocus || idx === 0
+                                  ? 'bg-[#0C2117] border-dark-primary/70'
+                                  : 'bg-[#0F1512] border-dark-outline-variant hover:border-dark-primary/60'
+                              }`
                             : match.result === 'D'
-                              ? 'bg-dark-secondary-container/70 border-[#855A18] text-dark-on-secondary-container hover:opacity-90 cursor-pointer'
-                              : 'bg-[#281318] border-[#78313D] text-[#F27988] hover:opacity-90 cursor-pointer'
+                              ? 'bg-[#121614] border-dark-outline-variant hover:border-[#F5B041]/60'
+                              : 'bg-[#1A1013] border-[#4A2029] hover:border-[#E05368]'
                           : isNextEmpty
-                            ? 'bg-[#0F1713] border-dark-outline hover:border-dark-primary/70 text-dark-on-surface-variant cursor-pointer'
-                            : 'bg-[#0C120F] border-dark-outline-variant/80 text-dark-on-surface-variant/60 cursor-default'
+                            ? 'bg-[#0F1512] border-dashed border-dark-primary/50 hover:bg-[#13221B] cursor-pointer'
+                            : 'bg-[#0B100E] border-dark-outline-variant/60 opacity-50 cursor-default'
                       }`}
                     >
-                      <span className="font-mono text-[10px]">M{matchNum}</span>
-                      <span className="font-headline text-title-sm font-bold tabular-nums">
-                        {match ? `${match.goalsFor}-${match.goalsAgainst}` : '—'}
+                      <span
+                        className={`font-mono text-[10px] font-semibold ${
+                          match
+                            ? match.result === 'W'
+                              ? 'text-dark-primary'
+                              : match.result === 'D'
+                                ? 'text-dark-on-secondary-container'
+                                : 'text-[#F27988]'
+                            : 'text-dark-on-surface-variant'
+                        }`}
+                      >
+                        {match ? `M${matchNum} · ${match.result}` : `M${matchNum}`}
+                      </span>
+                      <span className="font-headline text-[14px] font-bold text-white tabular-nums">
+                        {match ? `${match.goalsFor}-${match.goalsAgainst}` : isNextEmpty ? '+ Log' : '—'}
                       </span>
                     </button>
                   );
@@ -490,16 +536,22 @@ export function ExperimentsView({
               </div>
             </div>
 
-            {/* Segmented Pill Sub-Tab Bar */}
+            {/* Minimal Underline Sub-Tabs */}
             <nav
               aria-label="Experiment workbench sections"
-              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-dark-surface-dim border border-dark-outline-variant self-start"
+              className="flex flex-wrap items-center gap-6 border-b border-dark-outline-variant"
             >
               {(
                 [
                   { id: 'matches', label: `Matches (${detail.matches.length}/${detail.targetMatches})` },
-                  { id: 'screenshots', label: `6-Screenshot Review (${detail.screenshots.length}/6)` },
-                  { id: 'report', label: isCompleted ? '10/10 Tactical Report' : 'Report & Preview' },
+                  {
+                    id: 'screenshots',
+                    label:
+                      detail.screenshots.length === 6
+                        ? '6-Screenshot Review'
+                        : `6-Screenshot Review (${detail.screenshots.length}/6)`,
+                  },
+                  { id: 'report', label: 'Tactical Report' },
                   { id: 'tactics', label: 'Locked Tactics' },
                 ] as const
               ).map((tabItem) => {
@@ -509,10 +561,10 @@ export function ExperimentsView({
                     key={tabItem.id}
                     type="button"
                     onClick={() => setSubTab(tabItem.id)}
-                    className={`px-3.5 py-1.5 rounded-full font-label text-label-sm transition-colors ${
+                    className={`pb-2.5 font-headline text-[13px] font-semibold border-b-2 transition-colors ${
                       active
-                        ? 'bg-dark-primary text-dark-on-primary font-semibold'
-                        : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                        ? 'border-dark-primary text-white'
+                        : 'border-transparent text-dark-on-surface-variant hover:text-white'
                     }`}
                   >
                     {tabItem.label}
@@ -522,26 +574,28 @@ export function ExperimentsView({
             </nav>
 
             {subTab === 'matches' && (
-              <div className="flex flex-col gap-gutter-sm">
+              <div className="flex flex-col gap-3">
                 {detail.matches.length === 0 ? (
-                  <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-xl text-center flex flex-col items-center gap-2">
-                    <span className="font-headline text-title-sm text-dark-on-surface">
+                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-10 text-center flex flex-col items-center gap-2.5">
+                    <span className="font-headline text-[15px] font-bold text-white">
                       No Matches Logged Yet
                     </span>
-                    <span className="font-body text-body-sm text-dark-on-surface-variant">
+                    <span className="font-body text-[13px] text-dark-on-surface-variant max-w-md">
                       Log your eFootball matches one by one with scorelines, optional stats, 20-zone
-                      goals, and written observations.
+                      goals, player ratings, and written observations.
                     </span>
                     <button
                       type="button"
                       onClick={openNewMatchModal}
-                      className="mt-1 px-4 py-1.5 rounded-lg bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+                      className="mt-1 px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold"
                     >
                       Log Match 1/{detail.targetMatches}
                     </button>
                   </div>
                 ) : (
                   detail.matches.map((m) => {
+                    const isExpanded = expandedMatchIds.has(m.id);
+
                     const statCells: Array<{
                       label: string;
                       value: string;
@@ -586,20 +640,20 @@ export function ExperimentsView({
                       statCells.push({
                         label: 'Rating',
                         value: `${m.avgRating}`,
-                        tone: 'amber',
+                        tone: 'neutral',
                       });
                     }
                     if (m.scoredGoals.length > 0) {
                       statCells.push({
-                        label: 'Scored Zones',
-                        value: m.scoredGoals.map((g) => `Z${g.zoneId}`).join(', '),
+                        label: 'Scored',
+                        value: groupZoneCounts(m.scoredGoals.map((g) => g.zoneId)),
                         tone: 'emerald',
                       });
                     }
                     if (m.concededGoals.length > 0) {
                       statCells.push({
-                        label: 'Conceded Zones',
-                        value: m.concededGoals.map((g) => `Z${g.zoneId}`).join(', '),
+                        label: 'Conceded',
+                        value: groupZoneCounts(m.concededGoals.map((g) => g.zoneId)),
                         tone: 'danger',
                       });
                     }
@@ -607,26 +661,26 @@ export function ExperimentsView({
                     return (
                       <article
                         key={m.id}
-                        className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-3"
+                        className="bg-[#0F1512] border border-dark-outline-variant rounded-xl px-4 py-3.5 flex flex-col gap-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2.5">
                             <span
-                              className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold ${
+                              className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold ${
                                 m.result === 'W'
-                                  ? 'bg-[#122E20] border border-dark-primary/35 text-dark-primary'
+                                  ? 'bg-[#0F2A1C] text-dark-primary'
                                   : m.result === 'D'
-                                    ? 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
-                                    : 'bg-[#281318] border border-[#78313D] text-[#F27988]'
+                                    ? 'bg-dark-secondary-container text-dark-on-secondary-container'
+                                    : 'bg-[#281318] text-[#F27988]'
                               }`}
                             >
                               M{m.matchNumber} · {m.result} {m.goalsFor}-{m.goalsAgainst}
                             </span>
-                            <span className="font-headline text-title-sm text-dark-on-surface">
+                            <span className="font-headline text-[14px] font-bold text-white">
                               vs {m.opponent}
                             </span>
                             {m.opponentFormation && (
-                              <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                              <span className="font-mono text-[11.5px] text-dark-on-surface-variant">
                                 ({m.opponentFormation})
                               </span>
                             )}
@@ -636,98 +690,99 @@ export function ExperimentsView({
                             <span className="text-dark-primary font-semibold">
                               {m.completenessScore}% data
                             </span>
-                            {!m.notes && (
-                              <button
-                                type="button"
-                                onClick={() => openEditMatchModal(m, 'notes')}
-                                className="text-dark-secondary hover:underline"
-                              >
-                                + Note
-                              </button>
-                            )}
                             <button
                               type="button"
                               onClick={() => openEditMatchModal(m, 'stats')}
-                              aria-label={`Edit match ${m.matchNumber}`}
-                              className="text-dark-on-surface hover:text-dark-primary"
+                              className="text-dark-on-surface-variant hover:text-white transition-colors"
                             >
                               Edit
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDeleteMatch(m.id, m.matchNumber)}
-                              aria-label={`Delete match ${m.matchNumber}`}
-                              className="text-dark-on-surface-variant hover:text-dark-error"
+                              onClick={() => toggleMatchExpand(m.id)}
+                              className="text-white hover:text-dark-primary font-semibold transition-colors"
                             >
-                              Delete
+                              {isExpanded ? 'Collapse' : 'Expand'}
                             </button>
                           </div>
                         </div>
 
-                        {statCells.length > 0 && (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-row lg:items-stretch gap-2">
-                            {statCells.map((cell) => {
-                              const valueClass =
-                                cell.tone === 'emerald'
-                                  ? 'text-dark-primary'
-                                  : cell.tone === 'amber'
-                                    ? 'text-dark-secondary'
-                                    : cell.tone === 'danger'
-                                      ? 'text-[#F27988]'
-                                      : 'text-dark-on-surface';
+                        {isExpanded && (
+                          <>
+                            {statCells.length > 0 && (
+                              <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-row lg:items-start gap-4 pt-2.5 border-t border-dark-outline-variant/60">
+                                {statCells.map((cell) => {
+                                  const valueClass =
+                                    cell.tone === 'emerald'
+                                      ? 'text-dark-primary'
+                                      : cell.tone === 'danger'
+                                        ? 'text-[#F27988]'
+                                        : 'text-white';
+                                  return (
+                                    <div
+                                      key={cell.label}
+                                      className="lg:flex-1 min-w-0 flex flex-col gap-0.5"
+                                    >
+                                      <span className="font-body text-[11px] text-dark-on-surface-variant truncate">
+                                        {cell.label}
+                                      </span>
+                                      <span
+                                        title={cell.value}
+                                        className={`font-mono text-[12.5px] font-bold tabular-nums leading-snug ${valueClass}`}
+                                      >
+                                        {cell.value}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {m.playerRatings.length > 0 && (() => {
+                              const subCount = m.playerRatings.filter(
+                                (r) => r.appearanceRole === 'sub_on'
+                              ).length;
+                              const switches = m.playerRatings.filter(
+                                (r) => r.switchedPositions && r.switchedPositions.length > 1
+                              );
                               return (
-                                <div
-                                  key={cell.label}
-                                  className="lg:flex-1 min-w-0 bg-dark-surface-dim/80 border border-dark-outline-variant/80 rounded-md px-2.5 py-1.5 flex flex-col justify-center gap-0.5"
-                                >
-                                  <span className="font-body text-[11px] text-dark-on-surface-variant truncate">
-                                    {cell.label}
-                                  </span>
-                                  <span
-                                    title={cell.value}
-                                    className={`font-mono text-[12px] font-bold tabular-nums leading-snug ${valueClass}`}
+                                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDrawerMatchId(m.id);
+                                      setIsDrawerOpen(true);
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-[#0A0E0C] border border-dark-outline-variant hover:border-dark-primary/50 text-dark-on-surface-variant hover:text-white transition-colors"
                                   >
-                                    {cell.value}
-                                  </span>
+                                    {m.playerRatings.length} players logged
+                                    {subCount > 0 ? ` · ${subCount} sub${subCount > 1 ? 's' : ''}` : ''}
+                                  </button>
+                                  {switches.map((sw) => (
+                                    <span
+                                      key={sw.slotId}
+                                      className="px-2 py-0.5 rounded bg-dark-secondary-container/40 border border-[#6E4B14] text-dark-on-secondary-container"
+                                    >
+                                      Switch: {sw.playerName || `#${sw.slotId}`} (
+                                      {sw.switchedPositions!
+                                        .map(
+                                          (p) =>
+                                            `${p.position}${typeof p.fromMinute === 'number' ? ` ${p.fromMinute}'` : ''}`
+                                        )
+                                        .join(' → ')}
+                                      )
+                                    </span>
+                                  ))}
                                 </div>
                               );
-                            })}
-                          </div>
-                        )}
+                            })()}
 
-                        {m.playerRatings.length > 0 && (() => {
-                          const subCount = m.playerRatings.filter(
-                            (r) => r.appearanceRole === 'sub_on'
-                          ).length;
-                          const switches = m.playerRatings.filter(
-                            (r) => r.switchedPositions && r.switchedPositions.length > 1
-                          );
-                          return (
-                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                              <span className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant text-dark-on-surface-variant">
-                                {m.playerRatings.length} players logged
-                                {subCount > 0 ? ` · ${subCount} sub${subCount > 1 ? 's' : ''}` : ''}
-                              </span>
-                              {switches.map((sw) => (
-                                <span
-                                  key={sw.slotId}
-                                  className="px-2 py-0.5 rounded bg-dark-secondary-container/40 border border-[#6E4B14] text-dark-on-secondary-container"
-                                >
-                                  Switch: {sw.playerName || `#${sw.slotId}`} (
-                                  {sw.switchedPositions!
-                                    .map((p) => `${p.position}${typeof p.fromMinute === 'number' ? ` ${p.fromMinute}'` : ''}`)
-                                    .join(' → ')}
-                                  )
-                                </span>
-                              ))}
-                            </div>
-                          );
-                        })()}
-
-                        {m.notes && (
-                          <blockquote className="border-l-2 border-dark-outline pl-3 py-0.5 font-body text-body-sm text-dark-on-surface-variant">
-                            &ldquo;{m.notes}&rdquo;
-                          </blockquote>
+                            {m.notes && (
+                              <blockquote className="border-l-2 border-dark-primary pl-3.5 py-0.5 font-body text-[12.5px] text-dark-on-surface-variant leading-relaxed">
+                                &ldquo;{m.notes}&rdquo;
+                              </blockquote>
+                            )}
+                          </>
                         )}
                       </article>
                     );
@@ -756,42 +811,42 @@ export function ExperimentsView({
 
             {subTab === 'tactics' && (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md">
-                <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-                  <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+                  <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                     Locked Team Tactics Snapshot
                   </span>
                   <div className="grid grid-cols-2 gap-y-2 gap-x-4 font-body text-body-sm">
                     <div>
                       <span className="text-dark-on-surface-variant">Playstyle: </span>
-                      <span className="text-dark-on-surface font-semibold">
+                      <span className="text-white font-semibold">
                         {detail.teamTactics.teamPlaystyle}
                       </span>
                     </div>
                     <div>
                       <span className="text-dark-on-surface-variant">Build-Up: </span>
-                      <span className="text-dark-on-surface">{detail.teamTactics.buildUpApproach}</span>
+                      <span className="text-white">{detail.teamTactics.buildUpApproach}</span>
                     </div>
                     <div>
                       <span className="text-dark-on-surface-variant">Attacking: </span>
-                      <span className="text-dark-on-surface">
+                      <span className="text-white">
                         {detail.teamTactics.attackingApproach}
                       </span>
                     </div>
                     <div>
                       <span className="text-dark-on-surface-variant">Defensive: </span>
-                      <span className="text-dark-on-surface">
+                      <span className="text-white">
                         {detail.teamTactics.defensiveApproach}
                       </span>
                     </div>
                     <div>
                       <span className="text-dark-on-surface-variant">Passing / Tempo: </span>
-                      <span className="text-dark-on-surface">
+                      <span className="text-white">
                         {detail.teamTactics.passingStyle} · {detail.teamTactics.tempo}
                       </span>
                     </div>
                     <div>
                       <span className="text-dark-on-surface-variant">Sliders: </span>
-                      <span className="font-mono text-dark-on-primary-container">
+                      <span className="font-mono text-dark-primary">
                         P{detail.teamTactics.pressingIntensity} · L{detail.teamTactics.defensiveLine} · W
                         {detail.teamTactics.width}
                       </span>
@@ -807,8 +862,8 @@ export function ExperimentsView({
                   </div>
                 </div>
 
-                <div className="bg-[#0F1713] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-                  <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+                  <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                     Locked Matchday 23 Squad &amp; Instructions
                   </span>
                   <SquadSummaryStrip breakdown={detail.tacticalBreakdown} />
@@ -830,7 +885,7 @@ export function ExperimentsView({
                       return (
                         <span
                           key={p.id}
-                          className="px-2 py-0.5 rounded bg-dark-surface-dim border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface"
+                          className="px-2 py-0.5 rounded bg-[#090E0C] border border-dark-outline-variant font-mono text-[10px] text-dark-on-surface"
                         >
                           {p.assignedPlayer ? `${p.assignedPlayer.name} · ` : ''}
                           {p.code}@Z{p.zoneId ?? '?'}
@@ -846,7 +901,8 @@ export function ExperimentsView({
                   {(detail.bench ?? []).filter((b) => Boolean(b.assignedPlayer)).length > 0 && (
                     <div className="flex flex-col gap-1 pt-2 border-t border-dark-outline-variant/60">
                       <span className="font-label text-[10px] text-dark-secondary uppercase">
-                        Substitutes Bench ({detail.bench.filter((b) => Boolean(b.assignedPlayer)).length}/12)
+                        Substitutes Bench (
+                        {detail.bench.filter((b) => Boolean(b.assignedPlayer)).length}/12)
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {detail.bench
@@ -861,7 +917,7 @@ export function ExperimentsView({
                             return (
                               <span
                                 key={b.benchSlot}
-                                className="px-2 py-0.5 rounded bg-[#0F2117] border border-dark-primary/35 font-mono text-[10px] text-dark-on-surface"
+                                className="px-2 py-0.5 rounded bg-[#0C2117] border border-dark-primary/35 font-mono text-[10px] text-dark-on-surface"
                               >
                                 B{b.benchSlot}: {b.assignedPlayer!.name} ({b.code}
                                 {bStyle ? ` · ${bStyle}` : ''})
@@ -874,6 +930,17 @@ export function ExperimentsView({
                 </div>
               </div>
             )}
+
+            <MatchInspectorDrawer
+              isOpen={isDrawerOpen}
+              blockName={detail.name}
+              match={activeDrawerMatch}
+              allMatches={detail.matches}
+              onClose={() => setIsDrawerOpen(false)}
+              onSelectMatch={(matchId) => setDrawerMatchId(matchId)}
+              onEditMatch={(m, tab) => openEditMatchModal(m, tab)}
+              onDeleteMatch={(matchId, num) => void handleDeleteMatch(matchId, num)}
+            />
 
             <PostMatchModal
               isOpen={isLogModalOpen}

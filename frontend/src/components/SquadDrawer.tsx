@@ -1,0 +1,272 @@
+import { useEffect } from 'react';
+import { resolvePlayerImageUrl } from '../api/playersApi';
+import { getZoneAtCoords } from '../data/zones';
+import type { BenchPlayerSlot, PlayerSlot } from '../types/formation';
+import { getDisplaySlotState } from './PitchCanvas';
+
+interface SquadDrawerProps {
+  isOpen: boolean;
+  formationName: string;
+  players: readonly PlayerSlot[];
+  bench: readonly BenchPlayerSlot[];
+  selectedPlayerId: number;
+  fluidEnabled: boolean;
+  fluidPhase: 'attacking' | 'defending';
+  onClose: () => void;
+  onSelectStarter: (slotId: number) => void;
+  onEditStarter: (slotId: number) => void;
+  onEditBench: (benchSlot: number) => void;
+  onSwapWithStarter: (benchSlot: number) => void;
+}
+
+export function SquadDrawer({
+  isOpen,
+  formationName,
+  players,
+  bench,
+  selectedPlayerId,
+  fluidEnabled,
+  fluidPhase,
+  onClose,
+  onSelectStarter,
+  onEditStarter,
+  onEditBench,
+  onSwapWithStarter,
+}: SquadDrawerProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const selected = players.find((p) => p.id === selectedPlayerId) ?? players[0];
+  const selectedEff = getDisplaySlotState(selected, fluidEnabled, fluidPhase);
+  const selectedZone = getZoneAtCoords(selectedEff.x, selectedEff.y);
+  const selectedAssigned = selected.assignedPlayer;
+  const selectedImg = resolvePlayerImageUrl(selectedAssigned?.imageUrl);
+  const filledBench = bench.filter((b) => Boolean(b.assignedPlayer));
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Player and Squad Drawer"
+    >
+      <aside
+        onClick={(e) => e.stopPropagation()}
+        className="drawer-enter w-full max-w-md bg-[#0C120F] border-l border-dark-outline-variant h-full flex flex-col shadow-[-24px_0_60px_rgba(0,0,0,0.65)]"
+      >
+        <header className="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-headline text-[16px] font-bold text-white">
+              Player &amp; 23-Man Squad Drawer
+            </h2>
+            <p className="font-mono text-[11px] text-dark-primary">
+              {formationName} · {players.filter((p) => p.assignedPlayer).length}/11 Starters ·{' '}
+              {filledBench.length}/12 Bench
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close drawer"
+            className="w-8 h-8 rounded-lg bg-[#141C18] border border-dark-outline-variant text-dark-on-surface-variant hover:text-white inline-flex items-center justify-center"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              close
+            </span>
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto skills-scrollbar p-5 flex flex-col gap-5">
+          {/* Selected Starter Focus Card (preserves full portrait preview) */}
+          <section className="bg-[#111915] border border-dark-primary/35 rounded-xl p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-dark-primary">
+                Focused Starter · Slot #{selected.id} ({selectedEff.code})
+              </span>
+              <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                Z{selectedZone.id} ({selectedEff.x.toFixed(1)}%, {selectedEff.y.toFixed(1)}%)
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3.5">
+              {selectedImg ? (
+                <div className="w-16 h-20 rounded-xl overflow-hidden border border-dark-primary/60 bg-[#080E0B] shrink-0">
+                  <img
+                    src={selectedImg}
+                    alt={selectedAssigned?.name ?? selectedEff.code}
+                    className="w-full h-full object-cover object-top scale-[1.2] origin-[50%_10%]"
+                  />
+                </div>
+              ) : (
+                <div className="w-16 h-16 rounded-full border-2 border-dark-primary bg-[#0B1F15] flex flex-col items-center justify-center shrink-0">
+                  <span className="font-headline text-[18px] font-bold text-white">
+                    {selectedAssigned?.overallRating ?? selectedEff.code}
+                  </span>
+                  <span className="font-mono text-[9px] text-dark-primary">{selectedEff.code}</span>
+                </div>
+              )}
+
+              <div className="flex-1 min-w-0 flex flex-col gap-1">
+                <h3 className="font-headline text-[16px] font-bold text-white truncate">
+                  {selectedAssigned ? selectedAssigned.name : `Empty ${selectedEff.role}`}
+                </h3>
+                {selectedAssigned ? (
+                  <>
+                    <span className="font-mono text-[11px] text-dark-on-surface-variant">
+                      Natural {selectedAssigned.naturalPosition} · OVR{' '}
+                      <strong className="text-dark-primary">
+                        {selectedAssigned.overallRating ?? '—'}
+                      </strong>
+                    </span>
+                    <span className="font-body text-[11.5px] text-dark-on-surface-variant">
+                      ATK: {selectedAssigned.attackingPlaystyle || selectedAssigned.playerPlaystyle || '—'} · DEF:{' '}
+                      {selectedAssigned.defendingPlaystyle || '—'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-body text-[12px] text-dark-on-surface-variant">
+                    Click Edit / Assign Card below to pick from your saved eFootball Player DB.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onEditStarter(selected.id);
+                onClose();
+              }}
+              className="w-full py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold hover:opacity-90"
+            >
+              {selectedAssigned ? 'Edit Card Details or Swap Starter' : 'Assign Player to Slot'}
+            </button>
+          </section>
+
+          {/* Starting XI List */}
+          <section className="flex flex-col gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant">
+              Starting XI ({players.length})
+            </span>
+            <div className="flex flex-col gap-1.5">
+              {players.map((p) => {
+                const eff = getDisplaySlotState(p, fluidEnabled, fluidPhase);
+                const isActive = p.id === selected.id;
+                const img = resolvePlayerImageUrl(p.assignedPlayer?.imageUrl);
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
+                      isActive
+                        ? 'bg-[#0F2319] border-dark-primary/65'
+                        : 'bg-[#101613] border-dark-outline-variant hover:border-dark-outline'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectStarter(p.id)}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                    >
+                      <span className="font-mono text-[11px] font-bold text-dark-primary w-8 shrink-0">
+                        {eff.code}
+                      </span>
+                      {img && (
+                        <img
+                          src={img}
+                          alt={p.assignedPlayer?.name ?? eff.code}
+                          className="w-7 h-7 rounded-md object-cover object-top shrink-0 border border-dark-outline-variant"
+                        />
+                      )}
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-headline text-[12.5px] font-semibold text-white truncate">
+                          {p.assignedPlayer ? p.assignedPlayer.name : eff.role}
+                        </span>
+                        <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
+                          #{p.id}
+                          {p.assignedPlayer?.overallRating
+                            ? ` · OVR ${p.assignedPlayer.overallRating}`
+                            : ''}
+                          {(p.instructions ?? []).length > 0
+                            ? ` · [${p.instructions!.join(', ')}]`
+                            : ''}
+                        </span>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onEditStarter(p.id);
+                        onClose();
+                      }}
+                      className="px-2.5 py-1 rounded bg-[#161F1A] border border-dark-outline-variant text-[11px] font-label text-dark-on-surface hover:border-dark-primary/55 shrink-0"
+                    >
+                      {p.assignedPlayer ? 'Swap' : 'Add'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Bench Summary */}
+          <section className="flex flex-col gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant">
+              Matchday Bench ({filledBench.length}/12)
+            </span>
+            <div className="flex flex-col gap-1.5">
+              {bench.map((b) => {
+                const a = b.assignedPlayer;
+                return (
+                  <div
+                    key={b.benchSlot}
+                    className="rounded-lg border border-dark-outline-variant bg-[#101613] px-3 py-2 flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onEditBench(b.benchSlot);
+                        onClose();
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                    >
+                      <span className="font-mono text-[10px] text-dark-on-surface-variant w-6 shrink-0">
+                        B{b.benchSlot}
+                      </span>
+                      <span className="font-headline text-[12px] font-semibold text-white truncate">
+                        {a ? `${a.name} (${a.naturalPosition})` : 'Empty Bench Slot'}
+                      </span>
+                      {a?.overallRating && (
+                        <span className="font-mono text-[11px] font-bold text-dark-primary">
+                          {a.overallRating}
+                        </span>
+                      )}
+                    </button>
+                    {a && (
+                      <button
+                        type="button"
+                        onClick={() => onSwapWithStarter(b.benchSlot)}
+                        title={`Swap B${b.benchSlot} with starter #${selected.id}`}
+                        className="px-2 py-1 rounded bg-[#0D261A] border border-dark-primary/40 font-mono text-[10px] text-dark-primary hover:bg-dark-primary hover:text-dark-on-primary shrink-0"
+                      >
+                        Swap → #{selected.id}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}

@@ -9,14 +9,17 @@ import {
   updateCustomFormation,
 } from './api/formationsApi';
 import { updateCustomPlayer } from './api/playersApi';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { CompareDiffView } from './components/CompareDiffView';
 import { ExperimentsView } from './components/ExperimentsView';
 import { HeaderBar } from './components/HeaderBar';
+import type { CompareMode } from './components/HeaderBar';
 import { MergeExperimentModal } from './components/MergeExperimentModal';
 import { PitchCanvas } from './components/PitchCanvas';
 import { PlayerPickerModal } from './components/PlayerPickerModal';
 import { SaveFormationModal } from './components/SaveFormationModal';
 import { SkillSidebar } from './components/SkillSidebar';
+import { SquadDrawer } from './components/SquadDrawer';
 import { StartExperimentModal } from './components/StartExperimentModal';
 import { TacticalMemoryView } from './components/TacticalMemoryView';
 import { TacticalStatusBar } from './components/TacticalStatusBar';
@@ -111,10 +114,25 @@ export function App() {
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isStartExperimentModalOpen, setIsStartExperimentModalOpen] = useState(false);
   const [isMergeExperimentModalOpen, setIsMergeExperimentModalOpen] = useState(false);
+  const [isSquadDrawerOpen, setIsSquadDrawerOpen] = useState(false);
+  const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
+  const [compareMode, setCompareMode] = useState<CompareMode>('experiments');
+  const [requestedExperimentBlockId, setRequestedExperimentBlockId] = useState<string | null>(null);
   const [mergingExperiment, setMergingExperiment] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -132,6 +150,9 @@ export function App() {
       .then((serverBlocks) => {
         if (!active) return;
         setBlocks(serverBlocks);
+        if (serverBlocks.length < 2) {
+          setCompareMode('formations');
+        }
       })
       .catch(() => {
         // Offline fallback: experiments list stays empty until backend is reachable.
@@ -165,7 +186,6 @@ export function App() {
     STANDARD_FORMATIONS[currentFormationKey] ?? customFormations[currentFormationKey];
   const activeFormationName = activeSource?.name ?? currentFormationKey;
   const activeFormationVersion = activeSource?.version;
-  const formationWatermark = isCustomSelected ? activeFormationName : currentFormationKey;
 
   const loadFormation = useCallback(
     (key: string, nextCustomMap?: FormationMap) => {
@@ -919,9 +939,13 @@ export function App() {
         onChangeTab={setActiveTab}
         experimentCount={blocks.length}
         currentFormationKey={currentFormationKey}
+        activeFormationVersion={activeFormationVersion}
+        teamPlaystyle={teamTactics.teamPlaystyle}
         standardFormations={STANDARD_FORMATIONS}
         customFormations={customFormations}
         isCustomSelected={isCustomSelected}
+        compareMode={compareMode}
+        onChangeCompareMode={setCompareMode}
         onSelectFormation={(key) => {
           loadFormation(key);
           setActiveTab('lab');
@@ -929,6 +953,9 @@ export function App() {
         onResetPitch={handleResetPitch}
         onOpenSaveModal={() => setIsSaveModalOpen(true)}
         onDeleteCustomFormation={handleDeleteCustomFormation}
+        onOpenStartExperiment={() => setIsStartExperimentModalOpen(true)}
+        onOpenSquadDrawer={() => setIsSquadDrawerOpen(true)}
+        onOpenCommandSearch={() => setIsCommandSearchOpen(true)}
       />
 
       {activeTab === 'lab' && (
@@ -939,15 +966,15 @@ export function App() {
             fluidPhase={fluidPhase}
             teamTactics={teamTactics}
             onOpenPlayerPicker={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
+            onOpenSquadDrawer={() => setIsSquadDrawerOpen(true)}
             onChangePlayerRole={handleChangePlayerRole}
             onUpdatePlayerRating={handleUpdatePlayerRating}
             onToggleInstruction={handleToggleInstruction}
             onChangeTeamTactics={handleChangeTeamTactics}
           />
 
-          <section className="order-1 lg:order-2 flex flex-col gap-gutter-sm min-w-0 lg:h-[calc(100dvh-92px)] lg:min-h-[540px]">
+          <section className="order-1 lg:order-2 flex flex-col gap-gutter-sm min-w-0 lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
             <PitchCanvas
-              formationWatermark={formationWatermark}
               players={players}
               selectedPlayerId={selectedPlayer.id}
               draggingPlayerId={draggingPlayerId}
@@ -966,7 +993,6 @@ export function App() {
           </section>
 
           <TacticalStatusBar
-            activeFormationName={activeFormationName}
             formationVersion={activeFormationVersion}
             isCustomSelected={isCustomSelected}
             isDirty={isDirty}
@@ -977,7 +1003,6 @@ export function App() {
             bench={bench}
             experimentCount={blocks.length}
             teamTactics={teamTactics}
-            onChangePlayerRole={handleChangePlayerRole}
             onSetPlayerCoords={handleSetPlayerCoords}
             onSavePosition={handleSavePosition}
             onCloneVersion={handleCloneVersion}
@@ -993,6 +1018,7 @@ export function App() {
       {activeTab === 'experiments' && (
         <ExperimentsView
           blocks={blocks}
+          requestedBlockId={requestedExperimentBlockId}
           onOpenStartModal={() => setIsStartExperimentModalOpen(true)}
           onGoToLab={() => setActiveTab('lab')}
           onBlockUpdated={(updated) =>
@@ -1014,6 +1040,7 @@ export function App() {
 
       {activeTab === 'analytics' && (
         <CompareDiffView
+          mode={compareMode}
           blocks={blocks}
           customFormations={customFormations}
           onGoToLab={() => setActiveTab('lab')}
@@ -1084,6 +1111,38 @@ export function App() {
         onClose={() => setPickerTarget(null)}
         onSelectPlayer={handleAssignCatalogPlayer}
         onClearSlot={handleClearPickerSlot}
+      />
+
+      <SquadDrawer
+        isOpen={isSquadDrawerOpen}
+        formationName={activeFormationName}
+        players={players}
+        bench={bench}
+        selectedPlayerId={selectedPlayer.id}
+        fluidEnabled={fluidEnabled}
+        fluidPhase={fluidPhase}
+        onClose={() => setIsSquadDrawerOpen(false)}
+        onSelectStarter={(slotId) => setSelectedPlayerId(slotId)}
+        onEditStarter={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
+        onEditBench={(benchSlot) => setPickerTarget({ kind: 'bench', benchSlot })}
+        onSwapWithStarter={handleSwapBenchWithSelectedStarter}
+      />
+
+      <CommandPaletteModal
+        isOpen={isCommandSearchOpen}
+        standardFormations={STANDARD_FORMATIONS}
+        customFormations={customFormations}
+        blocks={blocks}
+        onClose={() => setIsCommandSearchOpen(false)}
+        onSelectTab={setActiveTab}
+        onSelectFormation={(key) => {
+          loadFormation(key);
+          setActiveTab('lab');
+        }}
+        onSelectExperiment={(blockId) => {
+          setRequestedExperimentBlockId(blockId);
+          setActiveTab('experiments');
+        }}
       />
 
       <Toast message={toastMessage} />

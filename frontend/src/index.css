@@ -23,14 +23,29 @@
 }
 
 .pitch-stripes {
-  background-color: #0e3b21;
+  background-color: #082716;
   background-image: repeating-linear-gradient(
     to bottom,
-    #0e3b21 0%,
-    #0e3b21 10%,
-    #124528 10%,
-    #124528 20%
+    #082716 0%,
+    #082716 10%,
+    #0b311d 10%,
+    #0b311d 20%
   );
+}
+
+@keyframes drawer-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.drawer-enter {
+  animation: drawer-slide-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Subtle dark scrollbar for scrollable panels */
