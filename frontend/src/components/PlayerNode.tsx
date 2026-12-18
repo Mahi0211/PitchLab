@@ -236,7 +236,7 @@ export function PlayerNode({
       {nodeStyle === 'photos' && assigned ? (
         <>
           <div
-            className={`relative w-16 h-16 sm:w-[70px] sm:h-[70px] md:w-[74px] md:h-[74px] rounded-xl overflow-hidden bg-[#0E1914] transition-all duration-150 shadow-lg ${catStyle.ring}`}
+            className={`relative w-16 h-16 sm:w-[70px] sm:h-[70px] md:w-[74px] md:h-[74px] rounded-lg overflow-hidden bg-[#0E1914] transition-all duration-150 shadow-lg ${catStyle.ring}`}
           >
             {resolvedImg ? (
               <>

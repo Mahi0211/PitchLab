@@ -199,8 +199,8 @@ export function ExperimentsView({
   if (blocks.length === 0) {
     return (
       <main className="flex-1 w-full px-page-margin py-gutter-xl flex items-center justify-center">
-        <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-8 max-w-lg w-full flex flex-col items-center text-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#0D261A] border border-dark-primary/40 flex items-center justify-center text-dark-primary">
+        <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-8 max-w-lg w-full flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-lg bg-[#0D261A] border border-dark-primary/40 flex items-center justify-center text-dark-primary">
             <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">
               science
             </span>
@@ -262,7 +262,7 @@ export function ExperimentsView({
                 key={block.id}
                 type="button"
                 onClick={() => setSelectedBlockId(block.id)}
-                className={`text-left rounded-xl p-3.5 border transition-all duration-state-change flex flex-col gap-1.5 ${
+                className={`text-left rounded-lg p-3.5 border transition-all duration-state-change flex flex-col gap-1.5 ${
                   isSelected
                     ? 'bg-[#0C1C14] border-dark-primary shadow-[0_0_24px_rgba(26,232,133,0.12)]'
                     : 'bg-[#0F1512] hover:bg-[#131B17] border-dark-outline-variant'
@@ -315,7 +315,7 @@ export function ExperimentsView({
       {/* Right Experiment Workbench */}
       <section className="flex flex-col gap-5 min-w-0">
         {loadingDetail || !detail ? (
-          <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl py-16 text-center font-body text-body-md text-dark-on-surface-variant">
+          <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg py-16 text-center font-body text-body-md text-dark-on-surface-variant">
             Loading experiment details...
           </div>
         ) : (
@@ -394,7 +394,7 @@ export function ExperimentsView({
             </header>
 
             {/* Single Unified 5-Column KPI Strip */}
-            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
+            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
               <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                   Points Earned
@@ -498,7 +498,7 @@ export function ExperimentsView({
                             ? `Log Match #${matchNum}`
                             : `Match #${matchNum}`
                       }
-                      className={`rounded-xl border py-2 px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all ${
+                      className={`rounded-lg border py-2 px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all ${
                         match
                           ? match.result === 'W'
                             ? `${
@@ -576,7 +576,7 @@ export function ExperimentsView({
             {subTab === 'matches' && (
               <div className="flex flex-col gap-3">
                 {detail.matches.length === 0 ? (
-                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-10 text-center flex flex-col items-center gap-2.5">
+                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-10 text-center flex flex-col items-center gap-2.5">
                     <span className="font-headline text-[15px] font-bold text-white">
                       No Matches Logged Yet
                     </span>
@@ -661,7 +661,7 @@ export function ExperimentsView({
                     return (
                       <article
                         key={m.id}
-                        className="bg-[#0F1512] border border-dark-outline-variant rounded-xl px-4 py-3.5 flex flex-col gap-3"
+                        className="bg-[#0F1512] border border-dark-outline-variant rounded-lg px-4 py-3.5 flex flex-col gap-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2.5">
@@ -811,7 +811,7 @@ export function ExperimentsView({
 
             {subTab === 'tactics' && (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md">
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                     Locked Team Tactics Snapshot
                   </span>
@@ -862,7 +862,7 @@ export function ExperimentsView({
                   </div>
                 </div>
 
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                     Locked Matchday 23 Squad &amp; Instructions
                   </span>

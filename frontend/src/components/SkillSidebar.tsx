@@ -107,7 +107,7 @@ export function SkillSidebar({
 
   return (
     <aside className="order-3 lg:order-1 w-full flex flex-col lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
-      <article className="bg-[#0F1512] border border-dark-outline-variant rounded-xl flex flex-col flex-1 min-h-0 overflow-hidden shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
+      <article className="bg-[#0F1512] border border-dark-outline-variant rounded-lg flex flex-col flex-1 min-h-0 overflow-hidden shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
         {/* Compact Telemetry Slot Header */}
         <header className="px-4 pt-4 pb-3 flex flex-col gap-3 shrink-0">
           <div className="flex items-center justify-between gap-2">

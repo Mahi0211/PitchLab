@@ -120,7 +120,7 @@ export function CommandPaletteModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl bg-[#0D1310] border border-dark-outline-variant rounded-xl shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col"
+        className="w-full max-w-xl bg-[#0D1310] border border-dark-outline-variant rounded-lg shadow-[0_24px_80px_rgba(0,0,0,0.8)] overflow-hidden flex flex-col"
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-dark-outline-variant">
           <span className="material-symbols-outlined text-[18px] text-dark-primary" aria-hidden="true">

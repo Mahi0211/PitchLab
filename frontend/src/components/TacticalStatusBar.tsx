@@ -105,7 +105,7 @@ export function TacticalStatusBar({
       className="order-2 lg:order-3 w-full flex flex-col gap-3 lg:h-[calc(100dvh-134px)] lg:min-h-[540px]"
     >
       {/* Card 1: Active Tactics & Experiment Controls */}
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-3 shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3 shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
@@ -162,7 +162,7 @@ export function TacticalStatusBar({
       </section>
 
       {/* Card 2: Position Telemetry */}
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-3 shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3 shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
@@ -288,7 +288,7 @@ export function TacticalStatusBar({
       </section>
 
       {/* Card 3: Clean Matchday Bench (12 Substitutes) */}
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-3 flex-1 min-h-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3 flex-1 min-h-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
         <div className="flex items-center justify-between gap-2 shrink-0">
           <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
             Bench

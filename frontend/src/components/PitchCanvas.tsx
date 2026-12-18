@@ -107,7 +107,7 @@ export function PitchCanvas({
   const hasAnyPhotos = players.some((p) => Boolean(p.assignedPlayer?.imageUrl));
 
   return (
-    <div className="bg-[#0B120F] border border-[#192820] rounded-xl p-3 flex-1 flex flex-col min-h-0 gap-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+    <div className="bg-[#0B120F] border border-[#192820] rounded-lg p-3 flex-1 flex flex-col min-h-0 gap-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
       {/* Outside-Pitch Header Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 shrink-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -229,7 +229,7 @@ export function PitchCanvas({
           className="absolute top-3 right-3 z-30 flex flex-col items-end gap-1.5"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="bg-[#08100C]/85 backdrop-blur-md border border-[#23392C] rounded-xl p-1 flex items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+          <div className="bg-[#08100C]/85 backdrop-blur-md border border-[#23392C] rounded-lg p-1 flex items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
             <button
               type="button"
               onClick={onToggleFluid}
@@ -280,7 +280,7 @@ export function PitchCanvas({
           </div>
 
           {fluidEnabled && (
-            <div className="bg-[#08100C]/90 backdrop-blur-md border border-[#23392C] rounded-xl p-1 flex items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+            <div className="bg-[#08100C]/90 backdrop-blur-md border border-[#23392C] rounded-lg p-1 flex items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
               <button
                 type="button"
                 onClick={() => onSelectFluidPhase('attacking')}

@@ -54,7 +54,7 @@ function DualLineChart({
   const hoveredB = hoverIdx !== null ? ptsB[hoverIdx] ?? null : null;
 
   return (
-    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h4 className="font-headline text-[13.5px] font-bold text-white truncate">{title}</h4>
@@ -184,7 +184,7 @@ function DualBarComparison({
   metrics: Array<{ label: string; valueA: number; valueB: number; maxCap: number; unit?: string }>;
 }) {
   return (
-    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-3">
+    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3">
       <div>
         <h4 className="font-headline text-[13.5px] font-bold text-white">
           Per-Match Output &amp; Volume
@@ -266,7 +266,7 @@ function TacticalRadarChart({
   const polyB = toPolygon(series.map((s) => s.valueB));
 
   return (
-    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h4 className="font-headline text-[13.5px] font-bold text-white">
@@ -340,7 +340,7 @@ function ZoneHeatmapDiffPitch({
   const byId = new Map(zones.map((z) => [z.zoneId, z]));
 
   return (
-    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2.5">
+    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
       <div>
         <h4 className="font-headline text-[13.5px] font-bold text-white">
           20-Zone Scoring &amp; Diff (B − A)

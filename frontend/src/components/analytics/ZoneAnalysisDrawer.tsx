@@ -84,7 +84,7 @@ export function ZoneAnalysisDrawer({
 
         <div className="flex-1 overflow-y-auto skills-scrollbar p-5 flex flex-col gap-5">
           {/* Focused Zone Detail */}
-          <section className="bg-[#101714] border border-dark-primary/40 rounded-xl p-4 flex flex-col gap-3">
+          <section className="bg-[#101714] border border-dark-primary/40 rounded-lg p-4 flex flex-col gap-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="font-mono text-[11px] font-bold text-dark-primary">

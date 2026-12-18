@@ -54,7 +54,7 @@ export function TacticalMemoryView({
 
   return (
     <main className="flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-gutter-md max-w-5xl mx-auto">
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-6 flex flex-col gap-4">
+      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-6 flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>
             <h2 className="font-headline text-[20px] font-bold text-white">
@@ -117,7 +117,7 @@ export function TacticalMemoryView({
             {history.map((item, idx) => (
               <article
                 key={idx}
-                className="bg-[#090E0C] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2.5"
+                className="bg-[#090E0C] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-headline text-[14px] font-bold text-white">

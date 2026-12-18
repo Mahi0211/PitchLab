@@ -202,7 +202,7 @@ export function CompareDiffView({
       {mode === 'experiments' && (
         <>
           {blocks.length < 2 ? (
-            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-10 text-center flex flex-col items-center gap-2.5">
+            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-10 text-center flex flex-col items-center gap-2.5">
               <span className="font-headline text-[15px] font-bold text-white">
                 Create &amp; log at least 2 experiments to unlock visual graphs &amp; A/B compare
               </span>
@@ -215,7 +215,7 @@ export function CompareDiffView({
             <>
               {/* Two Experiment Selector Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2.5">
+                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-dark-on-secondary-container">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#F5B041]" />
@@ -242,7 +242,7 @@ export function CompareDiffView({
                   </select>
                 </div>
 
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2.5">
+                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-dark-primary">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#1AE885]" />
@@ -289,7 +289,7 @@ export function CompareDiffView({
               {comparison && (
                 <div className="flex flex-col gap-5">
                   {/* Unified 8-Column Delta Strip */}
-                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
+                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
                     {(
                       [
                         ['Win Rate', formatDelta(comparison.deltas.winRateDelta, '%')],
@@ -336,7 +336,7 @@ export function CompareDiffView({
 
                   {/* Bottom Two-Column Insight Cards */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2">
                       <div className="flex items-center gap-2">
                         <span
                           className="material-symbols-outlined text-[16px] text-sky-400"
@@ -353,7 +353,7 @@ export function CompareDiffView({
                       </p>
                     </div>
 
-                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2">
                       <div className="flex items-center gap-2">
                         <span
                           className="material-symbols-outlined text-[16px] text-dark-primary"
@@ -373,7 +373,7 @@ export function CompareDiffView({
 
                   {/* Detailed Diff Lines if any exist */}
                   {comparison.formationDiff.summaryLines.length > 0 && (
-                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2.5">
+                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
                       <span className="font-mono text-[10.5px] uppercase tracking-wider text-dark-primary">
                         Tactical Differences Applied (A → B) ({comparison.formationDiff.summaryLines.length})
                       </span>
@@ -407,9 +407,9 @@ export function CompareDiffView({
       )}
 
       {mode === 'formations' && (
-        <section className="bg-[#0F1512] border border-dark-outline-variant rounded-xl p-5 flex flex-col gap-4">
+        <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-5 flex flex-col gap-4">
           {keys.length < 2 ? (
-            <div className="bg-[#090E0C] border border-dark-outline-variant rounded-xl p-8 text-center flex flex-col items-center gap-2">
+            <div className="bg-[#090E0C] border border-dark-outline-variant rounded-lg p-8 text-center flex flex-col items-center gap-2">
               <span className="font-headline text-[15px] font-bold text-white">
                 Save at least two custom formations (or clone v1 → v2) to view tactical diffs
               </span>
@@ -465,7 +465,7 @@ export function CompareDiffView({
               {diffError && <p className="font-body text-body-sm text-dark-error">{diffError}</p>}
 
               {diff && (
-                <div className="bg-[#090E0C] border border-dark-outline-variant rounded-xl p-4 flex flex-col gap-3">
+                <div className="bg-[#090E0C] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3">
                   <span className="font-mono text-[11px] uppercase tracking-wider text-dark-primary">
                     Tactical Changes ({diff.summaryLines.length})
                   </span>
