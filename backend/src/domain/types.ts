@@ -598,12 +598,38 @@ export interface CoachAttachmentMeta {
   mimeType: string;
   sizeBytes: number;
   isImage: boolean;
+  previewDataUrl?: string;
 }
 
 export interface CoachChatMessageInput {
   role: 'user' | 'assistant';
   content: string;
   attachments?: CoachAttachmentMeta[];
+}
+
+export interface CoachPersistedMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  attachments?: CoachAttachmentMeta[];
+  createdAt: string;
+  provider?: 'gemini' | 'heuristic';
+  modelUsed?: string;
+  providerReason?: string;
+}
+
+export interface CoachChatSessionSummary {
+  id: string;
+  blockId: string;
+  title: string;
+  messageCount: number;
+  lastMessagePreview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoachChatSessionRecord extends CoachChatSessionSummary {
+  messages: CoachPersistedMessage[];
 }
 
 export interface CoachChatResponse {
@@ -613,6 +639,8 @@ export interface CoachChatResponse {
   providerReason?: string;
   suggestedQuestions: string[];
   attachments?: CoachAttachmentMeta[];
+  sessionId?: string;
+  session?: CoachChatSessionRecord;
 }
 
 export interface TacticalAnalysisReport {

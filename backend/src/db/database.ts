@@ -270,6 +270,19 @@ async function initSchema(db: SqlDatabase): Promise<void> {
     )
   `);
 
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS coach_chat_sessions (
+      id TEXT PRIMARY KEY,
+      block_id TEXT NOT NULL REFERENCES match_blocks(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      messages_json TEXT NOT NULL DEFAULT '[]',
+      message_count INTEGER NOT NULL DEFAULT 0,
+      last_message_preview TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
   await db.execute('CREATE INDEX IF NOT EXISTS idx_matches_block_id ON matches(block_id)');
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_screenshots_block_id ON block_screenshots(block_id)'
@@ -279,6 +292,9 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_player_catalog_search ON player_catalog(search_name)'
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_coach_sessions_block_id ON coach_chat_sessions(block_id, updated_at DESC)'
   );
 
   // Additive migrations for pre-existing tables

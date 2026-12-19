@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { ServerConfig } from '../config.js';
 import {
@@ -6,6 +7,7 @@ import {
   createBlockSchema,
   createMatchLogSchema,
   syncBlockTacticsSchema,
+  updateCoachSessionSchema,
   updateScreenshotSchema,
 } from '../domain/schemas.js';
 import {
@@ -14,6 +16,7 @@ import {
   type CoachAttachmentUpload,
 } from '../services/coachService.js';
 import type { BlockRepository } from '../repositories/blockRepo.js';
+import type { CoachChatRepository } from '../repositories/coachChatRepo.js';
 import type { PromptRepository } from '../repositories/promptRepo.js';
 import {
   detectScreenshotDiscrepancies,
@@ -48,6 +51,7 @@ function formatZodIssues(issues: ReadonlyArray<{ path: PropertyKey[]; message: s
 export function registerBlockRoutes(
   app: FastifyInstance,
   blockRepo: BlockRepository,
+  coachChatRepo: CoachChatRepository,
   promptRepo: PromptRepository,
   storageService: ScreenshotStorageService,
   config: ServerConfig
@@ -465,6 +469,65 @@ export function registerBlockRoutes(
     return reply.code(201).send({ analysis: saved });
   });
 
+  app.get<{ Params: { id: string } }>(
+    '/api/blocks/:id/coach/sessions',
+    async (request, reply) => {
+      const block = await blockRepo.getBlockDetail(request.params.id);
+      if (!block) {
+        return reply.code(404).send({ error: 'Match block not found' });
+      }
+      const data = await coachChatRepo.listByBlock(request.params.id);
+      return reply.code(200).send(data);
+    }
+  );
+
+  app.get<{ Params: { id: string; sessionId: string } }>(
+    '/api/blocks/:id/coach/sessions/:sessionId',
+    async (request, reply) => {
+      const session = await coachChatRepo.getSession(
+        request.params.id,
+        request.params.sessionId
+      );
+      if (!session) {
+        return reply.code(404).send({ error: 'AI Coach chat session not found' });
+      }
+      return reply.code(200).send({ session });
+    }
+  );
+
+  app.patch<{ Params: { id: string; sessionId: string } }>(
+    '/api/blocks/:id/coach/sessions/:sessionId',
+    async (request, reply) => {
+      const parsed = updateCoachSessionSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid session title' });
+      }
+      const session = await coachChatRepo.renameSession(
+        request.params.id,
+        request.params.sessionId,
+        parsed.data.title
+      );
+      if (!session) {
+        return reply.code(404).send({ error: 'AI Coach chat session not found' });
+      }
+      return reply.code(200).send({ session });
+    }
+  );
+
+  app.delete<{ Params: { id: string; sessionId: string } }>(
+    '/api/blocks/:id/coach/sessions/:sessionId',
+    async (request, reply) => {
+      const deleted = await coachChatRepo.deleteSession(
+        request.params.id,
+        request.params.sessionId
+      );
+      if (!deleted) {
+        return reply.code(404).send({ error: 'AI Coach chat session not found' });
+      }
+      return reply.code(200).send({ deleted: true });
+    }
+  );
+
   app.post<{ Params: { id: string } }>('/api/blocks/:id/coach', async (request, reply) => {
     const block = await blockRepo.getBlockDetail(request.params.id);
     if (!block) {
@@ -479,6 +542,9 @@ export function registerBlockRoutes(
 
     let rawMessage = '';
     let rawHistory: unknown = undefined;
+    let rawSessionId: unknown = undefined;
+    let rawSessionTitle: unknown = undefined;
+    let attachmentPreviews: Record<string, string> = {};
     const attachments: CoachAttachmentUpload[] = [];
 
     if (request.isMultipart()) {
@@ -506,6 +572,22 @@ export function registerBlockRoutes(
           });
         } else if (part.fieldname === 'message') {
           rawMessage = typeof part.value === 'string' ? part.value : String(part.value ?? '');
+        } else if (part.fieldname === 'sessionId') {
+          rawSessionId = typeof part.value === 'string' ? part.value : undefined;
+        } else if (part.fieldname === 'sessionTitle') {
+          rawSessionTitle = typeof part.value === 'string' ? part.value : undefined;
+        } else if (part.fieldname === 'attachmentPreviews') {
+          const str = typeof part.value === 'string' ? part.value : '';
+          if (str.trim()) {
+            try {
+              const parsedPreviews = JSON.parse(str) as Record<string, string>;
+              if (parsedPreviews && typeof parsedPreviews === 'object') {
+                attachmentPreviews = parsedPreviews;
+              }
+            } catch {
+              // Ignore malformed optional thumbnail preview map
+            }
+          }
         } else if (part.fieldname === 'history') {
           const str = typeof part.value === 'string' ? part.value : '';
           if (str.trim()) {
@@ -521,11 +603,15 @@ export function registerBlockRoutes(
       const body = (request.body ?? {}) as Record<string, unknown>;
       rawMessage = typeof body.message === 'string' ? body.message : '';
       rawHistory = body.history;
+      rawSessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined;
+      rawSessionTitle = typeof body.sessionTitle === 'string' ? body.sessionTitle : undefined;
     }
 
     const parsed = coachChatSchema.safeParse({
       message: rawMessage,
       history: rawHistory,
+      sessionId: rawSessionId,
+      sessionTitle: rawSessionTitle,
     });
     if (!parsed.success) {
       return reply.code(400).send({
@@ -540,14 +626,64 @@ export function registerBlockRoutes(
       });
     }
 
+    const existingSession = parsed.data.sessionId
+      ? await coachChatRepo.getSession(block.id, parsed.data.sessionId)
+      : null;
+    const effectiveHistory =
+      parsed.data.history && parsed.data.history.length > 0
+        ? parsed.data.history
+        : existingSession?.messages.map((m) => ({
+            role: m.role,
+            content: m.content,
+            attachments: m.attachments,
+          }));
+
     const result = await askAiCoach({
       block,
       message: parsed.data.message,
-      history: parsed.data.history,
+      history: effectiveHistory,
       attachments,
       config,
     });
 
-    return reply.code(200).send(result);
+    const userAtts = (result.attachments ?? []).map((att) => {
+      const preview = attachmentPreviews[att.name];
+      return typeof preview === 'string' && preview.length <= 45000
+        ? { ...att, previewDataUrl: preview }
+        : att;
+    });
+    const now = new Date().toISOString();
+    const displayUserText =
+      parsed.data.message.trim() ||
+      `Analyze ${userAtts.length === 1 ? userAtts[0].name : `these ${userAtts.length} attached files`} against my tactical report.`;
+
+    const persistedSession = await coachChatRepo.appendTurn({
+      blockId: block.id,
+      sessionId: parsed.data.sessionId,
+      sessionTitle: parsed.data.sessionTitle,
+      fallbackHistory: parsed.data.history,
+      userMessage: {
+        id: `user-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'user',
+        content: displayUserText,
+        attachments: userAtts.length > 0 ? userAtts : undefined,
+        createdAt: now,
+      },
+      assistantMessage: {
+        id: `coach-${crypto.randomUUID().slice(0, 8)}`,
+        role: 'assistant',
+        content: result.reply,
+        createdAt: new Date().toISOString(),
+        provider: result.provider,
+        modelUsed: result.modelUsed,
+        providerReason: result.providerReason,
+      },
+    });
+
+    return reply.code(200).send({
+      ...result,
+      sessionId: persistedSession.id,
+      session: persistedSession,
+    });
   });
 }

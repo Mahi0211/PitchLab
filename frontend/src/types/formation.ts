@@ -622,6 +622,20 @@ export interface CoachChatMessage {
   providerReason?: string;
 }
 
+export interface CoachChatSessionSummary {
+  id: string;
+  blockId: string;
+  title: string;
+  messageCount: number;
+  lastMessagePreview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CoachChatSessionRecord extends CoachChatSessionSummary {
+  messages: CoachChatMessage[];
+}
+
 export interface CoachChatResponse {
   reply: string;
   provider: 'gemini' | 'heuristic';
@@ -629,6 +643,8 @@ export interface CoachChatResponse {
   providerReason?: string;
   suggestedQuestions: string[];
   attachments?: CoachAttachmentMeta[];
+  sessionId?: string;
+  session?: CoachChatSessionRecord;
 }
 
 export interface TacticalAnalysisReport {

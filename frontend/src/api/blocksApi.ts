@@ -3,6 +3,8 @@ import type {
   BlockScreenshotRecord,
   CoachChatMessage,
   CoachChatResponse,
+  CoachChatSessionRecord,
+  CoachChatSessionSummary,
   ExtractedScreenshotEntry,
   MatchBlockDetail,
   MatchBlockListItem,
@@ -200,12 +202,57 @@ export async function analyzeMatchBlock(
   return data.analysis;
 }
 
+export async function fetchCoachSessions(blockId: string): Promise<{
+  sessions: CoachChatSessionSummary[];
+  latestSession: CoachChatSessionRecord | null;
+}> {
+  return requestJson<{
+    sessions: CoachChatSessionSummary[];
+    latestSession: CoachChatSessionRecord | null;
+  }>(`/blocks/${encodeURIComponent(blockId)}/coach/sessions`);
+}
+
+export async function fetchCoachSession(
+  blockId: string,
+  sessionId: string
+): Promise<CoachChatSessionRecord> {
+  const data = await requestJson<{ session: CoachChatSessionRecord }>(
+    `/blocks/${encodeURIComponent(blockId)}/coach/sessions/${encodeURIComponent(sessionId)}`
+  );
+  return data.session;
+}
+
+export async function renameCoachSession(
+  blockId: string,
+  sessionId: string,
+  title: string
+): Promise<CoachChatSessionSummary> {
+  const data = await requestJson<{ session: CoachChatSessionSummary }>(
+    `/blocks/${encodeURIComponent(blockId)}/coach/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }
+  );
+  return data.session;
+}
+
+export async function deleteCoachSession(blockId: string, sessionId: string): Promise<void> {
+  await requestJson<{ deleted: boolean }>(
+    `/blocks/${encodeURIComponent(blockId)}/coach/sessions/${encodeURIComponent(sessionId)}`,
+    { method: 'DELETE' }
+  );
+}
+
 export async function askBlockAiCoach(
   blockId: string,
   payload: {
     message: string;
     history?: Array<Pick<CoachChatMessage, 'role' | 'content' | 'attachments'>>;
     files?: File[];
+    sessionId?: string;
+    sessionTitle?: string;
+    attachmentPreviews?: Record<string, string>;
   }
 ): Promise<CoachChatResponse> {
   const cleanHistory = payload.history?.map((msg) => ({
@@ -226,6 +273,15 @@ export async function askBlockAiCoach(
   if (payload.files && payload.files.length > 0) {
     const formData = new FormData();
     formData.append('message', payload.message);
+    if (payload.sessionId) {
+      formData.append('sessionId', payload.sessionId);
+    }
+    if (payload.sessionTitle) {
+      formData.append('sessionTitle', payload.sessionTitle);
+    }
+    if (payload.attachmentPreviews && Object.keys(payload.attachmentPreviews).length > 0) {
+      formData.append('attachmentPreviews', JSON.stringify(payload.attachmentPreviews));
+    }
     if (cleanHistory && cleanHistory.length > 0) {
       formData.append('history', JSON.stringify(cleanHistory));
     }
@@ -248,6 +304,8 @@ export async function askBlockAiCoach(
       body: JSON.stringify({
         message: payload.message,
         history: cleanHistory,
+        sessionId: payload.sessionId,
+        sessionTitle: payload.sessionTitle,
       }),
     }
   );

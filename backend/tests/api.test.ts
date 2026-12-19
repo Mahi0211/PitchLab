@@ -1740,9 +1740,75 @@ describe('PitchLab Node.js API', () => {
       payload: { message: 'How did Gavi perform?' },
     });
     assert.equal(offlineCoachRes.statusCode, 200);
-    assert.equal(offlineCoachRes.json().provider, 'heuristic');
-    assert.ok(offlineCoachRes.json().reply.includes('Gavi'));
-    assert.ok(offlineCoachRes.json().reply.includes('6.2'));
+    const offlineCoachJson = offlineCoachRes.json();
+    assert.equal(offlineCoachJson.provider, 'heuristic');
+    assert.ok(offlineCoachJson.reply.includes('Gavi'));
+    assert.ok(offlineCoachJson.reply.includes('6.2'));
+    assert.ok(offlineCoachJson.sessionId);
+    const session1Id = offlineCoachJson.sessionId as string;
+    assert.equal(offlineCoachJson.session.messages.length, 2);
+
+    // 5) Multi-session persistence: continue existing session, start a second chat, recall & delete
+    const continueRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${offlineBlockId}/coach`,
+      payload: {
+        sessionId: session1Id,
+        message: 'What defensive change helps Gavi most?',
+      },
+    });
+    assert.equal(continueRes.statusCode, 200);
+    assert.equal(continueRes.json().sessionId, session1Id);
+    assert.equal(continueRes.json().session.messages.length, 4);
+
+    const newChatRes = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${offlineBlockId}/coach`,
+      payload: {
+        message: 'Compare Quick Counter vs Possession for this XI',
+      },
+    });
+    assert.equal(newChatRes.statusCode, 200);
+    const session2Id = newChatRes.json().sessionId as string;
+    assert.notEqual(session2Id, session1Id);
+
+    const listSessionsRes = await app.inject({
+      method: 'GET',
+      url: `/api/blocks/${offlineBlockId}/coach/sessions`,
+    });
+    assert.equal(listSessionsRes.statusCode, 200);
+    const listed = listSessionsRes.json();
+    assert.equal(listed.sessions.length, 2);
+    assert.equal(listed.latestSession.id, session2Id);
+
+    const recallRes = await app.inject({
+      method: 'GET',
+      url: `/api/blocks/${offlineBlockId}/coach/sessions/${session1Id}`,
+    });
+    assert.equal(recallRes.statusCode, 200);
+    assert.equal(recallRes.json().session.messages.length, 4);
+    assert.equal(recallRes.json().session.messages[0].content, 'How did Gavi perform?');
+
+    const renameRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${offlineBlockId}/coach/sessions/${session1Id}`,
+      payload: { title: 'Gavi Midfield Audit' },
+    });
+    assert.equal(renameRes.statusCode, 200);
+    assert.equal(renameRes.json().session.title, 'Gavi Midfield Audit');
+
+    const deleteChatRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/blocks/${offlineBlockId}/coach/sessions/${session2Id}`,
+    });
+    assert.equal(deleteChatRes.statusCode, 200);
+
+    const afterDeleteRes = await app.inject({
+      method: 'GET',
+      url: `/api/blocks/${offlineBlockId}/coach/sessions`,
+    });
+    assert.equal(afterDeleteRes.json().sessions.length, 1);
+    assert.equal(afterDeleteRes.json().sessions[0].id, session1Id);
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${offlineBlockId}` });
   });

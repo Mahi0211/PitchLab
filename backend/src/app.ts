@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { loadConfig, type ServerConfig } from './config.js';
 import { createDatabase } from './db/database.js';
 import { BlockRepository } from './repositories/blockRepo.js';
+import { CoachChatRepository } from './repositories/coachChatRepo.js';
 import { FormationRepository } from './repositories/formationRepo.js';
 import { PlayerRepository } from './repositories/playerRepo.js';
 import { PromptRepository } from './repositories/promptRepo.js';
@@ -33,6 +34,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
 
   const formationRepo = new FormationRepository(db);
   const blockRepo = new BlockRepository(db);
+  const coachChatRepo = new CoachChatRepository(db);
   const promptRepo = new PromptRepository(db);
   const playerRepo = new PlayerRepository(db);
 
@@ -54,7 +56,7 @@ export async function buildApp(configOverrides: Partial<ServerConfig> = {}): Pro
 
   registerHealthRoutes(app, db, storageService, config);
   registerFormationRoutes(app, formationRepo);
-  registerBlockRoutes(app, blockRepo, promptRepo, storageService, config);
+  registerBlockRoutes(app, blockRepo, coachChatRepo, promptRepo, storageService, config);
   registerAnalyticsRoutes(app, blockRepo, formationRepo, promptRepo, config);
   registerPlayerRoutes(app, playerRepo, storageService);
 

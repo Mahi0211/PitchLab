@@ -275,6 +275,7 @@ export const coachAttachmentMetaSchema = z.object({
   mimeType: z.string().trim().min(1).max(120),
   sizeBytes: z.number().nonnegative(),
   isImage: z.boolean(),
+  previewDataUrl: z.string().max(45000).optional(),
 });
 
 export const coachChatMessageSchema = z.object({
@@ -286,6 +287,12 @@ export const coachChatMessageSchema = z.object({
 export const coachChatSchema = z.object({
   message: z.string().trim().max(4000).default(''),
   history: z.array(coachChatMessageSchema).max(24).optional(),
+  sessionId: z.string().trim().max(80).optional(),
+  sessionTitle: z.string().trim().max(120).optional(),
+});
+
+export const updateCoachSessionSchema = z.object({
+  title: z.string().trim().min(1).max(120),
 });
 
 export const upsertPlayerSchema = z.object({
