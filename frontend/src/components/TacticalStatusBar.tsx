@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { PITCH_BOUNDS } from '../data/formations';
-import { getZoneAtCoords } from '../data/zones';
+import {
+  getZoneAllowedPositions,
+  getZoneAtCoords,
+  normalizeRoleCode,
+} from '../data/zones';
 import type {
   BenchPlayerSlot,
   PlayerSlot,
   TeamTacticsConfig,
+  ZonePositionOption,
 } from '../types/formation';
 import { getDisplaySlotState } from './PitchCanvas';
 
@@ -22,6 +27,7 @@ interface TacticalStatusBarProps {
   experimentCount: number;
   teamTactics: TeamTacticsConfig;
   onSetPlayerCoords: (id: number, x: number, y: number) => void;
+  onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onSavePosition: () => void;
   onCloneVersion: () => void;
   onStartExperiment: () => void;
@@ -43,6 +49,7 @@ export function TacticalStatusBar({
   experimentCount,
   teamTactics,
   onSetPlayerCoords,
+  onChangePlayerRole,
   onSavePosition,
   onCloneVersion,
   onStartExperiment,
@@ -53,6 +60,9 @@ export function TacticalStatusBar({
 }: TacticalStatusBarProps) {
   const displaySlot = getDisplaySlotState(selectedPlayer, fluidEnabled, fluidPhase);
   const currentZone = getZoneAtCoords(displaySlot.x, displaySlot.y);
+  const zoneAllowedPositions =
+    displaySlot.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
+  const canonicalSelectedCode = normalizeRoleCode(displaySlot.code);
   const canSave = pendingPositionSave || (isCustomSelected && isDirty);
   const saveLabel = isCustomSelected && isDirty ? 'Save Changes' : 'Apply Coordinates';
   const filledBenchCount = bench.filter((b) => Boolean(b.assignedPlayer)).length;
@@ -161,7 +171,41 @@ export function TacticalStatusBar({
         </div>
       </section>
 
-      {/* Card 2: Position Telemetry */}
+      {/* Card 2: Zone Role Selector (separate card when zone allows multiple roles) */}
+      {zoneAllowedPositions.length > 1 && (
+        <section className="liquid-glass rounded-lg px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-col min-w-0">
+            <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+              Zone {currentZone.id} Role
+            </span>
+            <span className="font-body text-[11px] text-dark-primary truncate">
+              {currentZone.name}
+            </span>
+          </div>
+          <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 flex items-center gap-0.5 shrink-0">
+            {zoneAllowedPositions.map((option) => {
+              const isActive = canonicalSelectedCode === option.code.toUpperCase();
+              return (
+                <button
+                  key={option.code}
+                  type="button"
+                  onClick={() => onChangePlayerRole(selectedPlayer.id, option)}
+                  title={`Switch player to ${option.code} (${option.role})`}
+                  className={`px-3 py-1 rounded-full font-headline text-[11px] font-bold transition-all ${
+                    isActive
+                      ? 'liquid-pill-active'
+                      : 'text-dark-on-surface-variant hover:text-white'
+                  }`}
+                >
+                  {option.code}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Card 3: Position Telemetry */}
       <section className="liquid-glass rounded-lg p-4 flex flex-col gap-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">

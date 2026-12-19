@@ -19,7 +19,6 @@ import {
   applyPlaystylePreset,
 } from '../data/tacticsCatalog';
 import {
-  getZoneAllowedPositions,
   getZoneAtCoords,
   normalizeRoleCode,
 } from '../data/zones';
@@ -32,7 +31,6 @@ import type {
   TeamPlaystyle,
   TeamTacticsConfig,
   TempoLevel,
-  ZonePositionOption,
 } from '../types/formation';
 import { getDisplaySlotState } from './PitchCanvas';
 
@@ -48,7 +46,6 @@ interface SkillSidebarProps {
   playerTelemetry: PlayerTelemetryResponse | null;
   onOpenPlayerPicker: (slotId: number) => void;
   onOpenSquadDrawer: () => void;
-  onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
   onUpdatePlayerRating: (slotId: number, nextRating: number) => void;
   onToggleInstruction: (instructionName: string) => void;
   onChangeTeamTactics: (next: TeamTacticsConfig) => void;
@@ -64,7 +61,6 @@ export function SkillSidebar({
   playerTelemetry,
   onOpenPlayerPicker,
   onOpenSquadDrawer,
-  onChangePlayerRole,
   onUpdatePlayerRating,
   onToggleInstruction,
   onChangeTeamTactics,
@@ -74,7 +70,6 @@ export function SkillSidebar({
   const panelMode: SidebarPanelMode =
     urlTab === 'instructions' || urlTab === 'team' ? urlTab : 'profile';
   const [ratingDraft, setRatingDraft] = useState<string>('');
-  const [selectedTelemetryBlockId, setSelectedTelemetryBlockId] = useState<string>('');
   const catalogRef = useRef<HTMLDivElement>(null);
 
   const setPanelMode = (nextMode: SidebarPanelMode) => {
@@ -86,19 +81,11 @@ export function SkillSidebar({
   const resolvedImg = resolvePlayerImageUrl(assigned?.imageUrl);
   const displaySlot = getDisplaySlotState(selectedPlayer, fluidEnabled, fluidPhase);
 
-  useEffect(() => {
-    setSelectedTelemetryBlockId('');
-  }, [currentFormationKey]);
-
-  const defaultExpMeta = resolveCurrentExperimentMeta(
+  const activeExpMeta = resolveCurrentExperimentMeta(
     playerTelemetry,
     currentFormationKey,
     activeFormationName
   );
-  const activeExpMeta =
-    (selectedTelemetryBlockId
-      ? playerTelemetry?.blocksMeta.find((b) => b.blockId === selectedTelemetryBlockId) ?? null
-      : null) ?? defaultExpMeta;
   const telemetryRecord = findPlayerTelemetryRecord(playerTelemetry, assigned);
   const blockStats =
     activeExpMeta && telemetryRecord
@@ -120,8 +107,6 @@ export function SkillSidebar({
   const playerInstructions = selectedPlayer.instructions ?? [];
   const assignedInstructionSet = new Set(playerInstructions);
   const currentZone = getZoneAtCoords(displaySlot.x, displaySlot.y);
-  const zoneAllowedPositions =
-    displaySlot.cat === 'GK' ? [] : getZoneAllowedPositions(currentZone);
   const canonicalSelectedCode = normalizeRoleCode(displaySlot.code);
 
   const attackingStyle =
@@ -153,7 +138,7 @@ export function SkillSidebar({
     <aside className="order-3 lg:order-1 w-full flex flex-col lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
       <article className="liquid-glass rounded-lg flex flex-col flex-1 min-h-0 overflow-hidden">
         {/* Compact Telemetry Slot Header */}
-        <header className="px-4 pt-4 pb-3 flex flex-col gap-3 shrink-0">
+        <header className="px-4 pt-3.5 pb-2.5 flex flex-col gap-2.5 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[11px] font-bold text-dark-primary tracking-wide">
@@ -220,6 +205,53 @@ export function SkillSidebar({
             </button>
           </div>
 
+          {/* Goals / Assists / MOM Honours at Top (above tab switcher) */}
+          {assigned && (honourBadges.length > 0 || (overallStats?.appearances ?? 0) > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {honourBadges.map((badge) => {
+                const isGold = badge.tone === 'gold';
+                const isEmerald = badge.tone === 'emerald';
+                return (
+                  <span
+                    key={badge.id}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-label text-[10px] font-semibold leading-tight ${
+                      isGold
+                        ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.16)]'
+                        : isEmerald
+                          ? 'bg-dark-primary/15 border-dark-primary/45 text-dark-primary shadow-[0_0_12px_rgba(26,232,133,0.14)]'
+                          : 'bg-amber-500/10 border-amber-400/35 text-amber-200'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[12px] shrink-0" aria-hidden="true">
+                      {badge.icon === 'trophy'
+                        ? 'emoji_events'
+                        : badge.icon === 'star' || badge.icon === 'mom'
+                          ? 'star'
+                          : 'assistant_navigation'}
+                    </span>
+                    <span>{badge.label}</span>
+                  </span>
+                );
+              })}
+
+              {honourBadges.length === 0 && overallStats && overallStats.appearances > 0 && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full liquid-glass-well border border-white/10 font-mono text-[10px] text-dark-on-surface">
+                  <span className="text-white font-semibold">{overallStats.goals}G</span>
+                  <span className="text-dark-on-surface-variant">·</span>
+                  <span className="text-white font-semibold">{overallStats.assists}A</span>
+                  {overallStats.momCount > 0 && (
+                    <>
+                      <span className="text-dark-on-surface-variant">·</span>
+                      <span className="text-amber-300 font-semibold">
+                        {overallStats.momCount}★ MOM
+                      </span>
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+
           {playerInstructions.length > 0 && (
             <div className="flex flex-wrap gap-1 pt-0.5">
               {playerInstructions.map((instName) => (
@@ -280,39 +312,10 @@ export function SkillSidebar({
         {/* Tab Body */}
         <div
           ref={catalogRef}
-          className="flex-1 min-h-0 overflow-y-auto skills-scrollbar p-4 flex flex-col gap-4"
+          className="flex-1 min-h-0 overflow-y-auto skills-scrollbar p-3.5 flex flex-col gap-3"
         >
           {panelMode === 'profile' && (
             <>
-              {/* Shared Zone Role Toggle */}
-              {zoneAllowedPositions.length > 1 && (
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-dark-outline-variant/70">
-                  <span className="font-body text-[12px] text-dark-on-surface-variant">
-                    Zone {currentZone.id} Role
-                  </span>
-                  <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 flex items-center gap-0.5">
-                    {zoneAllowedPositions.map((option) => {
-                      const isActive = canonicalSelectedCode === option.code.toUpperCase();
-                      return (
-                        <button
-                          key={option.code}
-                          type="button"
-                          onClick={() => onChangePlayerRole(selectedPlayer.id, option)}
-                          title={`Switch player to ${option.code} (${option.role})`}
-                          className={`px-2.5 py-1 rounded-full font-headline text-[11px] font-bold transition-all ${
-                            isActive
-                              ? 'liquid-pill-active'
-                              : 'text-dark-on-surface-variant hover:text-white'
-                          }`}
-                        >
-                          {option.code}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {assigned ? (
                 <>
                   {/* Squad Rating */}
@@ -426,81 +429,18 @@ export function SkillSidebar({
                     </div>
                   </div>
 
-                  {/* Experiment & Overall Career Telemetry */}
-                  <div className="flex flex-col gap-2.5 pt-3 border-t border-dark-outline-variant/70">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
-                        Experiment &amp; Career
-                      </span>
-                      {playerTelemetry &&
-                        playerTelemetry.blocksMeta.length > 0 &&
-                        activeExpMeta &&
-                        (playerTelemetry.blocksMeta.length > 1 ? (
-                          <select
-                            aria-label="Select experiment telemetry"
-                            value={activeExpMeta.blockId}
-                            onChange={(e) => setSelectedTelemetryBlockId(e.target.value)}
-                            className="max-w-[144px] truncate liquid-glass-well border border-white/10 rounded-full px-2 py-0.5 font-mono text-[9.5px] text-dark-primary focus:border-dark-primary focus:ring-0"
-                          >
-                            {playerTelemetry.blocksMeta.map((b) => (
-                              <option
-                                key={b.blockId}
-                                value={b.blockId}
-                                className="bg-[#0B120E] text-white"
-                              >
-                                {b.status === 'active' ? '● ' : ''}
-                                {b.blockName}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span
-                            title={activeExpMeta.blockName}
-                            className="max-w-[144px] truncate px-2 py-0.5 rounded-full liquid-glass-well border border-white/10 font-mono text-[9.5px] text-dark-primary"
-                          >
-                            {activeExpMeta.blockName}
-                          </span>
-                        ))}
-                    </div>
-
-                    {/* Dynamic Leader / Honour Tags */}
-                    {honourBadges.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {honourBadges.map((badge) => {
-                          const isGold = badge.tone === 'gold';
-                          const isEmerald = badge.tone === 'emerald';
-                          return (
-                            <span
-                              key={badge.id}
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-label text-[10.5px] font-semibold leading-tight ${
-                                isGold
-                                  ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.16)]'
-                                  : isEmerald
-                                    ? 'bg-dark-primary/15 border-dark-primary/45 text-dark-primary shadow-[0_0_14px_rgba(26,232,133,0.14)]'
-                                    : 'bg-amber-500/10 border-amber-400/35 text-amber-200'
-                              }`}
-                            >
-                              <span
-                                className="material-symbols-outlined text-[13px] shrink-0"
-                                aria-hidden="true"
-                              >
-                                {badge.icon === 'trophy'
-                                  ? 'emoji_events'
-                                  : badge.icon === 'star' || badge.icon === 'mom'
-                                    ? 'star'
-                                    : 'assistant_navigation'}
-                              </span>
-                              <span>{badge.label}</span>
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Dual Average Rating & G / A / MOM Comparison */}
+                  {/* This Exp vs Overall Career Averages */}
+                  <div className="pt-2.5 border-t border-dark-outline-variant/70 flex flex-col gap-2">
                     <div className="grid grid-cols-2 gap-2">
-                      {/* Current / Selected Experiment Card */}
-                      <div className="liquid-glass-well rounded-lg border border-white/10 p-2.5 flex flex-col gap-1.5">
+                      {/* Current Experiment Card */}
+                      <div
+                        title={
+                          activeExpMeta
+                            ? `Current experiment: ${activeExpMeta.blockName}`
+                            : 'Current experiment stats'
+                        }
+                        className="liquid-glass-well rounded-lg border border-white/10 p-2.5 flex flex-col gap-1.5"
+                      >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-mono text-[9.5px] uppercase tracking-wider text-dark-on-surface-variant">
                             This Exp
@@ -665,14 +605,6 @@ export function SkillSidebar({
                         );
                       })()}
                     </div>
-
-                    {(!telemetryRecord || (overallStats?.appearances ?? 0) === 0) && (
-                      <p className="font-body text-[11px] text-dark-on-surface-variant/85 leading-snug">
-                        {playerTelemetry && playerTelemetry.totalMatchesAnalyzed > 0
-                          ? 'No rated match appearances logged for this player yet.'
-                          : 'Log ratings, G/A & MOM in Experiments to unlock honours & averages.'}
-                      </p>
-                    )}
                   </div>
 
                   <button

@@ -1158,7 +1158,6 @@ export function App() {
         playerTelemetry={playerTelemetry}
         onOpenPlayerPicker={openStarterPicker}
         onOpenSquadDrawer={() => openQueryOverlay({ drawer: 'squad' }, 'drawer:squad')}
-        onChangePlayerRole={handleChangePlayerRole}
         onUpdatePlayerRating={handleUpdatePlayerRating}
         onToggleInstruction={handleToggleInstruction}
         onChangeTeamTactics={handleChangeTeamTactics}
@@ -1195,6 +1194,7 @@ export function App() {
         experimentCount={blocks.length}
         teamTactics={teamTactics}
         onSetPlayerCoords={handleSetPlayerCoords}
+        onChangePlayerRole={handleChangePlayerRole}
         onSavePosition={handleSavePosition}
         onCloneVersion={handleCloneVersion}
         onStartExperiment={() => openQueryOverlay({ modal: 'start-experiment' }, 'start-experiment')}
