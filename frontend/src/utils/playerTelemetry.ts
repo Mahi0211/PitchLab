@@ -57,11 +57,26 @@ export function resolveCurrentExperimentMeta(
   );
 }
 
+export type HonourTone = 'gold' | 'emerald' | 'sky' | 'violet';
+
 export interface PlayerHonourBadge {
   id: string;
   label: string;
-  icon: 'trophy' | 'star' | 'assist' | 'mom';
-  tone: 'emerald' | 'gold' | 'amber';
+  icon: 'trophy' | 'medal' | 'assist' | 'mom';
+  tone: HonourTone;
+}
+
+export function getHonourBadgeClasses(tone: HonourTone): string {
+  switch (tone) {
+    case 'gold':
+      return 'bg-amber-400/15 border-amber-400/60 text-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.18)]';
+    case 'emerald':
+      return 'bg-dark-primary/15 border-dark-primary/55 text-dark-primary shadow-[0_0_14px_rgba(26,232,133,0.16)]';
+    case 'sky':
+      return 'bg-sky-400/15 border-sky-400/55 text-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.16)]';
+    case 'violet':
+      return 'bg-violet-400/15 border-violet-400/55 text-violet-300 shadow-[0_0_12px_rgba(167,139,250,0.16)]';
+  }
 }
 
 export function computePlayerHonourTags(
@@ -71,59 +86,110 @@ export function computePlayerHonourTags(
   if (!record) return [];
   const badges: PlayerHonourBadge[] = [];
 
-  if (blockStats?.isTopGoalScorer && blockStats.goals > 0) {
+  // 1. Highest Goal Scorer (Gold)
+  const isExpScorer = Boolean(blockStats?.isTopGoalScorer && blockStats.goals > 0);
+  const isAllScorer = Boolean(record.overall.isTopGoalScorer && record.overall.goals > 0);
+  if (isExpScorer && isAllScorer) {
+    badges.push({
+      id: 'exp-all-top-scorer',
+      label:
+        blockStats!.goals === record.overall.goals
+          ? `Highest Goal Scorer · Cur & All Exp (${record.overall.goals}G)`
+          : `Highest Scorer · Cur (${blockStats!.goals}G) & All (${record.overall.goals}G)`,
+      icon: 'trophy',
+      tone: 'gold',
+    });
+  } else if (isExpScorer) {
     badges.push({
       id: 'exp-top-scorer',
-      label: `Highest Goal Scorer in Current Exp (${blockStats.goals}G)`,
+      label: `Highest Goal Scorer in Current Exp (${blockStats!.goals}G)`,
       icon: 'trophy',
-      tone: 'emerald',
+      tone: 'gold',
     });
-    if (record.overall.isTopGoalScorer && record.overall.goals > 0) {
-      badges.push({
-        id: 'all-top-scorer-also',
-        label: `All-Time Top Scorer (${record.overall.goals}G)`,
-        icon: 'star',
-        tone: 'gold',
-      });
-    }
-  } else if (record.overall.isTopGoalScorer && record.overall.goals > 0) {
+  } else if (isAllScorer) {
     badges.push({
       id: 'all-top-scorer',
       label: `Highest Goal Scorer in All Exp (${record.overall.goals}G)`,
-      icon: 'star',
+      icon: 'trophy',
       tone: 'gold',
     });
   }
 
-  if (blockStats?.isTopAssister && blockStats.assists > 0) {
+  // 2. Highest-Rated Player (Emerald)
+  const isExpRated = Boolean(blockStats?.isTopAvgRating && blockStats.avgRating !== null);
+  const isAllRated = Boolean(record.overall.isTopAvgRating && record.overall.avgRating !== null);
+  if (isExpRated && isAllRated) {
     badges.push({
-      id: 'exp-top-assister',
-      label: `Top Assister · Current Exp (${blockStats.assists}A)`,
-      icon: 'assist',
+      id: 'exp-all-top-rated',
+      label: `Highest Rated · Cur (${blockStats!.avgRating!.toFixed(2)}) & All (${record.overall.avgRating!.toFixed(2)})`,
+      icon: 'medal',
       tone: 'emerald',
     });
-  } else if (record.overall.isTopAssister && record.overall.assists > 0) {
+  } else if (isExpRated) {
+    badges.push({
+      id: 'exp-top-rated',
+      label: `Highest Rated in Current Exp (${blockStats!.avgRating!.toFixed(2)})`,
+      icon: 'medal',
+      tone: 'emerald',
+    });
+  } else if (isAllRated) {
+    badges.push({
+      id: 'all-top-rated',
+      label: `Highest Rated in All Exp (${record.overall.avgRating!.toFixed(2)})`,
+      icon: 'medal',
+      tone: 'emerald',
+    });
+  }
+
+  // 3. Top Assister (Sky / Cyan)
+  const isExpAssist = Boolean(blockStats?.isTopAssister && blockStats.assists > 0);
+  const isAllAssist = Boolean(record.overall.isTopAssister && record.overall.assists > 0);
+  if (isExpAssist && isAllAssist) {
+    badges.push({
+      id: 'exp-all-top-assister',
+      label: `Top Assister · Cur & All Exp (${record.overall.assists}A)`,
+      icon: 'assist',
+      tone: 'sky',
+    });
+  } else if (isExpAssist) {
+    badges.push({
+      id: 'exp-top-assister',
+      label: `Top Assister in Current Exp (${blockStats!.assists}A)`,
+      icon: 'assist',
+      tone: 'sky',
+    });
+  } else if (isAllAssist) {
     badges.push({
       id: 'all-top-assister',
       label: `Top Assister in All Exp (${record.overall.assists}A)`,
       icon: 'assist',
-      tone: 'amber',
+      tone: 'sky',
     });
   }
 
-  if (blockStats?.isTopMom && blockStats.momCount > 0) {
+  // 4. Most Man of the Match Awards (Violet)
+  const isExpMom = Boolean(blockStats?.isTopMom && blockStats.momCount > 0);
+  const isAllMom = Boolean(record.overall.isTopMom && record.overall.momCount > 0);
+  if (isExpMom && isAllMom) {
+    badges.push({
+      id: 'exp-all-top-mom',
+      label: `Most MOM · Cur & All Exp (${record.overall.momCount})`,
+      icon: 'mom',
+      tone: 'violet',
+    });
+  } else if (isExpMom) {
     badges.push({
       id: 'exp-top-mom',
-      label: `Most MOM · Current Exp (${blockStats.momCount}★)`,
+      label: `Most MOM in Current Exp (${blockStats!.momCount})`,
       icon: 'mom',
-      tone: 'amber',
+      tone: 'violet',
     });
-  } else if (record.overall.isTopMom && record.overall.momCount > 0) {
+  } else if (isAllMom) {
     badges.push({
       id: 'all-top-mom',
-      label: `Most MOM in All Exp (${record.overall.momCount}★)`,
+      label: `Most MOM in All Exp (${record.overall.momCount})`,
       icon: 'mom',
-      tone: 'gold',
+      tone: 'violet',
     });
   }
 

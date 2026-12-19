@@ -297,7 +297,7 @@ export function MatchInspectorDrawer({
                               {pr.playerName || `Slot #${pr.slotId}`}
                             </span>
                             {pr.isMom && (
-                              <span className="px-1.5 py-0.2 rounded-full bg-amber-400/20 border border-amber-400/70 font-mono text-[9px] font-bold text-amber-300 shrink-0">
+                              <span className="px-1.5 py-0.2 rounded-full bg-violet-400/20 border border-violet-400/70 font-mono text-[9px] font-bold text-violet-300 shrink-0">
                                 ★ MOM
                               </span>
                             )}
@@ -305,8 +305,8 @@ export function MatchInspectorDrawer({
                           <span className="font-mono text-[10px] text-dark-on-surface-variant">
                             {pr.code}
                             {pr.appearanceRole === 'sub_on' ? ' · Sub' : ''}
-                            {pr.goals ? ` · ${pr.goals}G` : ''}
-                            {pr.assists ? ` · ${pr.assists}A` : ''}
+                            {pr.goals ? <span className="text-amber-300"> · {pr.goals}G</span> : ''}
+                            {pr.assists ? <span className="text-sky-300"> · {pr.assists}A</span> : ''}
                           </span>
                         </div>
                         <span className="font-mono text-[12px] font-bold text-dark-primary tabular-nums shrink-0">

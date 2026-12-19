@@ -820,7 +820,7 @@ export function ExperimentsView({
                                     {subCount > 0 ? ` · ${subCount} sub${subCount > 1 ? 's' : ''}` : ''}
                                   </button>
                                   {momPlayer && (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/60 text-amber-300 font-semibold">
+                                    <span className="px-2 py-0.5 rounded-full bg-violet-400/15 border border-violet-400/60 text-violet-300 font-semibold">
                                       ★ MOM: {momPlayer.playerName || momPlayer.code}
                                     </span>
                                   )}

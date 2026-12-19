@@ -5,6 +5,7 @@ import type { BenchPlayerSlot, PlayerSlot, PlayerTelemetryResponse } from '../ty
 import {
   computePlayerHonourTags,
   findPlayerTelemetryRecord,
+  getHonourBadgeClasses,
   resolveCurrentExperimentMeta,
 } from '../utils/playerTelemetry';
 import { getDisplaySlotState } from './PitchCanvas';
@@ -153,7 +154,13 @@ export function SquadDrawer({
                     </span>
                     {selectedTelemetry && selectedTelemetry.overall.appearances > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10px]">
-                        <span className="px-2 py-0.5 rounded bg-[#0A130E] border border-white/10 text-dark-primary">
+                        <span
+                          className={`px-2 py-0.5 rounded border ${
+                            selectedBlockStats?.isTopAvgRating
+                              ? 'bg-dark-primary/15 border-dark-primary/50 text-dark-primary font-bold'
+                              : 'bg-[#0A130E] border-white/10 text-dark-primary'
+                          }`}
+                        >
                           Exp Avg{' '}
                           {selectedBlockStats?.avgRating !== null &&
                           selectedBlockStats?.avgRating !== undefined
@@ -164,19 +171,26 @@ export function SquadDrawer({
                           className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
                             selectedTelemetry.overall.isTopGoalScorer
                               ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 font-bold'
-                              : 'bg-[#0A130E] border-white/10 text-white'
+                              : selectedTelemetry.overall.isTopAvgRating
+                                ? 'bg-dark-primary/15 border-dark-primary/50 text-dark-primary font-bold'
+                                : 'bg-[#0A130E] border-white/10 text-white'
                           }`}
                         >
                           {selectedTelemetry.overall.isTopGoalScorer && (
                             <span aria-hidden="true">★</span>
                           )}
-                          <span>
-                            All{' '}
+                          <span className="text-dark-primary">
                             {selectedTelemetry.overall.avgRating !== null
                               ? selectedTelemetry.overall.avgRating.toFixed(2)
-                              : '—'}{' '}
-                            · {selectedTelemetry.overall.goals}G/{selectedTelemetry.overall.assists}
-                            A/{selectedTelemetry.overall.momCount} MOM
+                              : '—'}
+                          </span>
+                          <span className="text-dark-on-surface-variant">·</span>
+                          <span className="text-amber-300">{selectedTelemetry.overall.goals}G</span>
+                          <span className="text-dark-on-surface-variant">/</span>
+                          <span className="text-sky-300">{selectedTelemetry.overall.assists}A</span>
+                          <span className="text-dark-on-surface-variant">/</span>
+                          <span className="text-violet-300">
+                            {selectedTelemetry.overall.momCount} MOM
                           </span>
                         </span>
                       </div>
@@ -186,11 +200,9 @@ export function SquadDrawer({
                         {selectedHonours.map((h) => (
                           <span
                             key={h.id}
-                            className={`px-1.5 py-0.5 rounded font-label text-[9.5px] font-semibold border ${
-                              h.tone === 'gold'
-                                ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
-                                : 'bg-dark-primary/15 border-dark-primary/40 text-dark-primary'
-                            }`}
+                            className={`px-1.5 py-0.5 rounded font-label text-[9.5px] font-semibold border ${getHonourBadgeClasses(
+                              h.tone
+                            )}`}
                           >
                             {h.label}
                           </span>
@@ -263,9 +275,18 @@ export function SquadDrawer({
                               title="All-Time Top Goal Scorer"
                               className="px-1.5 py-0.2 rounded-full bg-amber-400/20 border border-amber-400/60 font-mono text-[9px] font-bold text-amber-300 shrink-0"
                             >
-                              ★ {rowTelemetry.overall.avgRating?.toFixed(2) ?? rowTelemetry.overall.goals + 'G'}
+                              ★ {rowTelemetry.overall.goals}G
                             </span>
                           )}
+                          {rowTelemetry?.overall.isTopAvgRating &&
+                            rowTelemetry.overall.avgRating !== null && (
+                              <span
+                                title="Highest-Rated Player Overall"
+                                className="px-1.5 py-0.2 rounded-full bg-dark-primary/15 border border-dark-primary/50 font-mono text-[9px] font-bold text-dark-primary shrink-0"
+                              >
+                                #1 {rowTelemetry.overall.avgRating.toFixed(2)}
+                              </span>
+                            )}
                         </div>
                         <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
                           #{p.id}

@@ -1950,21 +1950,27 @@ describe('PitchLab Node.js API', () => {
     assert.ok(aguero);
     assert.ok(messi);
 
-    // Aguero: not current top scorer in Block 2, but IS all-time top goal scorer across experiments
+    // Aguero: top scorer & highest rated in Block 1; not top in Block 2, but IS all-time top goal scorer
+    assert.equal(aguero.byBlock[block1Id].isTopGoalScorer, true);
+    assert.equal(aguero.byBlock[block1Id].isTopAvgRating, true);
     assert.equal(aguero.byBlock[block2Id].goals, 1);
     assert.equal(aguero.byBlock[block2Id].avgRating, 6.5);
     assert.equal(aguero.byBlock[block2Id].isTopGoalScorer, false);
+    assert.equal(aguero.byBlock[block2Id].isTopAvgRating, false);
     assert.equal(aguero.overall.goals, 9);
     assert.equal(aguero.overall.momCount, 1);
     assert.equal(aguero.overall.avgRating, 7.5);
     assert.equal(aguero.overall.isTopGoalScorer, true);
+    assert.equal(aguero.overall.isTopAvgRating, false);
 
-    // Messi: top scorer & top MOM in Block 2, top assister overall, not top all-time scorer
+    // Messi: top scorer, highest rated & top MOM in Block 2, top assister & highest rated overall
     assert.equal(messi.byBlock[block2Id].goals, 5);
     assert.equal(messi.byBlock[block2Id].momCount, 1);
     assert.equal(messi.byBlock[block2Id].isTopGoalScorer, true);
+    assert.equal(messi.byBlock[block2Id].isTopAvgRating, true);
     assert.equal(messi.overall.assists, 6);
     assert.equal(messi.overall.isTopAssister, true);
+    assert.equal(messi.overall.isTopAvgRating, true);
     assert.equal(messi.overall.isTopGoalScorer, false);
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${block1Id}` });

@@ -4,6 +4,7 @@ import { resolvePlayerImageUrl } from '../api/playersApi';
 import {
   computePlayerHonourTags,
   findPlayerTelemetryRecord,
+  getHonourBadgeClasses,
   resolveCurrentExperimentMeta,
 } from '../utils/playerTelemetry';
 import { cloneSearchParams } from '../utils/routing';
@@ -205,45 +206,47 @@ export function SkillSidebar({
             </button>
           </div>
 
-          {/* Goals / Assists / MOM Honours at Top (above tab switcher) */}
+          {/* Goals / Assists / Ratings / MOM Honours at Top (above tab switcher) */}
           {assigned && (honourBadges.length > 0 || (overallStats?.appearances ?? 0) > 0) && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {honourBadges.map((badge) => {
-                const isGold = badge.tone === 'gold';
-                const isEmerald = badge.tone === 'emerald';
-                return (
-                  <span
-                    key={badge.id}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-label text-[10px] font-semibold leading-tight ${
-                      isGold
-                        ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.16)]'
-                        : isEmerald
-                          ? 'bg-dark-primary/15 border-dark-primary/45 text-dark-primary shadow-[0_0_12px_rgba(26,232,133,0.14)]'
-                          : 'bg-amber-500/10 border-amber-400/35 text-amber-200'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[12px] shrink-0" aria-hidden="true">
-                      {badge.icon === 'trophy'
-                        ? 'emoji_events'
-                        : badge.icon === 'star' || badge.icon === 'mom'
+              {honourBadges.map((badge) => (
+                <span
+                  key={badge.id}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-label text-[10px] font-semibold leading-tight ${getHonourBadgeClasses(
+                    badge.tone
+                  )}`}
+                >
+                  <span className="material-symbols-outlined text-[12px] shrink-0" aria-hidden="true">
+                    {badge.icon === 'trophy'
+                      ? 'emoji_events'
+                      : badge.icon === 'medal'
+                        ? 'workspace_premium'
+                        : badge.icon === 'mom'
                           ? 'star'
                           : 'assistant_navigation'}
-                    </span>
-                    <span>{badge.label}</span>
                   </span>
-                );
-              })}
+                  <span>{badge.label}</span>
+                </span>
+              ))}
 
               {honourBadges.length === 0 && overallStats && overallStats.appearances > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full liquid-glass-well border border-white/10 font-mono text-[10px] text-dark-on-surface">
-                  <span className="text-white font-semibold">{overallStats.goals}G</span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full liquid-glass-well border border-white/10 font-mono text-[10px]">
+                  <span className="text-amber-300 font-semibold">{overallStats.goals}G</span>
                   <span className="text-dark-on-surface-variant">·</span>
-                  <span className="text-white font-semibold">{overallStats.assists}A</span>
+                  <span className="text-sky-300 font-semibold">{overallStats.assists}A</span>
+                  {overallStats.avgRating !== null && (
+                    <>
+                      <span className="text-dark-on-surface-variant">·</span>
+                      <span className="text-dark-primary font-semibold">
+                        {overallStats.avgRating.toFixed(2)} Rtg
+                      </span>
+                    </>
+                  )}
                   {overallStats.momCount > 0 && (
                     <>
                       <span className="text-dark-on-surface-variant">·</span>
-                      <span className="text-amber-300 font-semibold">
-                        {overallStats.momCount}★ MOM
+                      <span className="text-violet-300 font-semibold">
+                        {overallStats.momCount} MOM
                       </span>
                     </>
                   )}
@@ -433,83 +436,146 @@ export function SkillSidebar({
                   <div className="pt-2.5 border-t border-dark-outline-variant/70 flex flex-col gap-2">
                     <div className="grid grid-cols-2 gap-2">
                       {/* Current Experiment Card */}
-                      <div
-                        title={
-                          activeExpMeta
-                            ? `Current experiment: ${activeExpMeta.blockName}`
-                            : 'Current experiment stats'
-                        }
-                        className="liquid-glass-well rounded-lg border border-white/10 p-2.5 flex flex-col gap-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono text-[9.5px] uppercase tracking-wider text-dark-on-surface-variant">
-                            This Exp
-                          </span>
-                          <span className="font-mono text-[9.5px] text-dark-on-surface-variant tabular-nums">
-                            {blockStats?.appearances ?? 0}M
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between gap-1">
-                          <span
-                            className={`font-mono text-[19px] font-bold leading-none tabular-nums ${
-                              blockStats?.avgRating !== null &&
-                              blockStats?.avgRating !== undefined
-                                ? 'text-dark-primary'
-                                : 'text-dark-on-surface-variant'
+                      {(() => {
+                        const isExpTopRated = Boolean(
+                          blockStats?.isTopAvgRating && blockStats.avgRating !== null
+                        );
+                        const isExpTopScorer = Boolean(
+                          blockStats?.isTopGoalScorer && blockStats.goals > 0
+                        );
+                        const isExpTopAssister = Boolean(
+                          blockStats?.isTopAssister && blockStats.assists > 0
+                        );
+                        const isExpTopMom = Boolean(
+                          blockStats?.isTopMom && blockStats.momCount > 0
+                        );
+                        return (
+                          <div
+                            title={
+                              activeExpMeta
+                                ? `Current experiment: ${activeExpMeta.blockName}`
+                                : 'Current experiment stats'
+                            }
+                            className={`rounded-lg border p-2.5 flex flex-col gap-1.5 transition-all ${
+                              isExpTopRated
+                                ? 'liquid-glass-well border-dark-primary/50 shadow-[0_0_16px_rgba(26,232,133,0.14)]'
+                                : 'liquid-glass-well border-white/10'
                             }`}
                           >
-                            {blockStats?.avgRating !== null && blockStats?.avgRating !== undefined
-                              ? blockStats.avgRating.toFixed(2)
-                              : '—'}
-                          </span>
-                          <span className="font-mono text-[9px] text-dark-on-surface-variant uppercase">
-                            Avg
-                          </span>
-                        </div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`font-mono text-[9.5px] uppercase tracking-wider ${
+                                  isExpTopRated
+                                    ? 'text-dark-primary font-bold'
+                                    : 'text-dark-on-surface-variant'
+                                }`}
+                              >
+                                {isExpTopRated ? 'This Exp · #1' : 'This Exp'}
+                              </span>
+                              <span className="font-mono text-[9.5px] text-dark-on-surface-variant tabular-nums">
+                                {blockStats?.appearances ?? 0}M
+                              </span>
+                            </div>
 
-                        <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-white/10 text-center font-mono">
-                          <div>
-                            <span className="block text-[11px] font-bold text-white tabular-nums">
-                              {blockStats?.goals ?? 0}
-                            </span>
-                            <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
-                              G
-                            </span>
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`font-mono text-[19px] font-bold leading-none tabular-nums ${
+                                  blockStats?.avgRating !== null &&
+                                  blockStats?.avgRating !== undefined
+                                    ? 'text-dark-primary'
+                                    : 'text-dark-on-surface-variant'
+                                }`}
+                              >
+                                {blockStats?.avgRating !== null && blockStats?.avgRating !== undefined
+                                  ? blockStats.avgRating.toFixed(2)
+                                  : '—'}
+                              </span>
+                              <span
+                                className={`font-mono text-[8.5px] uppercase ${
+                                  isExpTopRated
+                                    ? 'px-1.5 py-0.2 rounded-full bg-dark-primary/15 border border-dark-primary/45 text-dark-primary font-bold'
+                                    : 'text-dark-primary/75'
+                                }`}
+                              >
+                                {isExpTopRated ? 'TOP RTG' : 'RTG'}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-white/10 text-center font-mono">
+                              <div
+                                className={`rounded px-0.5 py-0.5 ${
+                                  isExpTopScorer ? 'bg-amber-400/15 ring-1 ring-amber-400/45' : ''
+                                }`}
+                              >
+                                <span className="block text-[11px] font-bold text-amber-300 tabular-nums">
+                                  {blockStats?.goals ?? 0}
+                                </span>
+                                <span className="block text-[8.5px] text-amber-300/75 uppercase">
+                                  G
+                                </span>
+                              </div>
+                              <div
+                                className={`rounded px-0.5 py-0.5 ${
+                                  isExpTopAssister ? 'bg-sky-400/15 ring-1 ring-sky-400/45' : ''
+                                }`}
+                              >
+                                <span className="block text-[11px] font-bold text-sky-300 tabular-nums">
+                                  {blockStats?.assists ?? 0}
+                                </span>
+                                <span className="block text-[8.5px] text-sky-300/75 uppercase">
+                                  A
+                                </span>
+                              </div>
+                              <div
+                                className={`rounded px-0.5 py-0.5 ${
+                                  isExpTopMom ? 'bg-violet-400/15 ring-1 ring-violet-400/45' : ''
+                                }`}
+                              >
+                                <span className="block text-[11px] font-bold text-violet-300 tabular-nums">
+                                  {blockStats?.momCount ?? 0}
+                                </span>
+                                <span className="block text-[8.5px] text-violet-300/75 uppercase">
+                                  MOM
+                                </span>
+                              </div>
+                            </div>
                           </div>
-                          <div>
-                            <span className="block text-[11px] font-bold text-white tabular-nums">
-                              {blockStats?.assists ?? 0}
-                            </span>
-                            <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
-                              A
-                            </span>
-                          </div>
-                          <div>
-                            <span className="block text-[11px] font-bold text-amber-300 tabular-nums">
-                              {blockStats?.momCount ?? 0}
-                            </span>
-                            <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
-                              MOM
-                            </span>
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
 
                       {/* All-Time Overall Career Card */}
                       {(() => {
                         const isAllTimeTopScorer = Boolean(overallStats?.isTopGoalScorer);
+                        const isAllTimeTopRated = Boolean(
+                          overallStats?.isTopAvgRating && overallStats.avgRating !== null
+                        );
+                        const isAllTimeTopAssister = Boolean(
+                          overallStats?.isTopAssister && overallStats.assists > 0
+                        );
+                        const isAllTimeTopMom = Boolean(
+                          overallStats?.isTopMom && overallStats.momCount > 0
+                        );
                         return (
                           <div
-                            title={
+                            title={[
                               isAllTimeTopScorer
-                                ? `All-Time Top Goal Scorer across all experiments (${overallStats?.goals ?? 0}G)`
-                                : 'Overall average rating and totals across all experiments'
-                            }
+                                ? `All-Time Top Goal Scorer (${overallStats?.goals ?? 0}G)`
+                                : null,
+                              isAllTimeTopRated
+                                ? `Highest-Rated Player Overall (${overallStats?.avgRating?.toFixed(2)})`
+                                : null,
+                              !isAllTimeTopScorer && !isAllTimeTopRated
+                                ? 'Overall average rating and totals across all experiments'
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                             className={`rounded-lg border p-2.5 flex flex-col gap-1.5 transition-all ${
                               isAllTimeTopScorer
-                                ? 'border-amber-400/65 bg-gradient-to-br from-amber-400/18 via-[#171204]/85 to-amber-900/15 shadow-[0_0_22px_rgba(251,191,36,0.22)]'
-                                : 'liquid-glass-well border-white/10'
+                                ? 'border-amber-400/65 bg-gradient-to-br from-amber-400/18 via-[#171204]/85 to-emerald-950/20 shadow-[0_0_22px_rgba(251,191,36,0.22)]'
+                                : isAllTimeTopRated
+                                  ? 'border-dark-primary/60 bg-gradient-to-br from-emerald-500/14 via-[#091810]/85 to-emerald-950/15 shadow-[0_0_20px_rgba(26,232,133,0.18)]'
+                                  : 'liquid-glass-well border-white/10'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1">
@@ -517,10 +583,16 @@ export function SkillSidebar({
                                 className={`font-mono text-[9.5px] uppercase tracking-wider ${
                                   isAllTimeTopScorer
                                     ? 'text-amber-300 font-bold'
-                                    : 'text-dark-on-surface-variant'
+                                    : isAllTimeTopRated
+                                      ? 'text-dark-primary font-bold'
+                                      : 'text-dark-on-surface-variant'
                                 }`}
                               >
-                                {isAllTimeTopScorer ? 'All-Time ★' : 'Overall'}
+                                {isAllTimeTopScorer
+                                  ? 'All-Time ★'
+                                  : isAllTimeTopRated
+                                    ? 'All-Time #1'
+                                    : 'Overall'}
                               </span>
                               <span className="font-mono text-[9.5px] text-dark-on-surface-variant tabular-nums">
                                 {overallStats?.appearances ?? 0}M
@@ -538,7 +610,11 @@ export function SkillSidebar({
                                   >
                                     <path d="M12 2.25l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.15l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.25z" />
                                   </svg>
-                                  <span className="font-mono text-[19px] font-bold leading-none tabular-nums text-amber-300">
+                                  <span
+                                    className={`font-mono text-[19px] font-bold leading-none tabular-nums ${
+                                      isAllTimeTopRated ? 'text-dark-primary' : 'text-amber-300'
+                                    }`}
+                                  >
                                     {overallStats?.avgRating !== null &&
                                     overallStats?.avgRating !== undefined
                                       ? overallStats.avgRating.toFixed(2)
@@ -550,7 +626,7 @@ export function SkillSidebar({
                                   className={`font-mono text-[19px] font-bold leading-none tabular-nums ${
                                     overallStats?.avgRating !== null &&
                                     overallStats?.avgRating !== undefined
-                                      ? 'text-white'
+                                      ? 'text-dark-primary'
                                       : 'text-dark-on-surface-variant'
                                   }`}
                                 >
@@ -561,42 +637,62 @@ export function SkillSidebar({
                                 </span>
                               )}
                               <span
-                                className={`font-mono text-[9px] uppercase ${
-                                  isAllTimeTopScorer
-                                    ? 'text-amber-300/90'
-                                    : 'text-dark-on-surface-variant'
+                                className={`font-mono text-[8.5px] uppercase ${
+                                  isAllTimeTopRated
+                                    ? 'px-1.5 py-0.2 rounded-full bg-dark-primary/15 border border-dark-primary/50 text-dark-primary font-bold'
+                                    : isAllTimeTopScorer
+                                      ? 'text-amber-300/90'
+                                      : 'text-dark-on-surface-variant'
                                 }`}
                               >
-                                {isAllTimeTopScorer ? 'Star' : 'Avg'}
+                                {isAllTimeTopRated
+                                  ? '#1 RTG'
+                                  : isAllTimeTopScorer
+                                    ? 'GOLD'
+                                    : 'AVG'}
                               </span>
                             </div>
 
                             <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-white/10 text-center font-mono">
-                              <div>
-                                <span
-                                  className={`block text-[11px] font-bold tabular-nums ${
-                                    isAllTimeTopScorer ? 'text-amber-300' : 'text-white'
-                                  }`}
-                                >
+                              <div
+                                className={`rounded px-0.5 py-0.5 ${
+                                  isAllTimeTopScorer
+                                    ? 'bg-amber-400/18 ring-1 ring-amber-400/50'
+                                    : ''
+                                }`}
+                              >
+                                <span className="block text-[11px] font-bold text-amber-300 tabular-nums">
                                   {overallStats?.goals ?? 0}
                                 </span>
-                                <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                                <span className="block text-[8.5px] text-amber-300/75 uppercase">
                                   G
                                 </span>
                               </div>
-                              <div>
-                                <span className="block text-[11px] font-bold text-white tabular-nums">
+                              <div
+                                className={`rounded px-0.5 py-0.5 ${
+                                  isAllTimeTopAssister
+                                    ? 'bg-sky-400/18 ring-1 ring-sky-400/50'
+                                    : ''
+                                }`}
+                              >
+                                <span className="block text-[11px] font-bold text-sky-300 tabular-nums">
                                   {overallStats?.assists ?? 0}
                                 </span>
-                                <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                                <span className="block text-[8.5px] text-sky-300/75 uppercase">
                                   A
                                 </span>
                               </div>
-                              <div>
-                                <span className="block text-[11px] font-bold text-amber-300 tabular-nums">
+                              <div
+                                className={`rounded px-0.5 py-0.5 ${
+                                  isAllTimeTopMom
+                                    ? 'bg-violet-400/18 ring-1 ring-violet-400/50'
+                                    : ''
+                                }`}
+                              >
+                                <span className="block text-[11px] font-bold text-violet-300 tabular-nums">
                                   {overallStats?.momCount ?? 0}
                                 </span>
-                                <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                                <span className="block text-[8.5px] text-violet-300/75 uppercase">
                                   MOM
                                 </span>
                               </div>

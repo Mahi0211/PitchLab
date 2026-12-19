@@ -1136,12 +1136,12 @@ export function PostMatchModal({
                           <div className="flex items-center gap-1.5">
                             {(
                               [
-                                ['G', 'goals'],
-                                ['A', 'assists'],
+                                ['G', 'goals', 'text-amber-300'],
+                                ['A', 'assists', 'text-sky-300'],
                               ] as const
-                            ).map(([abbr, field]) => (
-                              <label key={field} className="flex items-center gap-1 text-[11px] font-mono text-dark-on-surface-variant">
-                                <span>{abbr}</span>
+                            ).map(([abbr, field, toneClass]) => (
+                              <label key={field} className="flex items-center gap-1 text-[11px] font-mono">
+                                <span className={`font-bold ${toneClass}`}>{abbr}</span>
                                 <input
                                   type="number"
                                   min={0}
@@ -1174,8 +1174,8 @@ export function PostMatchModal({
                               title="Mark as Man of the Match (MOM)"
                               className={`ml-0.5 px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold transition-all inline-flex items-center gap-1 whitespace-nowrap ${
                                 row.isMom
-                                  ? 'bg-amber-400/20 border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
-                                  : 'bg-dark-surface-container border-dark-outline-variant text-dark-on-surface-variant hover:text-amber-300 hover:border-amber-400/50'
+                                  ? 'bg-violet-400/20 border-violet-400 text-violet-300 shadow-[0_0_12px_rgba(167,139,250,0.28)]'
+                                  : 'bg-dark-surface-container border-dark-outline-variant text-dark-on-surface-variant hover:text-violet-300 hover:border-violet-400/50'
                               }`}
                             >
                               <span aria-hidden="true">{row.isMom ? '★' : '☆'}</span>
