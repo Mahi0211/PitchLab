@@ -284,10 +284,10 @@ export function PlayerNode({
         </>
       ) : (
         <>
-          {/* Stitch Tactical Ring Node */}
+          {/* Stitch Liquid Glass Ring Node */}
           <div className="relative">
             <div
-              className={`w-[50px] h-[50px] sm:w-[56px] sm:h-[56px] rounded-full bg-[#09120E]/92 backdrop-blur-sm flex flex-col items-center justify-center transition-all duration-150 ${catStyle.ring}`}
+              className={`liquid-orb w-[50px] h-[50px] sm:w-[56px] sm:h-[56px] rounded-full flex flex-col items-center justify-center transition-all duration-150 ${catStyle.ring}`}
             >
               {assigned ? (
                 <span
@@ -317,15 +317,15 @@ export function PlayerNode({
 
             {/* Top-Right Position Code Pill on Ring Edge */}
             <span
-              className={`absolute -top-1 -right-2 px-1.5 py-[1px] rounded bg-[#08100C]/95 border border-white/15 font-mono text-[9px] font-bold uppercase tracking-tight leading-none shadow ${catStyle.tagText}`}
+              className={`absolute -top-1 -right-2 px-1.5 py-[1px] rounded-full bg-[#08100C]/85 backdrop-blur-md border border-white/20 font-mono text-[9px] font-bold uppercase tracking-tight leading-none shadow-[0_4px_10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)] ${catStyle.tagText}`}
             >
               {displayCode}
             </span>
           </div>
 
-          {/* Sleek Nameplate / Role Pill Below Node */}
+          {/* Sleek Frosted Nameplate Pill Below Node */}
           <div
-            className={`px-2.5 py-[3px] rounded-md border shadow-[0_4px_12px_rgba(0,0,0,0.65)] max-w-[118px] pointer-events-none ${catStyle.pillBorder}`}
+            className={`px-2.5 py-[3px] rounded-full border backdrop-blur-md shadow-[0_6px_16px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.16)] max-w-[118px] pointer-events-none ${catStyle.pillBorder}`}
           >
             <span className="block font-headline text-[11px] font-semibold tracking-tight text-white antialiased truncate leading-none">
               {assigned

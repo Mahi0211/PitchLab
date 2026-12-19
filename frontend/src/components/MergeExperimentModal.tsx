@@ -156,7 +156,7 @@ export function MergeExperimentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-dark-surface-container-lowest/85 flex items-center justify-center p-page-margin"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
       role="dialog"
       aria-modal="true"
       aria-labelledby="merge-experiment-title"
@@ -166,7 +166,7 @@ export function MergeExperimentModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-xl max-w-lg w-full flex flex-col gap-gutter-md"
+        className="liquid-glass border rounded-lg p-gutter-xl max-w-lg w-full flex flex-col gap-gutter-md"
       >
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

@@ -59,7 +59,7 @@ export function ZoneAnalysisDrawer({
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="drawer-enter w-full max-w-md bg-[#0C120F] border-l border-dark-outline-variant h-full flex flex-col shadow-[-24px_0_60px_rgba(0,0,0,0.65)]"
+        className="drawer-enter w-full max-w-md liquid-glass-chrome border-l border-white/10 h-full flex flex-col"
       >
         <header className="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-3">
           <div>
@@ -84,7 +84,7 @@ export function ZoneAnalysisDrawer({
 
         <div className="flex-1 overflow-y-auto skills-scrollbar p-5 flex flex-col gap-5">
           {/* Focused Zone Detail */}
-          <section className="bg-[#101714] border border-dark-primary/40 rounded-lg p-4 flex flex-col gap-3">
+          <section className="liquid-glass-emerald rounded-lg p-4 flex flex-col gap-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="font-mono text-[11px] font-bold text-dark-primary">

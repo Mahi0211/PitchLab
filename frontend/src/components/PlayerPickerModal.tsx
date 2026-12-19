@@ -332,7 +332,7 @@ export function PlayerPickerModal({
       aria-modal="true"
       aria-label={`Assign player for ${slotTitle}`}
     >
-      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col bg-dark-surface-container-low border border-dark-outline-variant rounded-lg shadow-2xl overflow-hidden">
+      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col liquid-glass border rounded-lg overflow-hidden">
         {/* Modal Header */}
         <header className="px-5 py-3.5 border-b border-dark-outline-variant flex items-center justify-between gap-3 shrink-0">
           <div>

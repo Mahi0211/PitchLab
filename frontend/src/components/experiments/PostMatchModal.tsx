@@ -482,7 +482,7 @@ export function PostMatchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-dark-surface-container-lowest/85 flex items-center justify-center p-page-margin"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
       role="dialog"
       aria-modal="true"
       aria-labelledby="log-match-modal-title"
@@ -492,7 +492,7 @@ export function PostMatchModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-dark-surface-container border border-dark-outline-variant rounded-md w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="liquid-glass border rounded-lg w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
       >
         <header className="px-gutter-xl py-gutter-md border-b border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm shrink-0">
           <div className="flex flex-col">

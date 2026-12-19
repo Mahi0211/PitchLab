@@ -107,7 +107,7 @@ export function PitchCanvas({
   const hasAnyPhotos = players.some((p) => Boolean(p.assignedPlayer?.imageUrl));
 
   return (
-    <div className="bg-[#0B120F] border border-[#192820] rounded-lg p-3 flex-1 flex flex-col min-h-0 gap-2.5 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+    <div className="liquid-glass rounded-lg p-3 flex-1 flex flex-col min-h-0 gap-2.5">
       {/* Outside-Pitch Header Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 shrink-0">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -141,15 +141,15 @@ export function PitchCanvas({
 
         <div className="flex items-center gap-2.5 shrink-0">
           {hasAnyPhotos && (
-            <div className="bg-[#080D0B] border border-dark-outline-variant rounded-full p-0.5 flex items-center gap-0.5">
+            <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={() => setNodeStyle('rings')}
                 title="Display tactical OVR rings on pitch"
-                className={`px-2 py-0.5 rounded-full font-mono text-[10px] transition-colors ${
+                className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] transition-all ${
                   nodeStyle === 'rings'
-                    ? 'bg-dark-primary text-dark-on-primary font-bold'
-                    : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                    ? 'liquid-pill-active font-bold'
+                    : 'text-dark-on-surface-variant hover:text-white'
                 }`}
               >
                 Rings
@@ -158,10 +158,10 @@ export function PitchCanvas({
                 type="button"
                 onClick={() => setNodeStyle('photos')}
                 title="Display uploaded card photos on pitch"
-                className={`px-2 py-0.5 rounded-full font-mono text-[10px] transition-colors ${
+                className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] transition-all ${
                   nodeStyle === 'photos'
-                    ? 'bg-dark-primary text-dark-on-primary font-bold'
-                    : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                    ? 'liquid-pill-active font-bold'
+                    : 'text-dark-on-surface-variant hover:text-white'
                 }`}
               >
                 Photos
@@ -224,20 +224,20 @@ export function PitchCanvas({
           draggedPlayer={draggedEffectivePlayer}
         />
 
-        {/* Top-Right Horizontal Floating Mode Bar: Fluid | Add | Move (+ Fluid ATK/DEF Switch) */}
+        {/* Top-Right Horizontal Liquid Glass Mode Dock: Fluid | Add | Move */}
         <div
           className="absolute top-3 right-3 z-30 flex flex-col items-end gap-1.5"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div className="bg-[#08100C]/85 backdrop-blur-md border border-[#23392C] rounded-lg p-1 flex items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+          <div className="liquid-glass rounded-full p-1 flex items-center gap-1">
             <button
               type="button"
               onClick={onToggleFluid}
               title="Toggle Fluid Formation (In-Possession Attacking vs Out-of-Possession Defending shapes)"
-              className={`px-2.5 py-1 rounded-lg font-label text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+              className={`px-3 py-1 rounded-full font-label text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
                 fluidEnabled
-                  ? 'bg-[#12291E] border border-dark-primary/60 text-dark-primary'
-                  : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                  ? 'liquid-glass-emerald text-dark-primary'
+                  : 'text-white/80 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
@@ -250,10 +250,10 @@ export function PitchCanvas({
               type="button"
               onClick={() => onChangePitchMode('add')}
               title="Add Mode: click any position slot to search & assign a player from your DB"
-              className={`px-2.5 py-1 rounded-lg font-label text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+              className={`px-3 py-1 rounded-full font-label text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
                 pitchMode === 'add'
-                  ? 'bg-dark-primary text-dark-on-primary shadow-[0_0_12px_rgba(26,232,133,0.3)]'
-                  : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                  ? 'liquid-pill-active font-bold'
+                  : 'text-white/80 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
@@ -266,10 +266,10 @@ export function PitchCanvas({
               type="button"
               onClick={() => onChangePitchMode('change')}
               title="Move Mode: drag players across the 20 zones to adjust positions"
-              className={`px-2.5 py-1 rounded-lg font-label text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+              className={`px-3 py-1 rounded-full font-label text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
                 pitchMode === 'change'
-                  ? 'bg-dark-primary text-dark-on-primary shadow-[0_0_12px_rgba(26,232,133,0.3)]'
-                  : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                  ? 'liquid-pill-active font-bold'
+                  : 'text-white/80 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
@@ -280,15 +280,15 @@ export function PitchCanvas({
           </div>
 
           {fluidEnabled && (
-            <div className="bg-[#08100C]/90 backdrop-blur-md border border-[#23392C] rounded-lg p-1 flex items-center gap-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+            <div className="liquid-glass rounded-full p-1 flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => onSelectFluidPhase('attacking')}
                 title="In Possession (Attacking Formation)"
-                className={`px-2.5 py-1 rounded-lg font-label text-[11px] font-bold inline-flex items-center gap-1 transition-all ${
+                className={`px-3 py-1 rounded-full font-label text-[11px] font-bold inline-flex items-center gap-1 transition-all ${
                   fluidPhase === 'attacking'
-                    ? 'bg-[#E11D48] text-white shadow-[0_0_12px_rgba(225,29,72,0.5)]'
-                    : 'text-[#FDA4AF] hover:bg-[#2C0E16]'
+                    ? 'bg-gradient-to-br from-[#F43F5E] to-[#BE123C] text-white shadow-[0_0_16px_rgba(244,63,94,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]'
+                    : 'text-[#FDA4AF] hover:bg-[#2C0E16]/70'
                 }`}
               >
                 <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
@@ -301,10 +301,10 @@ export function PitchCanvas({
                 type="button"
                 onClick={() => onSelectFluidPhase('defending')}
                 title="Out of Possession (Defending Formation)"
-                className={`px-2.5 py-1 rounded-lg font-label text-[11px] font-bold inline-flex items-center gap-1 transition-all ${
+                className={`px-3 py-1 rounded-full font-label text-[11px] font-bold inline-flex items-center gap-1 transition-all ${
                   fluidPhase === 'defending'
-                    ? 'bg-[#2563EB] text-white shadow-[0_0_12px_rgba(37,99,235,0.5)]'
-                    : 'text-[#93C5FD] hover:bg-[#0D1B38]'
+                    ? 'bg-gradient-to-br from-[#3B82F6] to-[#1D4ED8] text-white shadow-[0_0_16px_rgba(59,130,246,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]'
+                    : 'text-[#93C5FD] hover:bg-[#0D1B38]/70'
                 }`}
               >
                 <span className="material-symbols-outlined text-[14px]" aria-hidden="true">

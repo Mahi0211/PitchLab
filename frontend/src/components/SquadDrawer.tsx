@@ -61,7 +61,7 @@ export function SquadDrawer({
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="drawer-enter w-full max-w-md bg-[#0C120F] border-l border-dark-outline-variant h-full flex flex-col shadow-[-24px_0_60px_rgba(0,0,0,0.65)]"
+        className="drawer-enter w-full max-w-md liquid-glass-chrome border-l border-white/10 h-full flex flex-col"
       >
         <header className="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-3">
           <div>

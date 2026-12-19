@@ -240,7 +240,7 @@ export function ClubReportPanel({
       className={`flex flex-col gap-gutter-md ${analysis ? 'pb-20' : ''}`}
     >
       {/* Control Header */}
-      <div className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+      <div className="liquid-glass rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-headline text-title-sm text-dark-on-surface">
@@ -524,7 +524,7 @@ export function ClubReportPanel({
 
           {/* Hero Report Content */}
           {structured?.customPromptResponse ? (
-            <article className="bg-dark-surface-container border border-dark-primary/35 rounded-md p-gutter-lg flex flex-col gap-3 shadow-lg">
+            <article className="liquid-glass-emerald rounded-lg p-gutter-lg flex flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dark-outline-variant pb-2">
                 <h4 className="font-headline text-title-md text-dark-primary">
                   Tactical Assessment · {structured.promptUsedName ?? 'Trained Prompt'}
@@ -536,7 +536,7 @@ export function ClubReportPanel({
               <MarkdownReportRenderer content={structured.customPromptResponse} />
             </article>
           ) : (
-            <article className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-3">
+            <article className="liquid-glass rounded-lg p-gutter-lg flex flex-col gap-3">
               <h4 className="font-headline text-title-sm text-dark-primary">
                 Executive Tactical Summary
               </h4>

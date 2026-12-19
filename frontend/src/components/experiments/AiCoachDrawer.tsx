@@ -385,7 +385,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
               className="ai-coach-ring absolute inset-0 rounded-full pointer-events-none"
               aria-hidden="true"
             />
-            <span className="relative w-[52px] h-[52px] rounded-full bg-[#0C1812] border border-dark-primary/40 shadow-[0_8px_24px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center text-dark-primary group-hover:bg-[#10241A] transition-colors">
+            <span className="liquid-orb relative w-[52px] h-[52px] rounded-full border border-dark-primary/50 flex flex-col items-center justify-center text-dark-primary group-hover:brightness-110 transition-all">
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -419,7 +419,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`fixed inset-y-0 right-0 z-50 w-full sm:w-[440px] lg:w-[490px] bg-dark-surface-container-low/98 border-l border-dark-primary/30 shadow-[-12px_0_40px_rgba(0,0,0,0.65)] backdrop-blur-md flex flex-col transform transition-transform duration-300 ease-out ${
+        className={`fixed inset-y-0 right-0 z-50 w-full sm:w-[440px] lg:w-[490px] liquid-glass-chrome border-l border-white/15 flex flex-col transform transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
         }`}
       >

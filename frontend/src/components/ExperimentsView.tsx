@@ -199,8 +199,8 @@ export function ExperimentsView({
   if (blocks.length === 0) {
     return (
       <main className="flex-1 w-full px-page-margin py-gutter-xl flex items-center justify-center">
-        <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-8 max-w-lg w-full flex flex-col items-center text-center gap-4">
-          <div className="w-12 h-12 rounded-lg bg-[#0D261A] border border-dark-primary/40 flex items-center justify-center text-dark-primary">
+        <div className="liquid-glass rounded-lg p-8 max-w-lg w-full flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-lg liquid-glass-emerald border flex items-center justify-center text-dark-primary">
             <span className="material-symbols-outlined text-headline-lg" aria-hidden="true">
               science
             </span>
@@ -262,20 +262,18 @@ export function ExperimentsView({
                 key={block.id}
                 type="button"
                 onClick={() => setSelectedBlockId(block.id)}
-                className={`text-left rounded-lg p-3.5 border transition-all duration-state-change flex flex-col gap-1.5 ${
-                  isSelected
-                    ? 'bg-[#0C1C14] border-dark-primary shadow-[0_0_24px_rgba(26,232,133,0.12)]'
-                    : 'bg-[#0F1512] hover:bg-[#131B17] border-dark-outline-variant'
-                }`}
+                className={`text-left rounded-lg p-3.5 border transition-all duration-150 flex flex-col gap-1.5 ${isSelected
+                    ? 'liquid-glass-emerald'
+                    : 'liquid-glass hover:border-white/20'
+                  }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-headline text-[13.5px] font-bold text-white truncate">
                     {block.formationName}
                   </span>
                   <span
-                    className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${
-                      blockDone ? 'text-dark-primary' : 'text-dark-on-secondary-container'
-                    }`}
+                    className={`font-mono text-[11px] font-bold tabular-nums shrink-0 ${blockDone ? 'text-dark-primary' : 'text-dark-on-secondary-container'
+                      }`}
                   >
                     {block.summary.matchesPlayed}/{block.targetMatches}
                   </span>
@@ -315,7 +313,7 @@ export function ExperimentsView({
       {/* Right Experiment Workbench */}
       <section className="flex flex-col gap-5 min-w-0">
         {loadingDetail || !detail ? (
-          <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg py-16 text-center font-body text-body-md text-dark-on-surface-variant">
+          <div className="liquid-glass rounded-lg py-16 text-center font-body text-body-md text-dark-on-surface-variant">
             Loading experiment details...
           </div>
         ) : (
@@ -328,11 +326,10 @@ export function ExperimentsView({
                     {detail.name}
                   </h2>
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${
-                      isCompleted
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-[11px] font-semibold ${isCompleted
                         ? 'bg-[#0F2A1C] border border-dark-primary/45 text-dark-primary'
                         : 'bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container'
-                    }`}
+                      }`}
                   >
                     <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                       {isCompleted ? 'check_circle' : 'schedule'}
@@ -357,7 +354,7 @@ export function ExperimentsView({
                   <button
                     type="button"
                     onClick={openNewMatchModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full liquid-pill-active font-label text-[12px] font-bold hover:brightness-105"
                   >
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                       add_circle
@@ -369,7 +366,7 @@ export function ExperimentsView({
                 <button
                   type="button"
                   onClick={() => setIsDrawerOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#101714] border border-dark-outline-variant hover:border-dark-primary/60 text-dark-on-surface font-label text-[12px] font-medium transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
                 >
                   <span
                     className="material-symbols-outlined text-[15px] text-dark-primary"
@@ -384,7 +381,7 @@ export function ExperimentsView({
                   type="button"
                   onClick={handleDeleteExperiment}
                   title="Delete experiment"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#101714] border border-dark-outline-variant text-dark-on-surface-variant hover:text-[#F27988] hover:border-[#6E2634] transition-colors"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full liquid-glass-well border border-white/10 text-dark-on-surface-variant hover:text-[#F27988] hover:border-[#6E2634] transition-colors"
                 >
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     delete
@@ -393,8 +390,8 @@ export function ExperimentsView({
               </div>
             </header>
 
-            {/* Single Unified 5-Column KPI Strip */}
-            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
+            {/* Single Unified 5-Column Liquid Glass KPI Strip */}
+            <div className="liquid-glass rounded-lg grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] overflow-hidden">
               <div className="p-4 flex flex-col justify-between gap-1">
                 <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                   Points Earned
@@ -426,9 +423,8 @@ export function ExperimentsView({
                   Goal Diff
                 </span>
                 <span
-                  className={`font-headline text-[24px] font-bold tabular-nums leading-none ${
-                    detail.summary.goalDifference >= 0 ? 'text-dark-primary' : 'text-[#F26B7A]'
-                  }`}
+                  className={`font-headline text-[24px] font-bold tabular-nums leading-none ${detail.summary.goalDifference >= 0 ? 'text-dark-primary' : 'text-[#F26B7A]'
+                    }`}
                 >
                   {detail.summary.goalDifference >= 0 ? '+' : ''}
                   {detail.summary.goalDifference}
@@ -498,32 +494,28 @@ export function ExperimentsView({
                             ? `Log Match #${matchNum}`
                             : `Match #${matchNum}`
                       }
-                      className={`rounded-lg border py-2 px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all ${
-                        match
+                      className={`rounded-lg border py-2 px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all ${match
                           ? match.result === 'W'
-                            ? `${
-                                isDrawerFocus || idx === 0
-                                  ? 'bg-[#0C2117] border-dark-primary/70'
-                                  : 'bg-[#0F1512] border-dark-outline-variant hover:border-dark-primary/60'
-                              }`
+                            ? isDrawerFocus || idx === 0
+                              ? 'liquid-glass-emerald'
+                              : 'liquid-glass hover:border-dark-primary/60'
                             : match.result === 'D'
-                              ? 'bg-[#121614] border-dark-outline-variant hover:border-[#F5B041]/60'
-                              : 'bg-[#1A1013] border-[#4A2029] hover:border-[#E05368]'
+                              ? 'liquid-glass hover:border-[#F5B041]/60'
+                              : 'bg-[#1D1014]/70 backdrop-blur-md border-[#6E2B38] hover:border-[#E05368]'
                           : isNextEmpty
-                            ? 'bg-[#0F1512] border-dashed border-dark-primary/50 hover:bg-[#13221B] cursor-pointer'
-                            : 'bg-[#0B100E] border-dark-outline-variant/60 opacity-50 cursor-default'
-                      }`}
+                            ? 'liquid-glass border-dashed border-dark-primary/50 cursor-pointer'
+                            : 'liquid-glass-well border-white/[0.06] opacity-45 cursor-default'
+                        }`}
                     >
                       <span
-                        className={`font-mono text-[10px] font-semibold ${
-                          match
+                        className={`font-mono text-[10px] font-semibold ${match
                             ? match.result === 'W'
                               ? 'text-dark-primary'
                               : match.result === 'D'
                                 ? 'text-dark-on-secondary-container'
                                 : 'text-[#F27988]'
                             : 'text-dark-on-surface-variant'
-                        }`}
+                          }`}
                       >
                         {match ? `M${matchNum} · ${match.result}` : `M${matchNum}`}
                       </span>
@@ -561,11 +553,10 @@ export function ExperimentsView({
                     key={tabItem.id}
                     type="button"
                     onClick={() => setSubTab(tabItem.id)}
-                    className={`pb-2.5 font-headline text-[13px] font-semibold border-b-2 transition-colors ${
-                      active
+                    className={`pb-2.5 font-headline text-[13px] font-semibold border-b-2 transition-colors ${active
                         ? 'border-dark-primary text-white'
                         : 'border-transparent text-dark-on-surface-variant hover:text-white'
-                    }`}
+                      }`}
                   >
                     {tabItem.label}
                   </button>
@@ -576,7 +567,7 @@ export function ExperimentsView({
             {subTab === 'matches' && (
               <div className="flex flex-col gap-3">
                 {detail.matches.length === 0 ? (
-                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-10 text-center flex flex-col items-center gap-2.5">
+                  <div className="liquid-glass rounded-lg p-10 text-center flex flex-col items-center gap-2.5">
                     <span className="font-headline text-[15px] font-bold text-white">
                       No Matches Logged Yet
                     </span>
@@ -661,18 +652,17 @@ export function ExperimentsView({
                     return (
                       <article
                         key={m.id}
-                        className="bg-[#0F1512] border border-dark-outline-variant rounded-lg px-4 py-3.5 flex flex-col gap-3"
+                        className="liquid-glass rounded-lg px-4 py-3.5 flex flex-col gap-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2.5">
                             <span
-                              className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold ${
-                                m.result === 'W'
+                              className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold ${m.result === 'W'
                                   ? 'bg-[#0F2A1C] text-dark-primary'
                                   : m.result === 'D'
                                     ? 'bg-dark-secondary-container text-dark-on-secondary-container'
                                     : 'bg-[#281318] text-[#F27988]'
-                              }`}
+                                }`}
                             >
                               M{m.matchNumber} · {m.result} {m.goalsFor}-{m.goalsAgainst}
                             </span>
@@ -811,7 +801,7 @@ export function ExperimentsView({
 
             {subTab === 'tactics' && (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md">
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="liquid-glass rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                     Locked Team Tactics Snapshot
                   </span>
@@ -862,7 +852,7 @@ export function ExperimentsView({
                   </div>
                 </div>
 
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="liquid-glass rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
                   <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
                     Locked Matchday 23 Squad &amp; Instructions
                   </span>
@@ -877,9 +867,9 @@ export function ExperimentsView({
                         atk && def ? `${atk} / ${def}` : atk || def || '';
                       const defShift =
                         detail.fluidFormationEnabled &&
-                        p.defensivePosition &&
-                        (p.defensivePosition.code !== p.code ||
-                          p.defensivePosition.zoneId !== p.zoneId)
+                          p.defensivePosition &&
+                          (p.defensivePosition.code !== p.code ||
+                            p.defensivePosition.zoneId !== p.zoneId)
                           ? ` → DEF ${p.defensivePosition.code}@Z${p.defensivePosition.zoneId ?? '?'}`
                           : '';
                       return (

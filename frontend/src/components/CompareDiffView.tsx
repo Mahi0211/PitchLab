@@ -178,7 +178,7 @@ export function CompareDiffView({
             <button
               type="button"
               onClick={() => setIsZoneDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#101714] border border-dark-outline-variant hover:border-dark-primary/60 text-dark-on-surface font-label text-[12px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
             >
               <span
                 className="material-symbols-outlined text-[15px] text-dark-primary"
@@ -192,7 +192,7 @@ export function CompareDiffView({
           <button
             type="button"
             onClick={onGoToLab}
-            className="px-3.5 py-2 rounded-lg bg-[#101714] border border-dark-outline-variant hover:border-dark-primary/50 text-dark-on-surface font-label text-[12px] font-medium transition-colors"
+            className="px-3.5 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/50 text-white font-label text-[12px] font-medium transition-colors"
           >
             Formation Lab
           </button>
@@ -202,7 +202,7 @@ export function CompareDiffView({
       {mode === 'experiments' && (
         <>
           {blocks.length < 2 ? (
-            <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-10 text-center flex flex-col items-center gap-2.5">
+            <div className="liquid-glass rounded-lg p-10 text-center flex flex-col items-center gap-2.5">
               <span className="font-headline text-[15px] font-bold text-white">
                 Create &amp; log at least 2 experiments to unlock visual graphs &amp; A/B compare
               </span>
@@ -215,7 +215,7 @@ export function CompareDiffView({
             <>
               {/* Two Experiment Selector Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
+                <div className="liquid-glass rounded-lg p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-dark-on-secondary-container">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#F5B041]" />
@@ -232,17 +232,17 @@ export function CompareDiffView({
                     value={blockA}
                     onChange={(e) => setBlockA(e.target.value)}
                     aria-label="Experiment A Baseline"
-                    className="bg-[#090E0C] border border-dark-outline-variant rounded-lg px-3 py-2 font-headline text-[13px] font-semibold text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
+                    className="liquid-glass-well border border-white/10 rounded-lg px-3 py-2 font-headline text-[13px] font-semibold text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
                   >
                     {blocks.map((b) => (
-                      <option key={b.id} value={b.id}>
+                      <option key={b.id} value={b.id} className="bg-[#0B110E] text-white">
                         {b.name} ({b.summary.matchesPlayed}/{b.targetMatches})
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
+                <div className="liquid-glass-emerald rounded-lg p-4 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-dark-primary">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#1AE885]" />
@@ -259,10 +259,10 @@ export function CompareDiffView({
                     value={blockB}
                     onChange={(e) => setBlockB(e.target.value)}
                     aria-label="Experiment B Compared"
-                    className="bg-[#090E0C] border border-dark-outline-variant rounded-lg px-3 py-2 font-headline text-[13px] font-semibold text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
+                    className="liquid-glass-well border border-white/10 rounded-lg px-3 py-2 font-headline text-[13px] font-semibold text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
                   >
                     {blocks.map((b) => (
-                      <option key={b.id} value={b.id}>
+                      <option key={b.id} value={b.id} className="bg-[#0B110E] text-white">
                         {b.name} ({b.summary.matchesPlayed}/{b.targetMatches})
                       </option>
                     ))}
@@ -288,8 +288,8 @@ export function CompareDiffView({
 
               {comparison && (
                 <div className="flex flex-col gap-5">
-                  {/* Unified 8-Column Delta Strip */}
-                  <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-dark-outline-variant/80 overflow-hidden">
+                  {/* Unified 8-Column Liquid Glass Delta Strip */}
+                  <div className="liquid-glass rounded-lg grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] overflow-hidden">
                     {(
                       [
                         ['Win Rate', formatDelta(comparison.deltas.winRateDelta, '%')],
@@ -336,7 +336,7 @@ export function CompareDiffView({
 
                   {/* Bottom Two-Column Insight Cards */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2">
+                    <div className="liquid-glass rounded-lg p-4 flex flex-col gap-2">
                       <div className="flex items-center gap-2">
                         <span
                           className="material-symbols-outlined text-[16px] text-sky-400"
@@ -353,7 +353,7 @@ export function CompareDiffView({
                       </p>
                     </div>
 
-                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2">
+                    <div className="liquid-glass rounded-lg p-4 flex flex-col gap-2">
                       <div className="flex items-center gap-2">
                         <span
                           className="material-symbols-outlined text-[16px] text-dark-primary"
@@ -373,7 +373,7 @@ export function CompareDiffView({
 
                   {/* Detailed Diff Lines if any exist */}
                   {comparison.formationDiff.summaryLines.length > 0 && (
-                    <div className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5">
+                    <div className="liquid-glass rounded-lg p-4 flex flex-col gap-2.5">
                       <span className="font-mono text-[10.5px] uppercase tracking-wider text-dark-primary">
                         Tactical Differences Applied (A → B) ({comparison.formationDiff.summaryLines.length})
                       </span>
@@ -407,9 +407,9 @@ export function CompareDiffView({
       )}
 
       {mode === 'formations' && (
-        <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-5 flex flex-col gap-4">
+        <section className="liquid-glass rounded-lg p-5 flex flex-col gap-4">
           {keys.length < 2 ? (
-            <div className="bg-[#090E0C] border border-dark-outline-variant rounded-lg p-8 text-center flex flex-col items-center gap-2">
+            <div className="liquid-glass-well border border-white/10 rounded-lg p-8 text-center flex flex-col items-center gap-2">
               <span className="font-headline text-[15px] font-bold text-white">
                 Save at least two custom formations (or clone v1 → v2) to view tactical diffs
               </span>

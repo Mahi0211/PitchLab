@@ -107,7 +107,7 @@ export function SkillSidebar({
 
   return (
     <aside className="order-3 lg:order-1 w-full flex flex-col lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
-      <article className="bg-[#0F1512] border border-dark-outline-variant rounded-lg flex flex-col flex-1 min-h-0 overflow-hidden shadow-[0_12px_36px_rgba(0,0,0,0.35)]">
+      <article className="liquid-glass rounded-lg flex flex-col flex-1 min-h-0 overflow-hidden">
         {/* Compact Telemetry Slot Header */}
         <header className="px-4 pt-4 pb-3 flex flex-col gap-3 shrink-0">
           <div className="flex items-center justify-between gap-2">
@@ -145,10 +145,10 @@ export function SkillSidebar({
                 </div>
               ) : (
                 <div
-                  className={`w-11 h-11 rounded-full border-2 flex items-center justify-center font-headline text-[15px] font-bold tabular-nums shrink-0 ${
+                  className={`liquid-orb w-11 h-11 rounded-full border-2 flex items-center justify-center font-headline text-[15px] font-bold tabular-nums shrink-0 ${
                     assigned
-                      ? 'border-dark-primary bg-[#0B1F15] text-white'
-                      : 'border-dark-outline-variant bg-[#0A0F0D] text-dark-primary'
+                      ? 'border-dark-primary text-white shadow-[0_0_20px_rgba(26,232,133,0.28)]'
+                      : 'border-white/20 text-dark-primary'
                   }`}
                 >
                   {assigned ? assigned.overallRating ?? displaySlot.code : displaySlot.code}
@@ -170,7 +170,7 @@ export function SkillSidebar({
             <button
               type="button"
               onClick={() => onOpenPlayerPicker(selectedPlayer.id)}
-              className="px-3 py-1.5 rounded-lg bg-[#151E19] border border-dark-outline-variant hover:border-dark-primary/70 font-label text-[12px] font-semibold text-dark-on-surface transition-colors shrink-0"
+              className="px-3 py-1.5 rounded-full liquid-glass-well border border-white/15 hover:border-dark-primary/70 font-label text-[12px] font-semibold text-white transition-colors shrink-0"
             >
               {assigned ? 'Swap' : 'Assign'}
             </button>
@@ -246,7 +246,7 @@ export function SkillSidebar({
                   <span className="font-body text-[12px] text-dark-on-surface-variant">
                     Zone {currentZone.id} Role
                   </span>
-                  <div className="bg-[#090E0C] border border-dark-outline-variant rounded-lg p-0.5 flex items-center gap-0.5">
+                  <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 flex items-center gap-0.5">
                     {zoneAllowedPositions.map((option) => {
                       const isActive = canonicalSelectedCode === option.code.toUpperCase();
                       return (
@@ -255,10 +255,10 @@ export function SkillSidebar({
                           type="button"
                           onClick={() => onChangePlayerRole(selectedPlayer.id, option)}
                           title={`Switch player to ${option.code} (${option.role})`}
-                          className={`px-2.5 py-1 rounded-md font-headline text-[11px] font-bold transition-colors ${
+                          className={`px-2.5 py-1 rounded-full font-headline text-[11px] font-bold transition-all ${
                             isActive
-                              ? 'bg-dark-primary text-dark-on-primary'
-                              : 'text-dark-on-surface-variant hover:text-dark-on-surface'
+                              ? 'liquid-pill-active'
+                              : 'text-dark-on-surface-variant hover:text-white'
                           }`}
                         >
                           {option.code}
@@ -290,7 +290,7 @@ export function SkillSidebar({
                             (assigned.overallRating ?? 85) - 1
                           )
                         }
-                        className="w-8 h-8 rounded-lg bg-[#090E0C] border border-dark-outline-variant hover:border-dark-primary font-mono text-sm text-dark-on-surface"
+                        className="w-8 h-8 rounded-lg liquid-glass-well border border-white/10 hover:border-dark-primary font-mono text-sm text-white"
                       >
                         -
                       </button>
@@ -306,7 +306,7 @@ export function SkillSidebar({
                             commitRating(ratingDraft);
                           }
                         }}
-                        className="flex-1 bg-[#090E0C] border border-dark-outline-variant rounded-lg px-2 py-1.5 text-center font-mono text-[13px] font-bold text-white tabular-nums focus:border-dark-primary focus:ring-0"
+                        className="flex-1 liquid-glass-well border border-white/10 rounded-lg px-2 py-1.5 text-center font-mono text-[13px] font-bold text-white tabular-nums focus:border-dark-primary focus:ring-0"
                       />
                       <button
                         type="button"
@@ -316,14 +316,14 @@ export function SkillSidebar({
                             (assigned.overallRating ?? 85) + 1
                           )
                         }
-                        className="w-8 h-8 rounded-lg bg-[#090E0C] border border-dark-outline-variant hover:border-dark-primary font-mono text-sm text-dark-on-surface"
+                        className="w-8 h-8 rounded-lg liquid-glass-well border border-white/10 hover:border-dark-primary font-mono text-sm text-white"
                       >
                         +
                       </button>
                       <button
                         type="button"
                         onClick={() => commitRating(ratingDraft)}
-                        className="px-3 h-8 rounded-lg bg-[#122E20] border border-dark-primary/45 text-dark-primary font-label text-[11px] font-bold hover:bg-dark-primary hover:text-dark-on-primary transition-colors"
+                        className="px-3 h-8 rounded-lg liquid-pill-active font-label text-[11px] font-bold hover:brightness-105 transition-all"
                       >
                         Set
                       </button>
@@ -371,8 +371,8 @@ export function SkillSidebar({
                             key={pos}
                             className={`px-2.5 py-0.5 rounded-full font-mono text-[11px] font-semibold border ${
                               matchesSlot
-                                ? 'bg-[#113121] text-dark-primary border-dark-primary/70'
-                                : 'bg-[#090E0C] text-dark-on-surface-variant border-dark-outline-variant'
+                                ? 'liquid-pill-active border-transparent'
+                                : 'liquid-glass-well text-dark-on-surface-variant border-white/10'
                             }`}
                           >
                             {pos}
@@ -385,7 +385,7 @@ export function SkillSidebar({
                   <button
                     type="button"
                     onClick={onOpenSquadDrawer}
-                    className="mt-auto w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#151E19] border border-dark-outline-variant hover:border-dark-primary/65 font-label text-[12px] font-medium text-dark-on-surface transition-colors"
+                    className="mt-auto w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/15 hover:border-dark-primary/65 font-label text-[12px] font-medium text-white transition-colors"
                   >
                     <span
                       className="material-symbols-outlined text-[15px] text-dark-primary"

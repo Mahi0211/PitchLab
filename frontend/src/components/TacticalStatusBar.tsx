@@ -105,7 +105,7 @@ export function TacticalStatusBar({
       className="order-2 lg:order-3 w-full flex flex-col gap-3 lg:h-[calc(100dvh-134px)] lg:min-h-[540px]"
     >
       {/* Card 1: Active Tactics & Experiment Controls */}
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3 shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+      <section className="liquid-glass rounded-lg p-4 flex flex-col gap-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
@@ -124,7 +124,7 @@ export function TacticalStatusBar({
           <button
             type="button"
             onClick={onStartExperiment}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0D261A] border border-dark-primary/45 text-dark-primary font-label text-[12px] font-semibold hover:bg-dark-primary hover:text-dark-on-primary transition-colors"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full liquid-glass-emerald border text-dark-primary font-label text-[12px] font-bold hover:brightness-110 transition-all"
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               science
@@ -137,7 +137,7 @@ export function TacticalStatusBar({
               type="button"
               onClick={onOpenMergeExperiment}
               title="Merge current formation changes into an experiment for future matches"
-              className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-dark-secondary-container border border-[#6E4B14] text-dark-on-secondary-container font-label text-[12px] font-semibold hover:opacity-90 transition-opacity"
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-full bg-dark-secondary-container/70 backdrop-blur-md border border-[#8A5F1A]/60 text-dark-on-secondary-container font-label text-[12px] font-semibold hover:opacity-90 transition-opacity"
             >
               <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 merge
@@ -150,7 +150,7 @@ export function TacticalStatusBar({
               type="button"
               onClick={onCloneVersion}
               title="Clone a new version without overwriting this formation"
-              className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#151E19] border border-dark-outline-variant text-dark-on-surface font-mono text-[12px] hover:border-dark-primary/50 transition-colors"
+              className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-full liquid-glass-well border border-white/15 text-white font-mono text-[12px] hover:border-dark-primary/50 transition-colors"
             >
               <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 content_copy
@@ -162,7 +162,7 @@ export function TacticalStatusBar({
       </section>
 
       {/* Card 2: Position Telemetry */}
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3 shrink-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+      <section className="liquid-glass rounded-lg p-4 flex flex-col gap-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
@@ -234,7 +234,7 @@ export function TacticalStatusBar({
                   e.currentTarget.blur();
                 }
               }}
-              className="w-full bg-[#090E0C] border border-dark-outline-variant focus:border-dark-primary rounded-lg px-2.5 py-2 font-mono text-[13px] font-semibold text-white tabular-nums focus:ring-0 focus:outline-none"
+              className="w-full liquid-glass-well border border-white/10 focus:border-dark-primary rounded-lg px-2.5 py-2 font-mono text-[13px] font-semibold text-white tabular-nums focus:ring-0 focus:outline-none"
             />
           </div>
 
@@ -272,7 +272,7 @@ export function TacticalStatusBar({
                   e.currentTarget.blur();
                 }
               }}
-              className="w-full bg-[#090E0C] border border-dark-outline-variant focus:border-dark-primary rounded-lg px-2.5 py-2 font-mono text-[13px] font-semibold text-white tabular-nums focus:ring-0 focus:outline-none"
+              className="w-full liquid-glass-well border border-white/10 focus:border-dark-primary rounded-lg px-2.5 py-2 font-mono text-[13px] font-semibold text-white tabular-nums focus:ring-0 focus:outline-none"
             />
           </div>
         </div>
@@ -281,14 +281,18 @@ export function TacticalStatusBar({
           type="button"
           disabled={!canSave}
           onClick={onSavePosition}
-          className="w-full inline-flex items-center justify-center px-3 py-2 rounded-lg bg-[#151E19] border border-dark-outline-variant text-white font-label text-[12px] font-semibold hover:border-dark-primary/70 hover:bg-[#192620] disabled:opacity-45 disabled:pointer-events-none transition-colors"
+          className={`w-full inline-flex items-center justify-center px-3 py-2 rounded-full font-label text-[12px] font-bold transition-all ${
+            canSave
+              ? 'liquid-pill-active hover:brightness-105'
+              : 'liquid-glass-well border border-white/10 text-white/45 pointer-events-none'
+          }`}
         >
           {saveLabel}
         </button>
       </section>
 
       {/* Card 3: Clean Matchday Bench (12 Substitutes) */}
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-3 flex-1 min-h-0 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+      <section className="liquid-glass rounded-lg p-4 flex flex-col gap-3 flex-1 min-h-0">
         <div className="flex items-center justify-between gap-2 shrink-0">
           <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
             Bench
@@ -331,7 +335,7 @@ export function TacticalStatusBar({
             return (
               <div
                 key={slotNum}
-                className="group rounded-lg border border-transparent hover:border-dark-outline-variant bg-[#0B100E] hover:bg-[#121916] px-2.5 py-2 flex items-center justify-between gap-2 transition-colors"
+                className="group rounded-lg border border-white/[0.06] hover:border-white/20 bg-white/[0.03] hover:bg-white/[0.06] px-2.5 py-2 flex items-center justify-between gap-2 transition-all"
               >
                 <button
                   type="button"
@@ -365,7 +369,7 @@ export function TacticalStatusBar({
                     type="button"
                     onClick={() => onSwapWithStarter(slotNum)}
                     title={`Swap into starter #${selectedPlayer.id}`}
-                    className="w-7 h-7 rounded-lg bg-[#0D261A] border border-dark-primary/35 text-dark-primary hover:bg-dark-primary hover:text-dark-on-primary inline-flex items-center justify-center transition-colors"
+                    className="w-7 h-7 rounded-full liquid-glass-emerald border text-dark-primary hover:brightness-125 inline-flex items-center justify-center transition-all"
                   >
                     <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                       swap_horiz

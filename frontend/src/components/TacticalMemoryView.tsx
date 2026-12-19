@@ -54,7 +54,7 @@ export function TacticalMemoryView({
 
   return (
     <main className="flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-gutter-md max-w-5xl mx-auto">
-      <section className="bg-[#0F1512] border border-dark-outline-variant rounded-lg p-6 flex flex-col gap-4">
+      <section className="liquid-glass rounded-lg p-6 flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>
             <h2 className="font-headline text-[20px] font-bold text-white">
@@ -85,12 +85,12 @@ export function TacticalMemoryView({
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ask about your historical setups (e.g. Which setup gave better defensive stability?)"
-            className="flex-1 bg-[#090E0C] border border-dark-outline-variant rounded-lg px-3.5 py-2 font-body text-[13px] text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
+            className="flex-1 liquid-glass-well border border-white/10 rounded-full px-4 py-2 font-body text-[13px] text-white focus:border-dark-primary focus:ring-1 focus:ring-dark-primary"
           />
           <button
             type="submit"
             disabled={loading || question.trim().length < 2}
-            className="px-4 py-2 rounded-lg bg-dark-primary text-dark-on-primary font-label text-[12px] font-bold disabled:opacity-50"
+            className="px-4 py-2 rounded-full liquid-pill-active font-label text-[12px] font-bold disabled:opacity-50"
           >
             {loading ? 'Querying...' : 'Ask Memory'}
           </button>
@@ -103,7 +103,7 @@ export function TacticalMemoryView({
               type="button"
               disabled={loading}
               onClick={() => void askQuestion(q)}
-              className="text-left bg-[#090E0C] hover:bg-[#131C17] border border-dark-outline-variant rounded-lg p-3 font-body text-[12px] text-dark-on-secondary-container transition-colors"
+              className="text-left liquid-glass-well hover:border-dark-primary/50 border border-white/10 rounded-lg p-3 font-body text-[12px] text-dark-on-secondary-container transition-colors"
             >
               &ldquo;{q}&rdquo;
             </button>
@@ -117,7 +117,7 @@ export function TacticalMemoryView({
             {history.map((item, idx) => (
               <article
                 key={idx}
-                className="bg-[#090E0C] border border-dark-outline-variant rounded-lg p-4 flex flex-col gap-2.5"
+                className="liquid-glass-well border border-white/10 rounded-lg p-4 flex flex-col gap-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-headline text-[14px] font-bold text-white">

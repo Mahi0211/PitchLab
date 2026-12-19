@@ -280,7 +280,7 @@ function ScreenshotCard({
       : SCREEN_TYPE_OPTIONS.find((o) => o.value === screenType)?.title ?? shot.originalFilename;
 
   return (
-    <article className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+    <article className="liquid-glass rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-dark-outline-variant pb-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="px-2 py-0.5 rounded bg-dark-surface-container-high font-mono text-[11px] text-dark-primary">
@@ -673,7 +673,7 @@ export function ScreenshotWorkbench({
 
   return (
     <section className="flex flex-col gap-gutter-md">
-      <div className="bg-dark-surface-container border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+      <div className="liquid-glass rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex flex-col gap-0.5">
             <span className="font-headline text-title-sm text-dark-on-surface">

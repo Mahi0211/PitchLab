@@ -14,6 +14,7 @@ import { CompareDiffView } from './components/CompareDiffView';
 import { ExperimentsView } from './components/ExperimentsView';
 import { HeaderBar } from './components/HeaderBar';
 import type { CompareMode } from './components/HeaderBar';
+import { LiquidBackdrop } from './components/LiquidBackdrop';
 import { MergeExperimentModal } from './components/MergeExperimentModal';
 import { PitchCanvas } from './components/PitchCanvas';
 import { PlayerPickerModal } from './components/PlayerPickerModal';
@@ -132,6 +133,29 @@ export function App() {
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
+    let rafId = 0;
+    const handlePointerMove = (e: PointerEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest(
+        '.liquid-glass, .liquid-glass-emerald'
+      ) as HTMLElement | null;
+      if (!target) return;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const rect = target.getBoundingClientRect();
+        target.style.setProperty('--lg-x', `${Math.round(clientX - rect.left)}px`);
+        target.style.setProperty('--lg-y', `${Math.round(clientY - rect.top)}px`);
+      });
+    };
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('pointermove', handlePointerMove);
+    };
   }, []);
 
   useEffect(() => {
@@ -933,8 +957,10 @@ export function App() {
   }, [currentFormationKey, customFormations, loadFormation, showToast]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-dark-surface text-dark-on-surface">
-      <HeaderBar
+    <div className="min-h-screen flex flex-col bg-[#040705] text-dark-on-surface relative">
+      <LiquidBackdrop />
+      <div className="relative z-10 flex-1 flex flex-col">
+        <HeaderBar
         activeTab={activeTab}
         onChangeTab={setActiveTab}
         experimentCount={blocks.length}
@@ -1146,6 +1172,7 @@ export function App() {
       />
 
       <Toast message={toastMessage} />
+      </div>
     </div>
   );
 }

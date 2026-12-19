@@ -54,7 +54,7 @@ export function MatchInspectorDrawer({
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="drawer-enter w-full max-w-lg bg-[#0C120F] border-l border-dark-outline-variant h-full flex flex-col shadow-[-24px_0_60px_rgba(0,0,0,0.65)]"
+        className="drawer-enter w-full max-w-lg liquid-glass-chrome border-l border-white/10 h-full flex flex-col"
       >
         <header className="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -106,7 +106,7 @@ export function MatchInspectorDrawer({
           ) : (
             <>
               {/* Scoreline Summary */}
-              <div className="bg-[#101714] border border-dark-outline-variant rounded-lg p-4 flex items-center justify-between gap-3">
+              <div className="liquid-glass border rounded-lg p-4 flex items-center justify-between gap-3">
                 <div className="flex flex-col gap-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span
