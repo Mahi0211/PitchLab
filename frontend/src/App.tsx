@@ -8,6 +8,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
+import { fetchPlayerTelemetry } from './api/analyticsApi';
 import { createMatchBlock, fetchBlocks, syncBlockTactics } from './api/blocksApi';
 import {
   ApiError,
@@ -52,6 +53,7 @@ import type {
   MatchBlockListItem,
   PlayerCatalogRecord,
   PlayerSlot,
+  PlayerTelemetryResponse,
   PositionCategory,
   TeamPlaystyle,
   TeamTacticsConfig,
@@ -117,6 +119,7 @@ export function App() {
     loadCustomFormations()
   );
   const [blocks, setBlocks] = useState<MatchBlockListItem[]>([]);
+  const [playerTelemetry, setPlayerTelemetry] = useState<PlayerTelemetryResponse | null>(null);
   const [currentFormationKey, setCurrentFormationKey] = useState<string>(DEFAULT_FORMATION_KEY);
   const [players, setPlayers] = useState<PlayerSlot[]>(() =>
     clonePlayers(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].players)
@@ -257,6 +260,15 @@ export function App() {
         // Offline fallback: experiments list stays empty until backend is reachable.
       });
 
+    fetchPlayerTelemetry()
+      .then((telemetry) => {
+        if (!active) return;
+        setPlayerTelemetry(telemetry);
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+
     return () => {
       active = false;
       if (toastTimerRef.current !== null) {
@@ -264,6 +276,20 @@ export function App() {
       }
     };
   }, []);
+
+  const refreshPlayerTelemetry = useCallback(() => {
+    fetchPlayerTelemetry()
+      .then((telemetry) => {
+        setPlayerTelemetry(telemetry);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'lab') {
+      refreshPlayerTelemetry();
+    }
+  }, [activeTab, refreshPlayerTelemetry]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -968,6 +994,7 @@ export function App() {
           teamTactics,
         });
         setBlocks((prev) => [created, ...prev]);
+        refreshPlayerTelemetry();
         navigate(buildExperimentsUrl(created.id, 'matches'));
         showToast(`Started 10-match test "${created.name}"`);
       } catch (err) {
@@ -986,6 +1013,7 @@ export function App() {
       isCustomSelected,
       navigate,
       players,
+      refreshPlayerTelemetry,
       showToast,
       teamTactics,
     ]
@@ -1068,6 +1096,7 @@ export function App() {
       fluidEnabled,
       isCustomSelected,
       players,
+      refreshPlayerTelemetry,
       showToast,
       teamTactics,
     ]
@@ -1124,6 +1153,9 @@ export function App() {
         fluidEnabled={fluidEnabled}
         fluidPhase={fluidPhase}
         teamTactics={teamTactics}
+        currentFormationKey={currentFormationKey}
+        activeFormationName={activeFormationName}
+        playerTelemetry={playerTelemetry}
         onOpenPlayerPicker={openStarterPicker}
         onOpenSquadDrawer={() => openQueryOverlay({ drawer: 'squad' }, 'drawer:squad')}
         onChangePlayerRole={handleChangePlayerRole}
@@ -1183,15 +1215,17 @@ export function App() {
       routeSubTab={routeExpSubTab}
       onOpenStartModal={() => openQueryOverlay({ modal: 'start-experiment' }, 'start-experiment')}
       onGoToLab={() => navigate(buildLabUrl(currentFormationKey))}
-      onBlockUpdated={(updated) =>
+      onBlockUpdated={(updated) => {
         setBlocks((prev) =>
           prev.map((b) =>
             b.id === updated.id ? { ...updated, screenshotCount: updated.screenshots.length } : b
           )
-        )
-      }
+        );
+        refreshPlayerTelemetry();
+      }}
       onBlockDeleted={(blockId) => {
         setBlocks((prev) => prev.filter((b) => b.id !== blockId));
+        refreshPlayerTelemetry();
         navigate('/experiments', { replace: true });
       }}
       onCloneLinkedFormation={(formationId) => void handleCloneTargetFormation(formationId)}
@@ -1337,11 +1371,13 @@ export function App() {
       <SquadDrawer
         isOpen={isSquadDrawerOpen}
         formationName={activeFormationName}
+        currentFormationKey={currentFormationKey}
         players={players}
         bench={bench}
         selectedPlayerId={selectedPlayer.id}
         fluidEnabled={fluidEnabled}
         fluidPhase={fluidPhase}
+        playerTelemetry={playerTelemetry}
         onClose={() => closeQueryOverlay(['drawer'], 'drawer:squad')}
         onSelectStarter={handleSelectPlayer}
         onEditStarter={openStarterPicker}

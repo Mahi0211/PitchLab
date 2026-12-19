@@ -245,6 +245,7 @@ export function PostMatchModal({
           assists: prev?.assists ?? 0,
           keyPasses: prev?.keyPasses ?? 0,
           defensiveContributions: prev?.defensiveContributions ?? 0,
+          isMom: Boolean(prev?.isMom),
           performanceTag: prev?.performanceTag ?? 'neutral',
           observation: prev?.observation ?? '',
         };
@@ -300,6 +301,7 @@ export function PostMatchModal({
           assists: 0,
           keyPasses: 0,
           defensiveContributions: 0,
+          isMom: false,
           performanceTag: 'neutral',
           observation: '',
         }))
@@ -471,6 +473,7 @@ export function PostMatchModal({
           row.defensiveContributions !== undefined
             ? Math.max(0, Math.min(100, Math.round(row.defensiveContributions)))
             : undefined,
+        isMom: row.isMom ? true : undefined,
         observation: row.observation?.trim().slice(0, 500) || undefined,
       }))
       : undefined;
@@ -804,6 +807,7 @@ export function PostMatchModal({
                               goals: 0,
                               assists: 0,
                               keyPasses: 0,
+                              isMom: false,
                               performanceTag: 'neutral',
                               observation: '',
                             },
@@ -1127,9 +1131,9 @@ export function PostMatchModal({
                           </div>
                         )}
 
-                        {/* Row 2: G / A / KP + Tag + Observation */}
-                        <div className="grid grid-cols-1 md:grid-cols-[200px_140px_1fr] gap-2 items-center">
-                          <div className="grid grid-cols-3 gap-1">
+                        {/* Row 2: G / A / MOM + Tag + Observation */}
+                        <div className="grid grid-cols-1 md:grid-cols-[232px_140px_1fr] gap-2 items-center">
+                          <div className="flex items-center gap-1.5">
                             {(
                               [
                                 ['G', 'goals'],
@@ -1155,6 +1159,28 @@ export function PostMatchModal({
                                 />
                               </label>
                             ))}
+                            <button
+                              type="button"
+                              aria-pressed={Boolean(row.isMom)}
+                              onClick={() => {
+                                const nextMom = !row.isMom;
+                                setPlayerRows((prev) =>
+                                  prev.map((item, i) => ({
+                                    ...item,
+                                    isMom: i === idx ? nextMom : false,
+                                  }))
+                                );
+                              }}
+                              title="Mark as Man of the Match (MOM)"
+                              className={`ml-0.5 px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold transition-all inline-flex items-center gap-1 whitespace-nowrap ${
+                                row.isMom
+                                  ? 'bg-amber-400/20 border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                                  : 'bg-dark-surface-container border-dark-outline-variant text-dark-on-surface-variant hover:text-amber-300 hover:border-amber-400/50'
+                              }`}
+                            >
+                              <span aria-hidden="true">{row.isMom ? '★' : '☆'}</span>
+                              <span>MOM</span>
+                            </button>
                           </div>
                           <select
                             value={row.performanceTag ?? 'neutral'}

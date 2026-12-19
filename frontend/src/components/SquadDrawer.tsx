@@ -1,17 +1,24 @@
 import { useEffect } from 'react';
 import { resolvePlayerImageUrl } from '../api/playersApi';
 import { getZoneAtCoords } from '../data/zones';
-import type { BenchPlayerSlot, PlayerSlot } from '../types/formation';
+import type { BenchPlayerSlot, PlayerSlot, PlayerTelemetryResponse } from '../types/formation';
+import {
+  computePlayerHonourTags,
+  findPlayerTelemetryRecord,
+  resolveCurrentExperimentMeta,
+} from '../utils/playerTelemetry';
 import { getDisplaySlotState } from './PitchCanvas';
 
 interface SquadDrawerProps {
   isOpen: boolean;
   formationName: string;
+  currentFormationKey: string;
   players: readonly PlayerSlot[];
   bench: readonly BenchPlayerSlot[];
   selectedPlayerId: number;
   fluidEnabled: boolean;
   fluidPhase: 'attacking' | 'defending';
+  playerTelemetry: PlayerTelemetryResponse | null;
   onClose: () => void;
   onSelectStarter: (slotId: number) => void;
   onEditStarter: (slotId: number) => void;
@@ -22,11 +29,13 @@ interface SquadDrawerProps {
 export function SquadDrawer({
   isOpen,
   formationName,
+  currentFormationKey,
   players,
   bench,
   selectedPlayerId,
   fluidEnabled,
   fluidPhase,
+  playerTelemetry,
   onClose,
   onSelectStarter,
   onEditStarter,
@@ -50,6 +59,17 @@ export function SquadDrawer({
   const selectedAssigned = selected.assignedPlayer;
   const selectedImg = resolvePlayerImageUrl(selectedAssigned?.imageUrl);
   const filledBench = bench.filter((b) => Boolean(b.assignedPlayer));
+  const currentExpMeta = resolveCurrentExperimentMeta(
+    playerTelemetry,
+    currentFormationKey,
+    formationName
+  );
+  const selectedTelemetry = findPlayerTelemetryRecord(playerTelemetry, selectedAssigned);
+  const selectedBlockStats =
+    currentExpMeta && selectedTelemetry
+      ? selectedTelemetry.byBlock[currentExpMeta.blockId] ?? null
+      : null;
+  const selectedHonours = computePlayerHonourTags(selectedTelemetry, selectedBlockStats);
 
   return (
     <div
@@ -131,6 +151,52 @@ export function SquadDrawer({
                       ATK: {selectedAssigned.attackingPlaystyle || selectedAssigned.playerPlaystyle || '—'} · DEF:{' '}
                       {selectedAssigned.defendingPlaystyle || '—'}
                     </span>
+                    {selectedTelemetry && selectedTelemetry.overall.appearances > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-[#0A130E] border border-white/10 text-dark-primary">
+                          Exp Avg{' '}
+                          {selectedBlockStats?.avgRating !== null &&
+                          selectedBlockStats?.avgRating !== undefined
+                            ? selectedBlockStats.avgRating.toFixed(2)
+                            : '—'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                            selectedTelemetry.overall.isTopGoalScorer
+                              ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 font-bold'
+                              : 'bg-[#0A130E] border-white/10 text-white'
+                          }`}
+                        >
+                          {selectedTelemetry.overall.isTopGoalScorer && (
+                            <span aria-hidden="true">★</span>
+                          )}
+                          <span>
+                            All{' '}
+                            {selectedTelemetry.overall.avgRating !== null
+                              ? selectedTelemetry.overall.avgRating.toFixed(2)
+                              : '—'}{' '}
+                            · {selectedTelemetry.overall.goals}G/{selectedTelemetry.overall.assists}
+                            A/{selectedTelemetry.overall.momCount} MOM
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                    {selectedHonours.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {selectedHonours.map((h) => (
+                          <span
+                            key={h.id}
+                            className={`px-1.5 py-0.5 rounded font-label text-[9.5px] font-semibold border ${
+                              h.tone === 'gold'
+                                ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
+                                : 'bg-dark-primary/15 border-dark-primary/40 text-dark-primary'
+                            }`}
+                          >
+                            {h.label}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <span className="font-body text-[12px] text-dark-on-surface-variant">
@@ -162,6 +228,7 @@ export function SquadDrawer({
                 const eff = getDisplaySlotState(p, fluidEnabled, fluidPhase);
                 const isActive = p.id === selected.id;
                 const img = resolvePlayerImageUrl(p.assignedPlayer?.imageUrl);
+                const rowTelemetry = findPlayerTelemetryRecord(playerTelemetry, p.assignedPlayer);
                 return (
                   <div
                     key={p.id}
@@ -187,9 +254,19 @@ export function SquadDrawer({
                         />
                       )}
                       <div className="flex flex-col min-w-0">
-                        <span className="font-headline text-[12.5px] font-semibold text-white truncate">
-                          {p.assignedPlayer ? p.assignedPlayer.name : eff.role}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-headline text-[12.5px] font-semibold text-white truncate">
+                            {p.assignedPlayer ? p.assignedPlayer.name : eff.role}
+                          </span>
+                          {rowTelemetry?.overall.isTopGoalScorer && (
+                            <span
+                              title="All-Time Top Goal Scorer"
+                              className="px-1.5 py-0.2 rounded-full bg-amber-400/20 border border-amber-400/60 font-mono text-[9px] font-bold text-amber-300 shrink-0"
+                            >
+                              ★ {rowTelemetry.overall.avgRating?.toFixed(2) ?? rowTelemetry.overall.goals + 'G'}
+                            </span>
+                          )}
+                        </div>
                         <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
                           #{p.id}
                           {p.assignedPlayer?.overallRating

@@ -1812,4 +1812,164 @@ describe('PitchLab Node.js API', () => {
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${offlineBlockId}` });
   });
+
+  it('aggregates player career telemetry, experiment vs overall avg ratings, MOM counts, and top scorer crowns across experiments', async () => {
+    const pAgueroRes = await app.inject({
+      method: 'POST',
+      url: '/api/players',
+      payload: {
+        name: 'Sergio Aguero',
+        naturalPosition: 'CF',
+        playablePositions: ['CF', 'SS'],
+        attackingPlaystyle: 'Goal Poacher',
+        overallRating: 104,
+      },
+    });
+    assert.equal(pAgueroRes.statusCode, 201);
+    const agueroId = pAgueroRes.json().player.id as string;
+
+    const pMessiRes = await app.inject({
+      method: 'POST',
+      url: '/api/players',
+      payload: {
+        name: 'Lionel Messi',
+        naturalPosition: 'AMF',
+        playablePositions: ['AMF', 'RWF', 'SS'],
+        attackingPlaystyle: 'Creative Playmaker',
+        overallRating: 104,
+      },
+    });
+    assert.equal(pMessiRes.statusCode, 201);
+    const messiId = pMessiRes.json().player.id as string;
+
+    const b1Res = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: 'Telemetry Exp 1',
+        name: 'Telemetry Run 1',
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(b1Res.statusCode, 201);
+    const block1Id = b1Res.json().block.id as string;
+
+    const b2Res = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: 'Telemetry Exp 2',
+        name: 'Telemetry Run 2',
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(b2Res.statusCode, 201);
+    const block2Id = b2Res.json().block.id as string;
+
+    // Exp 1 Match: Aguero leads with 8G + MOM + 8.5 rating, Messi has 2G + 7.0
+    const m1Res = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${block1Id}/matches`,
+      payload: {
+        opponent: 'Telemetry Opponent A',
+        result: 'W',
+        goalsFor: 10,
+        goalsAgainst: 1,
+        playerRatings: [
+          {
+            slotId: 10,
+            playerId: agueroId,
+            playerName: 'Sergio Aguero',
+            code: 'CF',
+            rating: 8.5,
+            goals: 8,
+            assists: 1,
+            isMom: true,
+          },
+          {
+            slotId: 8,
+            playerId: messiId,
+            playerName: 'Lionel Messi',
+            code: 'AMF',
+            rating: 7.0,
+            goals: 2,
+            assists: 4,
+            isMom: false,
+          },
+        ],
+      },
+    });
+    assert.equal(m1Res.statusCode, 201);
+
+    // Exp 2 Match: Messi leads Exp 2 (5G + MOM + 8.5), while Aguero has 1G + 6.5 (still leads all-time 9G > 7G!)
+    const m2Res = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${block2Id}/matches`,
+      payload: {
+        opponent: 'Telemetry Opponent B',
+        result: 'W',
+        goalsFor: 6,
+        goalsAgainst: 2,
+        playerRatings: [
+          {
+            slotId: 10,
+            playerId: agueroId,
+            playerName: 'Sergio Aguero',
+            code: 'CF',
+            rating: 6.5,
+            goals: 1,
+            assists: 0,
+            isMom: false,
+          },
+          {
+            slotId: 8,
+            playerId: messiId,
+            playerName: 'Lionel Messi',
+            code: 'AMF',
+            rating: 8.5,
+            goals: 5,
+            assists: 2,
+            isMom: true,
+          },
+        ],
+      },
+    });
+    assert.equal(m2Res.statusCode, 201);
+
+    const teleRes = await app.inject({
+      method: 'GET',
+      url: '/api/analytics/player-telemetry',
+    });
+    assert.equal(teleRes.statusCode, 200);
+    const { telemetry } = teleRes.json();
+
+    const aguero = telemetry.players.find((p: { playerId?: string }) => p.playerId === agueroId);
+    const messi = telemetry.players.find((p: { playerId?: string }) => p.playerId === messiId);
+    assert.ok(aguero);
+    assert.ok(messi);
+
+    // Aguero: not current top scorer in Block 2, but IS all-time top goal scorer across experiments
+    assert.equal(aguero.byBlock[block2Id].goals, 1);
+    assert.equal(aguero.byBlock[block2Id].avgRating, 6.5);
+    assert.equal(aguero.byBlock[block2Id].isTopGoalScorer, false);
+    assert.equal(aguero.overall.goals, 9);
+    assert.equal(aguero.overall.momCount, 1);
+    assert.equal(aguero.overall.avgRating, 7.5);
+    assert.equal(aguero.overall.isTopGoalScorer, true);
+
+    // Messi: top scorer & top MOM in Block 2, top assister overall, not top all-time scorer
+    assert.equal(messi.byBlock[block2Id].goals, 5);
+    assert.equal(messi.byBlock[block2Id].momCount, 1);
+    assert.equal(messi.byBlock[block2Id].isTopGoalScorer, true);
+    assert.equal(messi.overall.assists, 6);
+    assert.equal(messi.overall.isTopAssister, true);
+    assert.equal(messi.overall.isTopGoalScorer, false);
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${block1Id}` });
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${block2Id}` });
+    await app.inject({ method: 'DELETE', url: `/api/players/${agueroId}` });
+    await app.inject({ method: 'DELETE', url: `/api/players/${messiId}` });
+  });
 });

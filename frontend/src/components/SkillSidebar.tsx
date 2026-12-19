@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { resolvePlayerImageUrl } from '../api/playersApi';
+import {
+  computePlayerHonourTags,
+  findPlayerTelemetryRecord,
+  resolveCurrentExperimentMeta,
+} from '../utils/playerTelemetry';
 import { cloneSearchParams } from '../utils/routing';
 import {
   ATTACKING_APPROACHES,
@@ -23,6 +28,7 @@ import type {
   DefensiveApproach,
   PassingStyle,
   PlayerSlot,
+  PlayerTelemetryResponse,
   TeamPlaystyle,
   TeamTacticsConfig,
   TempoLevel,
@@ -37,6 +43,9 @@ interface SkillSidebarProps {
   fluidEnabled: boolean;
   fluidPhase: 'attacking' | 'defending';
   teamTactics: TeamTacticsConfig;
+  currentFormationKey: string;
+  activeFormationName: string;
+  playerTelemetry: PlayerTelemetryResponse | null;
   onOpenPlayerPicker: (slotId: number) => void;
   onOpenSquadDrawer: () => void;
   onChangePlayerRole: (id: number, option: ZonePositionOption) => void;
@@ -50,6 +59,9 @@ export function SkillSidebar({
   fluidEnabled,
   fluidPhase,
   teamTactics,
+  currentFormationKey,
+  activeFormationName,
+  playerTelemetry,
   onOpenPlayerPicker,
   onOpenSquadDrawer,
   onChangePlayerRole,
@@ -62,6 +74,7 @@ export function SkillSidebar({
   const panelMode: SidebarPanelMode =
     urlTab === 'instructions' || urlTab === 'team' ? urlTab : 'profile';
   const [ratingDraft, setRatingDraft] = useState<string>('');
+  const [selectedTelemetryBlockId, setSelectedTelemetryBlockId] = useState<string>('');
   const catalogRef = useRef<HTMLDivElement>(null);
 
   const setPanelMode = (nextMode: SidebarPanelMode) => {
@@ -72,6 +85,27 @@ export function SkillSidebar({
   const assigned = selectedPlayer.assignedPlayer;
   const resolvedImg = resolvePlayerImageUrl(assigned?.imageUrl);
   const displaySlot = getDisplaySlotState(selectedPlayer, fluidEnabled, fluidPhase);
+
+  useEffect(() => {
+    setSelectedTelemetryBlockId('');
+  }, [currentFormationKey]);
+
+  const defaultExpMeta = resolveCurrentExperimentMeta(
+    playerTelemetry,
+    currentFormationKey,
+    activeFormationName
+  );
+  const activeExpMeta =
+    (selectedTelemetryBlockId
+      ? playerTelemetry?.blocksMeta.find((b) => b.blockId === selectedTelemetryBlockId) ?? null
+      : null) ?? defaultExpMeta;
+  const telemetryRecord = findPlayerTelemetryRecord(playerTelemetry, assigned);
+  const blockStats =
+    activeExpMeta && telemetryRecord
+      ? telemetryRecord.byBlock[activeExpMeta.blockId] ?? null
+      : null;
+  const overallStats = telemetryRecord?.overall ?? null;
+  const honourBadges = computePlayerHonourTags(telemetryRecord, blockStats);
 
   useEffect(() => {
     if (catalogRef.current) {
@@ -390,6 +424,255 @@ export function SkillSidebar({
                         );
                       })}
                     </div>
+                  </div>
+
+                  {/* Experiment & Overall Career Telemetry */}
+                  <div className="flex flex-col gap-2.5 pt-3 border-t border-dark-outline-variant/70">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] tracking-wider text-dark-on-surface-variant uppercase">
+                        Experiment &amp; Career
+                      </span>
+                      {playerTelemetry &&
+                        playerTelemetry.blocksMeta.length > 0 &&
+                        activeExpMeta &&
+                        (playerTelemetry.blocksMeta.length > 1 ? (
+                          <select
+                            aria-label="Select experiment telemetry"
+                            value={activeExpMeta.blockId}
+                            onChange={(e) => setSelectedTelemetryBlockId(e.target.value)}
+                            className="max-w-[144px] truncate liquid-glass-well border border-white/10 rounded-full px-2 py-0.5 font-mono text-[9.5px] text-dark-primary focus:border-dark-primary focus:ring-0"
+                          >
+                            {playerTelemetry.blocksMeta.map((b) => (
+                              <option
+                                key={b.blockId}
+                                value={b.blockId}
+                                className="bg-[#0B120E] text-white"
+                              >
+                                {b.status === 'active' ? '● ' : ''}
+                                {b.blockName}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            title={activeExpMeta.blockName}
+                            className="max-w-[144px] truncate px-2 py-0.5 rounded-full liquid-glass-well border border-white/10 font-mono text-[9.5px] text-dark-primary"
+                          >
+                            {activeExpMeta.blockName}
+                          </span>
+                        ))}
+                    </div>
+
+                    {/* Dynamic Leader / Honour Tags */}
+                    {honourBadges.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {honourBadges.map((badge) => {
+                          const isGold = badge.tone === 'gold';
+                          const isEmerald = badge.tone === 'emerald';
+                          return (
+                            <span
+                              key={badge.id}
+                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-label text-[10.5px] font-semibold leading-tight ${
+                                isGold
+                                  ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.16)]'
+                                  : isEmerald
+                                    ? 'bg-dark-primary/15 border-dark-primary/45 text-dark-primary shadow-[0_0_14px_rgba(26,232,133,0.14)]'
+                                    : 'bg-amber-500/10 border-amber-400/35 text-amber-200'
+                              }`}
+                            >
+                              <span
+                                className="material-symbols-outlined text-[13px] shrink-0"
+                                aria-hidden="true"
+                              >
+                                {badge.icon === 'trophy'
+                                  ? 'emoji_events'
+                                  : badge.icon === 'star' || badge.icon === 'mom'
+                                    ? 'star'
+                                    : 'assistant_navigation'}
+                              </span>
+                              <span>{badge.label}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Dual Average Rating & G / A / MOM Comparison */}
+                    <div className="grid grid-cols-2 gap-2">
+                      {/* Current / Selected Experiment Card */}
+                      <div className="liquid-glass-well rounded-lg border border-white/10 p-2.5 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono text-[9.5px] uppercase tracking-wider text-dark-on-surface-variant">
+                            This Exp
+                          </span>
+                          <span className="font-mono text-[9.5px] text-dark-on-surface-variant tabular-nums">
+                            {blockStats?.appearances ?? 0}M
+                          </span>
+                        </div>
+
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span
+                            className={`font-mono text-[19px] font-bold leading-none tabular-nums ${
+                              blockStats?.avgRating !== null &&
+                              blockStats?.avgRating !== undefined
+                                ? 'text-dark-primary'
+                                : 'text-dark-on-surface-variant'
+                            }`}
+                          >
+                            {blockStats?.avgRating !== null && blockStats?.avgRating !== undefined
+                              ? blockStats.avgRating.toFixed(2)
+                              : '—'}
+                          </span>
+                          <span className="font-mono text-[9px] text-dark-on-surface-variant uppercase">
+                            Avg
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-white/10 text-center font-mono">
+                          <div>
+                            <span className="block text-[11px] font-bold text-white tabular-nums">
+                              {blockStats?.goals ?? 0}
+                            </span>
+                            <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                              G
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[11px] font-bold text-white tabular-nums">
+                              {blockStats?.assists ?? 0}
+                            </span>
+                            <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                              A
+                            </span>
+                          </div>
+                          <div>
+                            <span className="block text-[11px] font-bold text-amber-300 tabular-nums">
+                              {blockStats?.momCount ?? 0}
+                            </span>
+                            <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                              MOM
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* All-Time Overall Career Card */}
+                      {(() => {
+                        const isAllTimeTopScorer = Boolean(overallStats?.isTopGoalScorer);
+                        return (
+                          <div
+                            title={
+                              isAllTimeTopScorer
+                                ? `All-Time Top Goal Scorer across all experiments (${overallStats?.goals ?? 0}G)`
+                                : 'Overall average rating and totals across all experiments'
+                            }
+                            className={`rounded-lg border p-2.5 flex flex-col gap-1.5 transition-all ${
+                              isAllTimeTopScorer
+                                ? 'border-amber-400/65 bg-gradient-to-br from-amber-400/18 via-[#171204]/85 to-amber-900/15 shadow-[0_0_22px_rgba(251,191,36,0.22)]'
+                                : 'liquid-glass-well border-white/10'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`font-mono text-[9.5px] uppercase tracking-wider ${
+                                  isAllTimeTopScorer
+                                    ? 'text-amber-300 font-bold'
+                                    : 'text-dark-on-surface-variant'
+                                }`}
+                              >
+                                {isAllTimeTopScorer ? 'All-Time ★' : 'Overall'}
+                              </span>
+                              <span className="font-mono text-[9.5px] text-dark-on-surface-variant tabular-nums">
+                                {overallStats?.appearances ?? 0}M
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-1">
+                              {isAllTimeTopScorer ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    className="w-[17px] h-[17px] text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)] shrink-0"
+                                    fill="currentColor"
+                                    aria-label="All-time top scorer gold star rating"
+                                  >
+                                    <path d="M12 2.25l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.15l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.25z" />
+                                  </svg>
+                                  <span className="font-mono text-[19px] font-bold leading-none tabular-nums text-amber-300">
+                                    {overallStats?.avgRating !== null &&
+                                    overallStats?.avgRating !== undefined
+                                      ? overallStats.avgRating.toFixed(2)
+                                      : 'TOP'}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span
+                                  className={`font-mono text-[19px] font-bold leading-none tabular-nums ${
+                                    overallStats?.avgRating !== null &&
+                                    overallStats?.avgRating !== undefined
+                                      ? 'text-white'
+                                      : 'text-dark-on-surface-variant'
+                                  }`}
+                                >
+                                  {overallStats?.avgRating !== null &&
+                                  overallStats?.avgRating !== undefined
+                                    ? overallStats.avgRating.toFixed(2)
+                                    : '—'}
+                                </span>
+                              )}
+                              <span
+                                className={`font-mono text-[9px] uppercase ${
+                                  isAllTimeTopScorer
+                                    ? 'text-amber-300/90'
+                                    : 'text-dark-on-surface-variant'
+                                }`}
+                              >
+                                {isAllTimeTopScorer ? 'Star' : 'Avg'}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-1 pt-1.5 border-t border-white/10 text-center font-mono">
+                              <div>
+                                <span
+                                  className={`block text-[11px] font-bold tabular-nums ${
+                                    isAllTimeTopScorer ? 'text-amber-300' : 'text-white'
+                                  }`}
+                                >
+                                  {overallStats?.goals ?? 0}
+                                </span>
+                                <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                                  G
+                                </span>
+                              </div>
+                              <div>
+                                <span className="block text-[11px] font-bold text-white tabular-nums">
+                                  {overallStats?.assists ?? 0}
+                                </span>
+                                <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                                  A
+                                </span>
+                              </div>
+                              <div>
+                                <span className="block text-[11px] font-bold text-amber-300 tabular-nums">
+                                  {overallStats?.momCount ?? 0}
+                                </span>
+                                <span className="block text-[8.5px] text-dark-on-surface-variant uppercase">
+                                  MOM
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+
+                    {(!telemetryRecord || (overallStats?.appearances ?? 0) === 0) && (
+                      <p className="font-body text-[11px] text-dark-on-surface-variant/85 leading-snug">
+                        {playerTelemetry && playerTelemetry.totalMatchesAnalyzed > 0
+                          ? 'No rated match appearances logged for this player yet.'
+                          : 'Log ratings, G/A & MOM in Experiments to unlock honours & averages.'}
+                      </p>
+                    )}
                   </div>
 
                   <button

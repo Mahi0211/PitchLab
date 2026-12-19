@@ -337,6 +337,7 @@ export interface PlayerRatingEntry {
   assists?: number;
   keyPasses?: number;
   defensiveContributions?: number;
+  isMom?: boolean;
   performanceTag?: PlayerPerformanceTag;
   observation?: string;
 }
@@ -732,4 +733,67 @@ export interface MatchBlockDetail {
   previousComparison: BlockComparisonDeltas | null;
   createdAt: string;
   completedAt: string | null;
+}
+
+export interface PlayerStatSlice {
+  appearances: number;
+  starts: number;
+  subOns: number;
+  goals: number;
+  assists: number;
+  momCount: number;
+  avgRating: number | null;
+  bestRating: number | null;
+}
+
+export interface PlayerBlockLeaderboardMeta {
+  blockId: string;
+  blockName: string;
+  formationId: string | null;
+  formationName: string;
+  status: 'active' | 'completed';
+  matchesPlayed: number;
+  createdAt: string;
+  maxGoals: number;
+  maxAssists: number;
+  maxMom: number;
+  maxAvgRating: number | null;
+}
+
+export interface PlayerBlockStats extends PlayerStatSlice {
+  blockId: string;
+  blockName: string;
+  formationName: string;
+  status: 'active' | 'completed';
+  isTopGoalScorer: boolean;
+  isTopAssister: boolean;
+  isTopMom: boolean;
+  isTopAvgRating: boolean;
+}
+
+export interface PlayerTelemetryRecord {
+  playerKey: string;
+  playerId?: string;
+  playerName: string;
+  normalizedName: string;
+  overall: PlayerStatSlice & {
+    isTopGoalScorer: boolean;
+    isTopAssister: boolean;
+    isTopMom: boolean;
+    isTopAvgRating: boolean;
+  };
+  byBlock: Record<string, PlayerBlockStats>;
+}
+
+export interface PlayerTelemetryResponse {
+  experimentCount: number;
+  totalMatchesAnalyzed: number;
+  overallLeaders: {
+    maxGoals: number;
+    maxAssists: number;
+    maxMom: number;
+    maxAvgRating: number | null;
+  };
+  blocksMeta: PlayerBlockLeaderboardMeta[];
+  players: PlayerTelemetryRecord[];
 }

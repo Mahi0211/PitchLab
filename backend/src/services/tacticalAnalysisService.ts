@@ -1076,6 +1076,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       assists: number;
       keyPasses: number;
       defContrib: number;
+      momCount: number;
       standouts: number;
       underperf: number;
       observations: string[];
@@ -1134,6 +1135,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
         assists: 0,
         keyPasses: 0,
         defContrib: 0,
+        momCount: 0,
         standouts: 0,
         underperf: 0,
         observations: [],
@@ -1149,6 +1151,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       existing.assists += r.assists ?? 0;
       existing.keyPasses += r.keyPasses ?? 0;
       existing.defContrib += r.defensiveContributions ?? 0;
+      if (r.isMom) existing.momCount += 1;
       if (r.performanceTag === 'standout') existing.standouts += 1;
       if (r.performanceTag === 'underperformed') existing.underperf += 1;
       if (r.observation?.trim()) existing.observations.push(`M${m.matchNumber}: ${r.observation.trim()}`);
@@ -1169,6 +1172,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
             : '';
       const perfTag = r.performanceTag && r.performanceTag !== 'neutral' ? `(${r.performanceTag})` : '';
       const contribs = [
+        r.isMom ? '★MOM' : '',
         r.goals ? `${r.goals}G` : '',
         r.assists ? `${r.assists}A` : '',
         r.keyPasses ? `${r.keyPasses}KP` : '',
@@ -1231,7 +1235,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
         : `#${agg.slotId} ${agg.code}`;
       const obsJoined =
         agg.observations.length > 0 ? ` | Notes: ${agg.observations.slice(0, 4).join(' ; ')}` : '';
-      return `  - ${label} | PosPlayed: ${Array.from(agg.positions).join(',')} | Apps: ${agg.ratings.length} (${agg.starters} Start/${agg.subs} Sub) | Rating: avg ${avg} (${min}–${max}) | G/A/KP/Def: ${agg.goals}/${agg.assists}/${agg.keyPasses}/${agg.defContrib} | Tags: ${agg.standouts} standout, ${agg.underperf} underperf${obsJoined}`;
+      return `  - ${label} | PosPlayed: ${Array.from(agg.positions).join(',')} | Apps: ${agg.ratings.length} (${agg.starters} Start/${agg.subs} Sub) | Rating: avg ${avg} (${min}–${max}) | G/A/KP/Def/MOM: ${agg.goals}/${agg.assists}/${agg.keyPasses}/${agg.defContrib}/${agg.momCount} | Tags: ${agg.standouts} standout, ${agg.underperf} underperf${obsJoined}`;
     });
 
   const matchAveragesLine = [

@@ -805,6 +805,7 @@ export function ExperimentsView({
                               const subCount = m.playerRatings.filter(
                                 (r) => r.appearanceRole === 'sub_on'
                               ).length;
+                              const momPlayer = m.playerRatings.find((r) => r.isMom);
                               const switches = m.playerRatings.filter(
                                 (r) => r.switchedPositions && r.switchedPositions.length > 1
                               );
@@ -818,6 +819,11 @@ export function ExperimentsView({
                                     {m.playerRatings.length} players logged
                                     {subCount > 0 ? ` · ${subCount} sub${subCount > 1 ? 's' : ''}` : ''}
                                   </button>
+                                  {momPlayer && (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/60 text-amber-300 font-semibold">
+                                      ★ MOM: {momPlayer.playerName || momPlayer.code}
+                                    </span>
+                                  )}
                                   {switches.map((sw) => (
                                     <span
                                       key={sw.slotId}

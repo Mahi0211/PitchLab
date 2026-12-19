@@ -192,6 +192,7 @@ export const playerRatingSchema = z.object({
   assists: optRoundedInt(0, 50),
   keyPasses: optRoundedInt(0, 50),
   defensiveContributions: optRoundedInt(0, 100),
+  isMom: z.boolean().optional(),
   performanceTag: z.enum(['standout', 'neutral', 'underperformed']).optional(),
   observation: z.string().trim().max(500).optional(),
 });

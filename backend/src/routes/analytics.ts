@@ -210,6 +210,11 @@ export function registerAnalyticsRoutes(
     }
   );
 
+  app.get('/api/analytics/player-telemetry', async () => {
+    const telemetry = await blockRepo.getPlayerTelemetrySummary();
+    return { telemetry };
+  });
+
   app.post('/api/memory/query', async (request, reply) => {
     const parsed = memoryQuerySchema.safeParse(request.body);
     if (!parsed.success) {

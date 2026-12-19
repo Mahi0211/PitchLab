@@ -5,6 +5,7 @@ import {
   normalizePlayers,
   normalizeTeamTactics,
 } from '../domain/tactics.js';
+import { normalizePlayerSearchText } from './playerRepo.js';
 import type {
   BenchPlayerSlot,
   BlockComparisonDeltas,
@@ -18,8 +19,13 @@ import type {
   MatchLogRecord,
   MatchResult,
   MatchTrendPoint,
+  PlayerBlockLeaderboardMeta,
+  PlayerBlockStats,
   PlayerRatingEntry,
   PlayerSlot,
+  PlayerStatSlice,
+  PlayerTelemetryRecord,
+  PlayerTelemetryResponse,
   ScreenshotScope,
   ScreenshotScreenType,
   TacticalAnalysisReport,
@@ -1249,5 +1255,270 @@ export class BlockRepository {
       [blockId]
     );
     return rows.map(mapMatchRow);
+  }
+
+  async getPlayerTelemetrySummary(): Promise<PlayerTelemetryResponse> {
+    interface Accumulator {
+      appearances: number;
+      starts: number;
+      subOns: number;
+      goals: number;
+      assists: number;
+      momCount: number;
+      ratingSum: number;
+      ratingCount: number;
+      bestRating: number | null;
+    }
+
+    const createAcc = (): Accumulator => ({
+      appearances: 0,
+      starts: 0,
+      subOns: 0,
+      goals: 0,
+      assists: 0,
+      momCount: 0,
+      ratingSum: 0,
+      ratingCount: 0,
+      bestRating: null,
+    });
+
+    const finalizeSlice = (acc: Accumulator): PlayerStatSlice => ({
+      appearances: acc.appearances,
+      starts: acc.starts,
+      subOns: acc.subOns,
+      goals: acc.goals,
+      assists: acc.assists,
+      momCount: acc.momCount,
+      avgRating: acc.ratingCount > 0 ? roundTo(acc.ratingSum / acc.ratingCount, 2) : null,
+      bestRating: acc.bestRating !== null ? roundTo(acc.bestRating, 1) : null,
+    });
+
+    const [blockRows, matchRows, catalogRows] = await Promise.all([
+      this.db.queryAll<{
+        id: string;
+        formation_id: string | null;
+        formation_name: string;
+        name: string;
+        status: 'active' | 'completed';
+        created_at: string;
+      }>(
+        'SELECT id, formation_id, formation_name, name, status, created_at FROM match_blocks ORDER BY created_at DESC'
+      ),
+      this.db.queryAll<{ block_id: string; player_ratings_json: string }>(
+        'SELECT block_id, player_ratings_json FROM matches ORDER BY created_at ASC'
+      ),
+      this.db.queryAll<{ id: string; name: string }>(
+        "SELECT id, name FROM player_catalog WHERE source != 'seed'"
+      ),
+    ]);
+
+    const nameCount = new Map<string, number>();
+    const uniqueNameToId = new Map<string, string>();
+    for (const c of catalogRows) {
+      const norm = normalizePlayerSearchText(c.name);
+      if (!norm) continue;
+      nameCount.set(norm, (nameCount.get(norm) ?? 0) + 1);
+      uniqueNameToId.set(norm, c.id);
+    }
+
+    const blockMap = new Map(blockRows.map((b) => [b.id, b]));
+    const blockMatchCounts = new Map<string, number>();
+
+    const playerBuckets = new Map<
+      string,
+      {
+        playerKey: string;
+        playerId?: string;
+        playerName: string;
+        normalizedName: string;
+        overallAcc: Accumulator;
+        byBlockAcc: Map<string, Accumulator>;
+      }
+    >();
+
+    for (const m of matchRows) {
+      if (!blockMap.has(m.block_id)) continue;
+      blockMatchCounts.set(m.block_id, (blockMatchCounts.get(m.block_id) ?? 0) + 1);
+
+      let ratings: PlayerRatingEntry[] = [];
+      try {
+        ratings = JSON.parse(m.player_ratings_json || '[]') as PlayerRatingEntry[];
+      } catch {
+        ratings = [];
+      }
+
+      for (const entry of ratings) {
+        const cleanName = entry.playerName?.trim() ?? '';
+        const normName = cleanName ? normalizePlayerSearchText(cleanName) : '';
+        const mappedUniqueCatalogId =
+          normName && nameCount.get(normName) === 1 ? uniqueNameToId.get(normName) : undefined;
+        const resolvedId = entry.playerId?.trim() || mappedUniqueCatalogId;
+
+        if (!resolvedId && !normName) continue;
+
+        const playerKey = resolvedId ? `id:${resolvedId}` : `name:${normName}`;
+        let bucket = playerBuckets.get(playerKey);
+        if (!bucket) {
+          bucket = {
+            playerKey,
+            playerId: resolvedId,
+            playerName: cleanName || resolvedId || 'Player',
+            normalizedName: normName,
+            overallAcc: createAcc(),
+            byBlockAcc: new Map<string, Accumulator>(),
+          };
+          playerBuckets.set(playerKey, bucket);
+        } else {
+          if (resolvedId && !bucket.playerId) bucket.playerId = resolvedId;
+          if (cleanName && (!bucket.playerName || bucket.playerName === bucket.playerId)) {
+            bucket.playerName = cleanName;
+          }
+          if (normName && !bucket.normalizedName) bucket.normalizedName = normName;
+        }
+
+        const blockAcc = bucket.byBlockAcc.get(m.block_id) ?? createAcc();
+        bucket.byBlockAcc.set(m.block_id, blockAcc);
+
+        for (const acc of [bucket.overallAcc, blockAcc]) {
+          acc.appearances += 1;
+          if (entry.appearanceRole === 'sub_on') {
+            acc.subOns += 1;
+          } else {
+            acc.starts += 1;
+          }
+          acc.goals += entry.goals ?? 0;
+          acc.assists += entry.assists ?? 0;
+          acc.momCount += entry.isMom ? 1 : 0;
+          if (typeof entry.rating === 'number' && Number.isFinite(entry.rating)) {
+            acc.ratingSum += entry.rating;
+            acc.ratingCount += 1;
+            acc.bestRating =
+              acc.bestRating === null ? entry.rating : Math.max(acc.bestRating, entry.rating);
+          }
+        }
+      }
+    }
+
+    // Compute per-block leader maxima
+    const blockLeaders = new Map<
+      string,
+      { maxGoals: number; maxAssists: number; maxMom: number; maxAvgRating: number | null }
+    >();
+    for (const b of blockRows) {
+      let maxGoals = 0;
+      let maxAssists = 0;
+      let maxMom = 0;
+      let maxAvgRating: number | null = null;
+      for (const bucket of playerBuckets.values()) {
+        const acc = bucket.byBlockAcc.get(b.id);
+        if (!acc) continue;
+        const slice = finalizeSlice(acc);
+        maxGoals = Math.max(maxGoals, slice.goals);
+        maxAssists = Math.max(maxAssists, slice.assists);
+        maxMom = Math.max(maxMom, slice.momCount);
+        if (slice.avgRating !== null) {
+          maxAvgRating =
+            maxAvgRating === null ? slice.avgRating : Math.max(maxAvgRating, slice.avgRating);
+        }
+      }
+      blockLeaders.set(b.id, { maxGoals, maxAssists, maxMom, maxAvgRating });
+    }
+
+    // Compute all-time leader maxima across all experiments
+    let maxGoalsAll = 0;
+    let maxAssistsAll = 0;
+    let maxMomAll = 0;
+    let maxAvgRatingAll: number | null = null;
+    for (const bucket of playerBuckets.values()) {
+      const slice = finalizeSlice(bucket.overallAcc);
+      maxGoalsAll = Math.max(maxGoalsAll, slice.goals);
+      maxAssistsAll = Math.max(maxAssistsAll, slice.assists);
+      maxMomAll = Math.max(maxMomAll, slice.momCount);
+      if (slice.avgRating !== null) {
+        maxAvgRatingAll =
+          maxAvgRatingAll === null ? slice.avgRating : Math.max(maxAvgRatingAll, slice.avgRating);
+      }
+    }
+
+    const blocksMeta: PlayerBlockLeaderboardMeta[] = blockRows.map((b) => {
+      const leaders = blockLeaders.get(b.id)!;
+      return {
+        blockId: b.id,
+        blockName: b.name,
+        formationId: b.formation_id,
+        formationName: b.formation_name,
+        status: b.status,
+        matchesPlayed: blockMatchCounts.get(b.id) ?? 0,
+        createdAt: b.created_at,
+        maxGoals: leaders.maxGoals,
+        maxAssists: leaders.maxAssists,
+        maxMom: leaders.maxMom,
+        maxAvgRating: leaders.maxAvgRating,
+      };
+    });
+
+    const players: PlayerTelemetryRecord[] = Array.from(playerBuckets.values()).map((bucket) => {
+      const overallSlice = finalizeSlice(bucket.overallAcc);
+      const byBlock: Record<string, PlayerBlockStats> = {};
+
+      for (const [bId, acc] of bucket.byBlockAcc.entries()) {
+        const bRow = blockMap.get(bId);
+        const leaders = blockLeaders.get(bId);
+        if (!bRow || !leaders) continue;
+        const slice = finalizeSlice(acc);
+        byBlock[bId] = {
+          ...slice,
+          blockId: bId,
+          blockName: bRow.name,
+          formationName: bRow.formation_name,
+          status: bRow.status,
+          isTopGoalScorer: leaders.maxGoals > 0 && slice.goals === leaders.maxGoals,
+          isTopAssister: leaders.maxAssists > 0 && slice.assists === leaders.maxAssists,
+          isTopMom: leaders.maxMom > 0 && slice.momCount === leaders.maxMom,
+          isTopAvgRating:
+            leaders.maxAvgRating !== null &&
+            slice.avgRating !== null &&
+            slice.avgRating === leaders.maxAvgRating,
+        };
+      }
+
+      return {
+        playerKey: bucket.playerKey,
+        playerId: bucket.playerId,
+        playerName: bucket.playerName,
+        normalizedName: bucket.normalizedName,
+        overall: {
+          ...overallSlice,
+          isTopGoalScorer: maxGoalsAll > 0 && overallSlice.goals === maxGoalsAll,
+          isTopAssister: maxAssistsAll > 0 && overallSlice.assists === maxAssistsAll,
+          isTopMom: maxMomAll > 0 && overallSlice.momCount === maxMomAll,
+          isTopAvgRating:
+            maxAvgRatingAll !== null &&
+            overallSlice.avgRating !== null &&
+            overallSlice.avgRating === maxAvgRatingAll,
+        },
+        byBlock,
+      };
+    });
+
+    players.sort(
+      (a, b) =>
+        b.overall.goals - a.overall.goals ||
+        (b.overall.avgRating ?? 0) - (a.overall.avgRating ?? 0) ||
+        b.overall.appearances - a.overall.appearances
+    );
+
+    return {
+      experimentCount: blockRows.length,
+      totalMatchesAnalyzed: matchRows.length,
+      overallLeaders: {
+        maxGoals: maxGoalsAll,
+        maxAssists: maxAssistsAll,
+        maxMom: maxMomAll,
+        maxAvgRating: maxAvgRatingAll,
+      },
+      blocksMeta,
+      players,
+    };
   }
 }

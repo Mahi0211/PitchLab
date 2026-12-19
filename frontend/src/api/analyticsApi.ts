@@ -1,9 +1,17 @@
 import type {
   AiPromptProfile,
   CompareBlocksResponse,
+  PlayerTelemetryResponse,
   TacticalMemoryQueryResult,
 } from '../types/formation';
 import { requestJson } from './http';
+
+export async function fetchPlayerTelemetry(): Promise<PlayerTelemetryResponse> {
+  const data = await requestJson<{ telemetry: PlayerTelemetryResponse }>(
+    '/analytics/player-telemetry'
+  );
+  return data.telemetry;
+}
 
 export async function fetchBlockComparison(
   blockA: string,

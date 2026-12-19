@@ -292,9 +292,16 @@ export function MatchInspectorDrawer({
                         className="rounded-lg bg-[#101714] border border-dark-outline-variant px-3 py-2 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <span className="block font-headline text-[12px] font-semibold text-white truncate">
-                            {pr.playerName || `Slot #${pr.slotId}`}
-                          </span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="block font-headline text-[12px] font-semibold text-white truncate">
+                              {pr.playerName || `Slot #${pr.slotId}`}
+                            </span>
+                            {pr.isMom && (
+                              <span className="px-1.5 py-0.2 rounded-full bg-amber-400/20 border border-amber-400/70 font-mono text-[9px] font-bold text-amber-300 shrink-0">
+                                ★ MOM
+                              </span>
+                            )}
+                          </div>
                           <span className="font-mono text-[10px] text-dark-on-surface-variant">
                             {pr.code}
                             {pr.appearanceRole === 'sub_on' ? ' · Sub' : ''}
