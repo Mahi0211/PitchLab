@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   deleteMatchBlock,
   deleteMatchInBlock,
@@ -12,17 +13,21 @@ import type {
   MatchLogInput,
   MatchLogRecord,
 } from '../types/formation';
+import {
+  buildExperimentsUrl,
+  cloneSearchParams,
+  type ExperimentSubTab,
+} from '../utils/routing';
 import { ClubReportPanel } from './experiments/ClubReportPanel';
 import { MatchInspectorDrawer } from './experiments/MatchInspectorDrawer';
 import { PostMatchModal } from './experiments/PostMatchModal';
 import { ScreenshotWorkbench } from './experiments/ScreenshotWorkbench';
 import { SquadSummaryStrip } from './SquadSummaryStrip';
 
-type ExperimentSubTab = 'matches' | 'screenshots' | 'report' | 'tactics';
-
 interface ExperimentsViewProps {
   blocks: MatchBlockListItem[];
-  requestedBlockId?: string | null;
+  routeBlockId?: string | null;
+  routeSubTab?: ExperimentSubTab;
   onOpenStartModal: () => void;
   onGoToLab: () => void;
   onBlockUpdated: (block: MatchBlockDetail) => void;
@@ -43,7 +48,8 @@ function groupZoneCounts(zoneIds: number[]): string {
 
 export function ExperimentsView({
   blocks,
-  requestedBlockId,
+  routeBlockId,
+  routeSubTab = 'matches',
   onOpenStartModal,
   onGoToLab,
   onBlockUpdated,
@@ -51,34 +57,27 @@ export function ExperimentsView({
   onCloneLinkedFormation,
   onNotify,
 }: ExperimentsViewProps) {
-  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(blocks[0]?.id ?? null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const selectedBlockId = routeBlockId ?? blocks[0]?.id ?? null;
+  const subTab: ExperimentSubTab = routeSubTab;
+
   const [detail, setDetail] = useState<MatchBlockDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [subTab, setSubTab] = useState<ExperimentSubTab>('matches');
   const [expandedMatchIds, setExpandedMatchIds] = useState<Set<string>>(new Set());
-  const [drawerMatchId, setDrawerMatchId] = useState<string | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isLogModalOpen, setIsLogModalOpen] = useState(false);
-  const [editingMatch, setEditingMatch] = useState<MatchLogRecord | null>(null);
-  const [modalInitialTab, setModalInitialTab] = useState<'stats' | 'players' | 'goals' | 'notes'>(
-    'stats'
-  );
   const [submittingMatch, setSubmittingMatch] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
 
+  // Sync /experiments -> /experiments/:firstId/:subTab cleanly when blocks load
   useEffect(() => {
-    if (requestedBlockId && blocks.some((b) => b.id === requestedBlockId)) {
-      setSelectedBlockId(requestedBlockId);
+    if (!routeBlockId && blocks.length > 0) {
+      navigate(buildExperimentsUrl(blocks[0].id, subTab, searchParams), { replace: true });
+    } else if (routeBlockId && blocks.length > 0 && !blocks.some((b) => b.id === routeBlockId)) {
+      navigate(buildExperimentsUrl(blocks[0].id, subTab, searchParams), { replace: true });
     }
-  }, [requestedBlockId, blocks]);
-
-  useEffect(() => {
-    if (!selectedBlockId && blocks.length > 0) {
-      setSelectedBlockId(blocks[0].id);
-    } else if (selectedBlockId && !blocks.some((b) => b.id === selectedBlockId)) {
-      setSelectedBlockId(blocks[0]?.id ?? null);
-    }
-  }, [blocks, selectedBlockId]);
+  }, [blocks, navigate, routeBlockId, searchParams, subTab]);
 
   useEffect(() => {
     if (!selectedBlockId) {
@@ -93,7 +92,6 @@ export function ExperimentsView({
         setDetail(res);
         const firstId = res.matches[0]?.id;
         setExpandedMatchIds(firstId ? new Set([firstId]) : new Set());
-        setDrawerMatchId(firstId ?? null);
       })
       .catch(() => {
         if (active) setDetail(null);
@@ -106,26 +104,103 @@ export function ExperimentsView({
     };
   }, [selectedBlockId]);
 
+  const modalParam = searchParams.get('modal');
+  const urlMatchId = searchParams.get('matchId');
+  const rawMatchTab = searchParams.get('matchTab');
+  const modalInitialTab: 'stats' | 'players' | 'goals' | 'notes' =
+    rawMatchTab === 'players' || rawMatchTab === 'goals' || rawMatchTab === 'notes'
+      ? rawMatchTab
+      : 'stats';
+  const isLogModalOpen = modalParam === 'log-match' || modalParam === 'edit-match';
+  const editingMatch =
+    modalParam === 'edit-match' && detail
+      ? detail.matches.find((m) => m.id === urlMatchId) ?? null
+      : null;
+
+  const isDrawerOpen = searchParams.get('drawer') === 'match';
+  const drawerMatchId = urlMatchId ?? detail?.matches[0]?.id ?? null;
+
   const syncBlock = (next: MatchBlockDetail) => {
     setDetail(next);
     onBlockUpdated(next);
   };
 
+  const setSubTab = (nextSubTab: ExperimentSubTab) => {
+    const clean = cloneSearchParams(searchParams, {
+      drawer: null,
+      modal: null,
+      matchId: null,
+      matchTab: null,
+    });
+    navigate(buildExperimentsUrl(selectedBlockId, nextSubTab, clean));
+  };
+
+  const openMatchDrawer = (matchId?: string | null) => {
+    const targetId = matchId ?? detail?.matches[0]?.id ?? null;
+    const next = cloneSearchParams(searchParams, {
+      drawer: 'match',
+      matchId: targetId,
+    });
+    navigate(
+      { pathname: location.pathname, search: next.toString() },
+      { state: { isOverlay: 'drawer:match' } }
+    );
+  };
+
+  const closeMatchDrawer = () => {
+    const usr = location.state as { isOverlay?: string } | null;
+    if (usr?.isOverlay === 'drawer:match' && location.key !== 'default') {
+      navigate(-1);
+      return;
+    }
+    setSearchParams(
+      cloneSearchParams(searchParams, { drawer: null, matchId: null }),
+      { replace: true }
+    );
+  };
+
   const openNewMatchModal = () => {
-    setEditingMatch(null);
-    setModalInitialTab('stats');
     setMatchError(null);
-    setIsLogModalOpen(true);
+    const next = cloneSearchParams(searchParams, {
+      drawer: null,
+      modal: 'log-match',
+      matchId: null,
+      matchTab: 'stats',
+    });
+    navigate(
+      { pathname: location.pathname, search: next.toString() },
+      { state: { isOverlay: 'modal:match' } }
+    );
   };
 
   const openEditMatchModal = (
     match: MatchLogRecord,
     focusTab: 'stats' | 'players' | 'goals' | 'notes' = 'stats'
   ) => {
-    setEditingMatch(match);
-    setModalInitialTab(focusTab);
     setMatchError(null);
-    setIsLogModalOpen(true);
+    const next = cloneSearchParams(searchParams, {
+      drawer: null,
+      modal: 'edit-match',
+      matchId: match.id,
+      matchTab: focusTab,
+    });
+    navigate(
+      { pathname: location.pathname, search: next.toString() },
+      { state: { isOverlay: 'modal:match' } }
+    );
+  };
+
+  const closeMatchModal = () => {
+    setMatchError(null);
+    const usr = location.state as { isOverlay?: string } | null;
+    if (usr?.isOverlay === 'modal:match' && location.key !== 'default') {
+      navigate(-1);
+      return;
+    }
+    setSearchParams(
+      cloneSearchParams(searchParams, { modal: null, matchId: null, matchTab: null }),
+      { replace: true }
+    );
   };
 
   const toggleMatchExpand = (matchId: string) => {
@@ -145,23 +220,22 @@ export function ExperimentsView({
       if (editingMatch) {
         const res = await updateMatchInBlock(detail.id, editingMatch.id, payload);
         syncBlock(res.block);
-        setIsLogModalOpen(false);
-        setEditingMatch(null);
+        closeMatchModal();
         onNotify(`Updated Match #${res.match.matchNumber} vs ${res.match.opponent}`);
       } else {
         const res = await logMatchInBlock(detail.id, payload);
         syncBlock(res.block);
         setExpandedMatchIds((prev) => new Set(prev).add(res.match.id));
-        setDrawerMatchId(res.match.id);
-        setIsLogModalOpen(false);
+        if (res.blockCompleted) {
+          navigate(buildExperimentsUrl(detail.id, 'report'), { replace: true });
+        } else {
+          closeMatchModal();
+        }
         onNotify(
           res.blockCompleted
             ? `10/10 Matches Complete! Club Tactical Report unlocked for "${detail.name}".`
             : `Logged Match #${res.match.matchNumber} vs ${res.match.opponent}`
         );
-        if (res.blockCompleted) {
-          setSubTab('report');
-        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to save match log';
@@ -261,7 +335,7 @@ export function ExperimentsView({
               <button
                 key={block.id}
                 type="button"
-                onClick={() => setSelectedBlockId(block.id)}
+                onClick={() => navigate(buildExperimentsUrl(block.id, subTab))}
                 className={`text-left rounded-lg p-3.5 border transition-all duration-150 flex flex-col gap-1.5 ${isSelected
                     ? 'liquid-glass-emerald'
                     : 'liquid-glass hover:border-white/20'
@@ -365,7 +439,7 @@ export function ExperimentsView({
 
                 <button
                   type="button"
-                  onClick={() => setIsDrawerOpen(true)}
+                  onClick={() => openMatchDrawer(drawerMatchId)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
                 >
                   <span
@@ -480,9 +554,8 @@ export function ExperimentsView({
                       disabled={!match && !isNextEmpty}
                       onClick={() => {
                         if (match) {
-                          setDrawerMatchId(match.id);
                           setExpandedMatchIds((prev) => new Set(prev).add(match.id));
-                          setIsDrawerOpen(true);
+                          openMatchDrawer(match.id);
                         } else if (isNextEmpty) {
                           openNewMatchModal();
                         }
@@ -739,10 +812,7 @@ export function ExperimentsView({
                                 <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setDrawerMatchId(m.id);
-                                      setIsDrawerOpen(true);
-                                    }}
+                                    onClick={() => openMatchDrawer(m.id)}
                                     className="px-2 py-0.5 rounded bg-[#0A0E0C] border border-dark-outline-variant hover:border-dark-primary/50 text-dark-on-surface-variant hover:text-white transition-colors"
                                   >
                                     {m.playerRatings.length} players logged
@@ -926,8 +996,12 @@ export function ExperimentsView({
               blockName={detail.name}
               match={activeDrawerMatch}
               allMatches={detail.matches}
-              onClose={() => setIsDrawerOpen(false)}
-              onSelectMatch={(matchId) => setDrawerMatchId(matchId)}
+              onClose={closeMatchDrawer}
+              onSelectMatch={(matchId) =>
+                setSearchParams(
+                  cloneSearchParams(searchParams, { drawer: 'match', matchId })
+                )
+              }
               onEditMatch={(m, tab) => openEditMatchModal(m, tab)}
               onDeleteMatch={(matchId, num) => void handleDeleteMatch(matchId, num)}
             />
@@ -939,11 +1013,7 @@ export function ExperimentsView({
               initialTab={modalInitialTab}
               submitting={submittingMatch}
               errorMessage={matchError}
-              onClose={() => {
-                setIsLogModalOpen(false);
-                setEditingMatch(null);
-                setMatchError(null);
-              }}
+              onClose={closeMatchModal}
               onSubmitMatch={handleSaveMatch}
             />
           </>

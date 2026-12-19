@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { queryTacticalMemoryApi } from '../api/analyticsApi';
 import type { TacticalMemoryQueryResult } from '../types/formation';
+import { cloneSearchParams } from '../utils/routing';
 
 interface TacticalMemoryViewProps {
   experimentCount: number;
@@ -26,14 +28,21 @@ export function TacticalMemoryView({
   savedFormationCount,
   onGoToLab,
 }: TacticalMemoryViewProps) {
-  const [question, setQuestion] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [question, setQuestion] = useState(() => searchParams.get('q') ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<MemoryExchange[]>([]);
 
+  useEffect(() => {
+    const urlQ = searchParams.get('q') ?? '';
+    if (urlQ) setQuestion(urlQ);
+  }, [searchParams]);
+
   const askQuestion = async (rawQuestion: string) => {
     const clean = rawQuestion.trim();
     if (!clean) return;
+    setSearchParams(cloneSearchParams(searchParams, { q: clean }));
     setLoading(true);
     setError(null);
     try {

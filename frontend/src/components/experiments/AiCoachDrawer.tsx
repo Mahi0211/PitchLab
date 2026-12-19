@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   askBlockAiCoach,
   deleteCoachSession,
@@ -20,6 +21,7 @@ import type {
   CoachChatSessionSummary,
   MatchBlockDetail,
 } from '../../types/formation';
+import { cloneSearchParams } from '../../utils/routing';
 import { MarkdownReportRenderer } from './MarkdownReportRenderer';
 
 interface AiCoachDrawerProps {
@@ -193,8 +195,11 @@ function saveLocalCache(blockId: string, cache: LocalCoachCache) {
 
 export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
   const analysis = block.latestAnalysis;
-  const [isOpen, setIsOpen] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isOpen = searchParams.get('coach') === 'open';
+  const showHistory = isOpen && searchParams.get('coachView') === 'history';
+  const routeCoachSession = searchParams.get('coachSession');
+
   const [sessions, setSessions] = useState<CoachChatSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<CoachChatMessage[]>([]);
@@ -216,16 +221,24 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
   // Sync sessions from DB (and hydrate from localStorage fallback on block switch)
   useEffect(() => {
     let active = true;
+    const requestedSessionId = searchParams.get('coachSession');
     const local = loadLocalCache(block.id);
+    const preferredId =
+      requestedSessionId && requestedSessionId !== 'new'
+        ? requestedSessionId
+        : requestedSessionId === 'new'
+          ? null
+          : local.activeSessionId;
     const localPreferred =
-      (local.activeSessionId
-        ? local.sessions.find((s) => s.id === local.activeSessionId)
-        : local.sessions[0]) ?? null;
+      requestedSessionId === 'new'
+        ? null
+        : (preferredId
+            ? local.sessions.find((s) => s.id === preferredId)
+            : local.sessions[0]) ?? null;
 
     setSessions(local.sessions);
     setActiveSessionId(localPreferred?.id ?? null);
     setMessages(localPreferred?.messages ?? []);
-    setShowHistory(false);
     setStarterPrompts(buildClientStarterPrompts(block));
     setPendingAttachments([]);
     setErrorMsg(null);
@@ -238,10 +251,13 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
         if (!active) return;
         if (res.sessions.length > 0) {
           setSessions(res.sessions);
+          const urlSession = searchParams.get('coachSession');
+          if (urlSession === 'new') return;
+          const targetId =
+            urlSession && urlSession !== 'new' ? urlSession : local.activeSessionId;
           const targetSummary =
-            (local.activeSessionId
-              ? res.sessions.find((s) => s.id === local.activeSessionId)
-              : null) ?? res.sessions[0];
+            (targetId ? res.sessions.find((s) => s.id === targetId) : null) ??
+            res.sessions[0];
 
           if (res.latestSession && res.latestSession.id === targetSummary?.id) {
             setActiveSessionId(res.latestSession.id);
@@ -296,6 +312,40 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     ];
     saveLocalCache(block.id, { activeSessionId, sessions: nextLocal });
   }, [activeSessionId, block.id, messages, sessions]);
+
+  // Sync thread selection when URL coachSession changes (Back/Forward or deep link)
+  useEffect(() => {
+    if (!routeCoachSession) return;
+    if (routeCoachSession === 'new') {
+      setActiveSessionId(null);
+      setMessages([]);
+      return;
+    }
+    if (routeCoachSession === activeSessionId) return;
+
+    const local = loadLocalCache(block.id);
+    const localMatch = local.sessions.find((s) => s.id === routeCoachSession);
+    if (localMatch) {
+      setActiveSessionId(localMatch.id);
+      setMessages(localMatch.messages);
+      return;
+    }
+
+    let active = true;
+    void fetchCoachSession(block.id, routeCoachSession)
+      .then((full) => {
+        if (!active) return;
+        setActiveSessionId(full.id);
+        setMessages(full.messages);
+      })
+      .catch(() => {
+        // Leave existing thread untouched if session id is invalid
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeCoachSession, block.id]);
 
   useEffect(() => {
     if (!isOpen || showHistory) return;
@@ -445,7 +495,14 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     }
 
     setMessages((prev) => [...prev, userMsg]);
-    setShowHistory(false);
+    setSearchParams(
+      cloneSearchParams(searchParams, {
+        coach: 'open',
+        coachView: null,
+        coachSession: activeSessionId ?? 'new',
+      }),
+      { replace: true }
+    );
     if (!explicitPrompt) {
       setDraft('');
       setPendingAttachments([]);
@@ -467,6 +524,14 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
         setMessages(response.session.messages);
         const { messages: _msgs, ...summaryOnly } = response.session;
         setSessions((prev) => [summaryOnly, ...prev.filter((s) => s.id !== summaryOnly.id)]);
+        setSearchParams(
+          cloneSearchParams(searchParams, {
+            coach: 'open',
+            coachView: null,
+            coachSession: response.session.id,
+          }),
+          { replace: true }
+        );
       } else {
         const coachMsg: CoachChatMessage = {
           id: `coach-${Date.now()}`,
@@ -493,15 +558,51 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     }
   };
 
+  const setHistoryView = (open: boolean) => {
+    setSearchParams(
+      cloneSearchParams(searchParams, {
+        coach: 'open',
+        coachView: open ? 'history' : null,
+        coachSession: activeSessionId ?? 'new',
+      })
+    );
+  };
+
+  const handleOpenDrawer = () => {
+    setSearchParams(
+      cloneSearchParams(searchParams, {
+        coach: 'open',
+        coachView: null,
+        coachSession: activeSessionId ?? null,
+      })
+    );
+  };
+
+  const handleCloseDrawer = () => {
+    setSearchParams(
+      cloneSearchParams(searchParams, {
+        coach: null,
+        coachView: null,
+        coachSession: null,
+      })
+    );
+  };
+
   const handleNewConversation = () => {
     setActiveSessionId(null);
     setMessages([]);
     setPendingAttachments([]);
     setErrorMsg(null);
-    setShowHistory(false);
     setStarterPrompts(buildClientStarterPrompts(block));
     const local = loadLocalCache(block.id);
     saveLocalCache(block.id, { activeSessionId: null, sessions: local.sessions });
+    setSearchParams(
+      cloneSearchParams(searchParams, {
+        coach: 'open',
+        coachView: null,
+        coachSession: 'new',
+      })
+    );
     inputRef.current?.focus();
   };
 
@@ -512,20 +613,32 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
       const full = await fetchCoachSession(block.id, summary.id);
       setActiveSessionId(full.id);
       setMessages(full.messages);
-      setShowHistory(false);
       const local = loadLocalCache(block.id);
       saveLocalCache(block.id, {
         activeSessionId: full.id,
         sessions: [full, ...local.sessions.filter((s) => s.id !== full.id)],
       });
+      setSearchParams(
+        cloneSearchParams(searchParams, {
+          coach: 'open',
+          coachView: null,
+          coachSession: full.id,
+        })
+      );
     } catch {
       const local = loadLocalCache(block.id);
       const localMatch = local.sessions.find((s) => s.id === summary.id);
       if (localMatch) {
         setActiveSessionId(localMatch.id);
         setMessages(localMatch.messages);
-        setShowHistory(false);
         saveLocalCache(block.id, { activeSessionId: localMatch.id, sessions: local.sessions });
+        setSearchParams(
+          cloneSearchParams(searchParams, {
+            coach: 'open',
+            coachView: null,
+            coachSession: localMatch.id,
+          })
+        );
       } else {
         onNotify?.('Unable to load selected chat session');
       }
@@ -552,6 +665,14 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
         activeSessionId: nextActive?.id ?? null,
         sessions: remainingLocal,
       });
+      if (isOpen) {
+        setSearchParams(
+          cloneSearchParams(searchParams, {
+            coachSession: nextActive?.id ?? null,
+          }),
+          { replace: true }
+        );
+      }
     } else {
       saveLocalCache(block.id, {
         activeSessionId: local.activeSessionId,
@@ -580,7 +701,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
 
           <button
             type="button"
-            onClick={() => setIsOpen(true)}
+            onClick={handleOpenDrawer}
             aria-label="Ask Your AI Coach"
             title="Ask Your AI Coach"
             className="relative w-[60px] h-[60px] rounded-full flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary transition-transform duration-200 hover:scale-105 active:scale-95"
@@ -680,7 +801,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowHistory((prev) => !prev)}
+              onClick={() => setHistoryView(!showHistory)}
               title="Browse and resume previous AI Coach chats"
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border font-label text-[11px] font-semibold transition-all ${
                 showHistory
@@ -719,7 +840,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
 
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={handleCloseDrawer}
               aria-label="Close AI Coach"
               title="Minimize AI Coach"
               className="w-8 h-8 rounded-full liquid-glass-well border border-white/15 text-dark-on-surface-variant hover:text-white inline-flex items-center justify-center transition-colors"
@@ -770,7 +891,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setShowHistory(false)}
+                  onClick={() => setHistoryView(false)}
                   className="mt-1 px-3.5 py-1.5 rounded-full liquid-glass-emerald text-dark-primary font-label text-[11px] font-bold"
                 >
                   Back to Chat
@@ -851,7 +972,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
                 {sessions.length > 1 && (
                   <button
                     type="button"
-                    onClick={() => setShowHistory(true)}
+                    onClick={() => setHistoryView(true)}
                     className="font-mono text-[10px] font-semibold text-dark-primary hover:underline shrink-0"
                   >
                     Switch ({sessions.length})
@@ -876,7 +997,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
                 {sessions.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setShowHistory(true)}
+                    onClick={() => setHistoryView(true)}
                     className="w-full px-3 py-2 rounded-lg liquid-glass-emerald border text-left flex items-center justify-between gap-2"
                   >
                     <span className="font-headline text-[12px] font-semibold text-dark-primary">

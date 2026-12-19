@@ -1,10 +1,11 @@
+import { Link } from 'react-router-dom';
 import type { FormationMap, WorkspaceTab } from '../types/formation';
+import { buildCompareUrl, buildLabUrl } from '../utils/routing';
 
 export type CompareMode = 'experiments' | 'formations';
 
 interface HeaderBarProps {
   activeTab: WorkspaceTab;
-  onChangeTab: (tab: WorkspaceTab) => void;
   experimentCount: number;
   currentFormationKey: string;
   activeFormationVersion?: number;
@@ -13,7 +14,6 @@ interface HeaderBarProps {
   customFormations: FormationMap;
   isCustomSelected: boolean;
   compareMode: CompareMode;
-  onChangeCompareMode: (mode: CompareMode) => void;
   onSelectFormation: (key: string) => void;
   onResetPitch: () => void;
   onOpenSaveModal: () => void;
@@ -31,7 +31,6 @@ const PRIMARY_TABS: readonly { id: WorkspaceTab; label: string; icon: string }[]
 
 export function HeaderBar({
   activeTab,
-  onChangeTab,
   experimentCount,
   currentFormationKey,
   activeFormationVersion,
@@ -40,7 +39,6 @@ export function HeaderBar({
   customFormations,
   isCustomSelected,
   compareMode,
-  onChangeCompareMode,
   onSelectFormation,
   onResetPitch,
   onOpenSaveModal,
@@ -51,6 +49,13 @@ export function HeaderBar({
 }: HeaderBarProps) {
   const customKeys = Object.keys(customFormations);
 
+  const getTabTo = (tabId: WorkspaceTab): string => {
+    if (tabId === 'lab') return buildLabUrl(currentFormationKey);
+    if (tabId === 'experiments') return '/experiments';
+    if (tabId === 'analytics') return buildCompareUrl(compareMode);
+    return '/memory';
+  };
+
   return (
     <div className="z-20 sticky top-0">
       {/* Primary Liquid Glass Navigation Row */}
@@ -58,8 +63,8 @@ export function HeaderBar({
         <div className="w-full flex flex-wrap items-center justify-between gap-gutter-md">
           {/* Left: Brand + Primary Pill Track */}
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg liquid-glass-emerald flex items-center justify-center shrink-0">
+            <Link to={buildLabUrl(currentFormationKey)} className="flex items-center gap-2.5 group">
+              <div className="w-8 h-8 rounded-lg liquid-glass-emerald flex items-center justify-center shrink-0 group-hover:brightness-110 transition-all">
                 <span
                   className="material-symbols-outlined text-dark-primary text-[19px]"
                   aria-hidden="true"
@@ -75,7 +80,7 @@ export function HeaderBar({
                   Tactical Intel 2.0
                 </span>
               </div>
-            </div>
+            </Link>
 
             <nav
               aria-label="PitchLab workspace sections"
@@ -84,11 +89,10 @@ export function HeaderBar({
               {PRIMARY_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
-                  <button
+                  <Link
                     key={tab.id}
-                    type="button"
+                    to={getTabTo(tab.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    onClick={() => onChangeTab(tab.id)}
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-label text-[12px] transition-all duration-150 ${
                       isActive
                         ? 'liquid-pill-active font-bold'
@@ -115,7 +119,7 @@ export function HeaderBar({
                         {experimentCount}
                       </span>
                     )}
-                  </button>
+                  </Link>
                 );
               })}
             </nav>
@@ -140,9 +144,8 @@ export function HeaderBar({
               </kbd>
             </button>
 
-            <button
-              type="button"
-              onClick={() => onChangeTab('memory')}
+            <Link
+              to="/memory"
               aria-label="Tactical Memory"
               aria-current={activeTab === 'memory' ? 'page' : undefined}
               title="AI Tactical Memory"
@@ -155,7 +158,7 @@ export function HeaderBar({
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 hourglass_top
               </span>
-            </button>
+            </Link>
 
             {activeTab === 'lab' && (
               <>
@@ -199,9 +202,8 @@ export function HeaderBar({
 
             {activeTab === 'analytics' && (
               <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => onChangeCompareMode('experiments')}
+                <Link
+                  to={buildCompareUrl('experiments')}
                   className={`px-3 py-1 rounded-full font-label text-[12px] transition-all ${
                     compareMode === 'experiments'
                       ? 'liquid-pill-active font-bold'
@@ -209,10 +211,9 @@ export function HeaderBar({
                   }`}
                 >
                   Compare 2 Experiments
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeCompareMode('formations')}
+                </Link>
+                <Link
+                  to={buildCompareUrl('formations')}
                   className={`px-3 py-1 rounded-full font-label text-[12px] transition-all ${
                     compareMode === 'formations'
                       ? 'liquid-pill-active font-bold'
@@ -220,7 +221,7 @@ export function HeaderBar({
                   }`}
                 >
                   Formation Version Diff
-                </button>
+                </Link>
               </div>
             )}
           </div>

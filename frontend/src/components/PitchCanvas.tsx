@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getZoneAtCoords } from '../data/zones';
+import { cloneSearchParams } from '../utils/routing';
 import type { PlayerSlot } from '../types/formation';
 import { PitchZonesOverlay } from './PitchZonesOverlay';
 import { PlayerNode } from './PlayerNode';
@@ -62,7 +64,12 @@ export function PitchCanvas({
   onRequestAssignPlayer,
 }: PitchCanvasProps) {
   const pitchRef = useRef<HTMLDivElement>(null);
-  const [nodeStyle, setNodeStyle] = useState<PitchNodeStyle>('rings');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const nodeStyle: PitchNodeStyle =
+    searchParams.get('nodes') === 'photos' ? 'photos' : 'rings';
+  const setNodeStyle = (nextStyle: PitchNodeStyle) => {
+    setSearchParams(cloneSearchParams(searchParams, { nodes: nextStyle }));
+  };
 
   const draggedRawPlayer =
     draggingPlayerId !== null

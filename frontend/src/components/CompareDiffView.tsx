@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchBlockComparison } from '../api/analyticsApi';
 import { fetchFormationDiff } from '../api/formationsApi';
 import type {
@@ -7,6 +8,7 @@ import type {
   FormationMap,
   MatchBlockListItem,
 } from '../types/formation';
+import { cloneSearchParams } from '../utils/routing';
 import { TacticalCharts } from './analytics/TacticalCharts';
 import { ZoneAnalysisDrawer } from './analytics/ZoneAnalysisDrawer';
 import type { CompareMode } from './HeaderBar';
@@ -38,29 +40,67 @@ export function CompareDiffView({
   customFormations,
   onGoToLab,
 }: CompareDiffViewProps) {
-  // Experiment Comparison state
-  const [blockA, setBlockA] = useState<string>(blocks[1]?.id ?? blocks[0]?.id ?? '');
-  const [blockB, setBlockB] = useState<string>(blocks[0]?.id ?? '');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Experiment Comparison state (synced with ?a=...&b=...)
+  const urlA = searchParams.get('a');
+  const urlB = searchParams.get('b');
+  const blockA =
+    urlA && blocks.some((b) => b.id === urlA) ? urlA : blocks[1]?.id ?? blocks[0]?.id ?? '';
+  const blockB =
+    urlB && blocks.some((b) => b.id === urlB) ? urlB : blocks[0]?.id ?? '';
+
   const [comparison, setComparison] = useState<CompareBlocksResponse | null>(null);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [loadingCompare, setLoadingCompare] = useState(false);
 
-  // Zone Drawer state
-  const [selectedZoneId, setSelectedZoneId] = useState<number>(14);
-  const [isZoneDrawerOpen, setIsZoneDrawerOpen] = useState(false);
+  // Zone Drawer state (synced with ?drawer=zone&zone=14)
+  const rawZone = Number(searchParams.get('zone'));
+  const selectedZoneId =
+    Number.isFinite(rawZone) && rawZone >= 1 && rawZone <= 20 ? rawZone : 14;
+  const isZoneDrawerOpen = searchParams.get('drawer') === 'zone';
 
-  // Formation Version Diff state
+  // Formation Version Diff state (synced with ?from=...&to=...)
   const keys = Object.keys(customFormations);
-  const [fromId, setFromId] = useState<string>(keys[1] ?? keys[0] ?? '');
-  const [toId, setToId] = useState<string>(keys[0] ?? '');
+  const urlFrom = searchParams.get('from');
+  const urlTo = searchParams.get('to');
+  const fromId = urlFrom && customFormations[urlFrom] ? urlFrom : keys[1] ?? keys[0] ?? '';
+  const toId = urlTo && customFormations[urlTo] ? urlTo : keys[0] ?? '';
+
   const [diff, setDiff] = useState<FormationDiffSummary | null>(null);
   const [diffError, setDiffError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (blocks.length < 2) return;
-    if (!blockA || !blocks.some((b) => b.id === blockA)) setBlockA(blocks[1].id);
-    if (!blockB || !blocks.some((b) => b.id === blockB)) setBlockB(blocks[0].id);
-  }, [blockA, blockB, blocks]);
+  const setBlockA = (id: string) => {
+    setSearchParams(cloneSearchParams(searchParams, { a: id }));
+  };
+  const setBlockB = (id: string) => {
+    setSearchParams(cloneSearchParams(searchParams, { b: id }));
+  };
+  const setFromId = (id: string) => {
+    setSearchParams(cloneSearchParams(searchParams, { from: id }));
+  };
+  const setToId = (id: string) => {
+    setSearchParams(cloneSearchParams(searchParams, { to: id }));
+  };
+  const openZoneDrawer = (zId: number) => {
+    const next = cloneSearchParams(searchParams, { drawer: 'zone', zone: String(zId) });
+    navigate(
+      { pathname: location.pathname, search: next.toString() },
+      { state: { isOverlay: 'drawer:zone' } }
+    );
+  };
+  const closeZoneDrawer = () => {
+    const usr = location.state as { isOverlay?: string } | null;
+    if (usr?.isOverlay === 'drawer:zone' && location.key !== 'default') {
+      navigate(-1);
+      return;
+    }
+    setSearchParams(cloneSearchParams(searchParams, { drawer: null, zone: null }), {
+      replace: true,
+    });
+  };
 
   useEffect(() => {
     if (mode !== 'experiments' || !blockA || !blockB || blockA === blockB) {
@@ -87,12 +127,6 @@ export function CompareDiffView({
       active = false;
     };
   }, [blockA, blockB, mode]);
-
-  useEffect(() => {
-    if (keys.length < 2) return;
-    if (!fromId || !customFormations[fromId]) setFromId(keys[1]);
-    if (!toId || !customFormations[toId]) setToId(keys[0]);
-  }, [customFormations, fromId, keys, toId]);
 
   useEffect(() => {
     if (mode !== 'formations' || !fromId || !toId || fromId === toId) {
@@ -177,7 +211,7 @@ export function CompareDiffView({
           {mode === 'experiments' && comparison && (
             <button
               type="button"
-              onClick={() => setIsZoneDrawerOpen(true)}
+              onClick={() => openZoneDrawer(selectedZoneId)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
             >
               <span
@@ -328,10 +362,7 @@ export function CompareDiffView({
                   <TacticalCharts
                     data={comparison}
                     selectedZoneId={isZoneDrawerOpen ? selectedZoneId : undefined}
-                    onSelectZone={(zId) => {
-                      setSelectedZoneId(zId);
-                      setIsZoneDrawerOpen(true);
-                    }}
+                    onSelectZone={openZoneDrawer}
                   />
 
                   {/* Bottom Two-Column Insight Cards */}
@@ -396,8 +427,12 @@ export function CompareDiffView({
                     labelA={comparison.blockA.name}
                     labelB={comparison.blockB.name}
                     zones={comparison.zoneHeatmapDiff}
-                    onSelectZone={setSelectedZoneId}
-                    onClose={() => setIsZoneDrawerOpen(false)}
+                    onSelectZone={(zId) =>
+                      setSearchParams(
+                        cloneSearchParams(searchParams, { drawer: 'zone', zone: String(zId) })
+                      )
+                    }
+                    onClose={closeZoneDrawer}
                   />
                 </div>
               )}

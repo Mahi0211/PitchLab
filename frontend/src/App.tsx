@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useMatch,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { createMatchBlock, fetchBlocks, syncBlockTactics } from './api/blocksApi';
 import {
   ApiError,
@@ -50,6 +59,16 @@ import type {
   ZonePositionOption,
 } from './types/formation';
 import { loadCustomFormations, persistCustomFormations } from './utils/storage';
+import {
+  buildCompareUrl,
+  buildExperimentsUrl,
+  buildLabUrl,
+  clearOverlayKeys,
+  cloneSearchParams,
+  getWorkspaceTabFromPath,
+  type CompareRouteMode,
+  type ExperimentSubTab,
+} from './utils/routing';
 import { normalizeTeamTactics } from './utils/tactics';
 
 function cloneBench(items?: readonly BenchPlayerSlot[]): BenchPlayerSlot[] {
@@ -85,7 +104,15 @@ function inferPositionCategory(code: string): { role: string; cat: PositionCateg
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('lab');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const labMatch = useMatch('/lab/:formationKey');
+  const expMatch = useMatch('/experiments/:blockId?/:subTab?');
+  const compareMatch = useMatch('/compare/:compareMode?');
+
+  const activeTab: WorkspaceTab = getWorkspaceTabFromPath(location.pathname);
+
   const [customFormations, setCustomFormations] = useState<FormationMap>(() =>
     loadCustomFormations()
   );
@@ -107,33 +134,84 @@ export function App() {
     Boolean(STANDARD_FORMATIONS[DEFAULT_FORMATION_KEY].fluidFormationEnabled)
   );
   const [fluidPhase, setFluidPhase] = useState<'attacking' | 'defending'>('attacking');
-  const [pickerTarget, setPickerTarget] = useState<
-    { kind: 'starter'; slotId: number } | { kind: 'bench'; benchSlot: number } | null
-  >(null);
   const [isDirty, setIsDirty] = useState(false);
   const [pendingPositionSave, setPendingPositionSave] = useState(false);
-  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
-  const [isStartExperimentModalOpen, setIsStartExperimentModalOpen] = useState(false);
-  const [isMergeExperimentModalOpen, setIsMergeExperimentModalOpen] = useState(false);
-  const [isSquadDrawerOpen, setIsSquadDrawerOpen] = useState(false);
-  const [isCommandSearchOpen, setIsCommandSearchOpen] = useState(false);
-  const [compareMode, setCompareMode] = useState<CompareMode>('experiments');
-  const [requestedExperimentBlockId, setRequestedExperimentBlockId] = useState<string | null>(null);
   const [mergingExperiment, setMergingExperiment] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
 
+  const compareMode: CompareMode =
+    compareMatch?.params.compareMode === 'formations'
+      ? 'formations'
+      : compareMatch?.params.compareMode === 'experiments'
+        ? 'experiments'
+        : blocks.length >= 2
+          ? 'experiments'
+          : 'formations';
+
+  const isCommandSearchOpen = searchParams.get('search') === '1';
+  const isSquadDrawerOpen = activeTab === 'lab' && searchParams.get('drawer') === 'squad';
+  const isSaveModalOpen = activeTab === 'lab' && searchParams.get('modal') === 'save';
+  const isStartExperimentModalOpen = searchParams.get('modal') === 'start-experiment';
+  const isMergeExperimentModalOpen =
+    activeTab === 'lab' && searchParams.get('modal') === 'merge-experiment';
+
+  const pickerTarget:
+    | { kind: 'starter'; slotId: number }
+    | { kind: 'bench'; benchSlot: number }
+    | null = useMemo(() => {
+    if (activeTab !== 'lab' || searchParams.get('modal') !== 'player-picker') {
+      return null;
+    }
+    const kind = searchParams.get('pickerKind');
+    const slotNum = Number(searchParams.get('pickerSlot'));
+    if (!Number.isFinite(slotNum) || slotNum < 1) return null;
+    if (kind === 'bench') return { kind: 'bench', benchSlot: slotNum };
+    if (kind === 'starter') return { kind: 'starter', slotId: slotNum };
+    return null;
+  }, [activeTab, searchParams]);
+
+  const openQueryOverlay = useCallback(
+    (updates: Record<string, string | null | undefined>, overlayTag: string) => {
+      const next = cloneSearchParams(searchParams, updates);
+      navigate(
+        { pathname: location.pathname, search: next.toString() },
+        { state: { isOverlay: overlayTag } }
+      );
+    },
+    [location.pathname, navigate, searchParams]
+  );
+
+  const closeQueryOverlay = useCallback(
+    (keysToDelete: string[], expectedTag?: string) => {
+      const usr = location.state as { isOverlay?: string } | null;
+      if (expectedTag && usr?.isOverlay === expectedTag && location.key !== 'default') {
+        navigate(-1);
+        return;
+      }
+      const updates: Record<string, null> = {};
+      for (const k of keysToDelete) updates[k] = null;
+      const next = cloneSearchParams(searchParams, updates);
+      setSearchParams(next, { replace: true });
+    },
+    [location.key, location.state, navigate, searchParams, setSearchParams]
+  );
+
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setIsCommandSearchOpen((prev) => !prev);
+        if (searchParams.get('search') === '1') {
+          closeQueryOverlay(['search'], 'search');
+        } else {
+          openQueryOverlay({ search: '1' }, 'search');
+        }
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, []);
+  }, [closeQueryOverlay, openQueryOverlay, searchParams]);
 
   useEffect(() => {
     let rafId = 0;
@@ -174,9 +252,6 @@ export function App() {
       .then((serverBlocks) => {
         if (!active) return;
         setBlocks(serverBlocks);
-        if (serverBlocks.length < 2) {
-          setCompareMode('formations');
-        }
       })
       .catch(() => {
         // Offline fallback: experiments list stays empty until backend is reachable.
@@ -243,9 +318,45 @@ export function App() {
       const target = players.find((p) => p.id === id);
       if (!target) return;
       setSelectedPlayerId(id);
+      if (activeTab === 'lab') {
+        setSearchParams(
+          cloneSearchParams(searchParams, { slot: String(id) }),
+          { replace: true }
+        );
+      }
     },
-    [players]
+    [activeTab, players, searchParams, setSearchParams]
   );
+
+  // Sync URL /lab/:formationKey & ?slot= & ?phase= when browser Back/Forward navigates
+  useEffect(() => {
+    if (activeTab !== 'lab') return;
+    const rawKey = labMatch?.params.formationKey
+      ? decodeURIComponent(labMatch.params.formationKey)
+      : '';
+    if (rawKey && rawKey !== currentFormationKey) {
+      const exists = Boolean(STANDARD_FORMATIONS[rawKey] ?? customFormations[rawKey]);
+      if (exists) {
+        loadFormation(rawKey);
+      }
+    }
+  }, [activeTab, currentFormationKey, customFormations, labMatch?.params.formationKey, loadFormation]);
+
+  useEffect(() => {
+    if (activeTab !== 'lab') return;
+    const urlSlot = Number(searchParams.get('slot'));
+    if (
+      Number.isFinite(urlSlot) &&
+      urlSlot !== selectedPlayerId &&
+      players.some((p) => p.id === urlSlot)
+    ) {
+      setSelectedPlayerId(urlSlot);
+    }
+    const urlPhase = searchParams.get('phase');
+    if ((urlPhase === 'attacking' || urlPhase === 'defending') && urlPhase !== fluidPhase) {
+      setFluidPhase(urlPhase);
+    }
+  }, [activeTab, fluidPhase, players, searchParams, selectedPlayerId]);
 
   const handleDragStart = useCallback((id: number) => {
     setDraggingPlayerId(id);
@@ -457,6 +568,13 @@ export function App() {
     return ids;
   }, [bench, players]);
 
+  const closePlayerPicker = useCallback(() => {
+    closeQueryOverlay(
+      ['modal', 'pickerKind', 'pickerSlot', 'pickerMode'],
+      'player-picker'
+    );
+  }, [closeQueryOverlay]);
+
   const handleAssignCatalogPlayer = useCallback(
     (catalogPlayer: PlayerCatalogRecord) => {
       if (!pickerTarget) return;
@@ -509,9 +627,29 @@ export function App() {
         showToast(`Added ${catalogPlayer.name} to Bench B${benchSlot}`);
       }
       setIsDirty(true);
-      setPickerTarget(null);
+      closePlayerPicker();
     },
-    [pickerTarget, showToast]
+    [closePlayerPicker, pickerTarget, showToast]
+  );
+
+  const openStarterPicker = useCallback(
+    (slotId: number) => {
+      openQueryOverlay(
+        { modal: 'player-picker', pickerKind: 'starter', pickerSlot: String(slotId) },
+        'player-picker'
+      );
+    },
+    [openQueryOverlay]
+  );
+
+  const openBenchPicker = useCallback(
+    (benchSlot: number) => {
+      openQueryOverlay(
+        { modal: 'player-picker', pickerKind: 'bench', pickerSlot: String(benchSlot) },
+        'player-picker'
+      );
+    },
+    [openQueryOverlay]
   );
 
   const handleClearPickerSlot = useCallback(() => {
@@ -528,8 +666,8 @@ export function App() {
       showToast(`Cleared Bench B${benchSlot}`);
     }
     setIsDirty(true);
-    setPickerTarget(null);
-  }, [pickerTarget, showToast]);
+    closePlayerPicker();
+  }, [closePlayerPicker, pickerTarget, showToast]);
 
   const handleSwapBenchWithSelectedStarter = useCallback(
     (benchSlot: number) => {
@@ -767,10 +905,10 @@ export function App() {
       persistCustomFormations(nextCustom);
       setCustomFormations(nextCustom);
       loadFormation(key, nextCustom);
-      setIsSaveModalOpen(false);
+      navigate(buildLabUrl(key), { replace: true });
       showToast(`Saved "${savedName}"`);
     },
-    [bench, customFormations, fluidEnabled, loadFormation, players, showToast, teamTactics]
+    [bench, customFormations, fluidEnabled, loadFormation, navigate, players, showToast, teamTactics]
   );
 
   const handleCloneTargetFormation = useCallback(
@@ -793,7 +931,7 @@ export function App() {
         persistCustomFormations(nextCustom);
         setCustomFormations(nextCustom);
         loadFormation(cloned.id, nextCustom);
-        setActiveTab('lab');
+        navigate(buildLabUrl(cloned.id));
         showToast(`Cloned "${cloned.name}" v${cloned.version} into Formation Lab`);
       } catch (err) {
         if (err instanceof ApiError) {
@@ -803,17 +941,17 @@ export function App() {
         showToast('Connect backend API to clone formation versions');
       }
     },
-    [customFormations, loadFormation, showToast]
+    [customFormations, loadFormation, navigate, showToast]
   );
 
   const handleCloneVersion = useCallback(async () => {
     if (!isCustomSelected) {
-      setIsSaveModalOpen(true);
+      openQueryOverlay({ modal: 'save' }, 'save');
       showToast('Save this formation before creating a new version');
       return;
     }
     await handleCloneTargetFormation(currentFormationKey);
-  }, [currentFormationKey, handleCloneTargetFormation, isCustomSelected, showToast]);
+  }, [currentFormationKey, handleCloneTargetFormation, isCustomSelected, openQueryOverlay, showToast]);
 
   const handleConfirmStartExperiment = useCallback(
     async ({ name, notes }: { name: string; notes: string }) => {
@@ -830,8 +968,7 @@ export function App() {
           teamTactics,
         });
         setBlocks((prev) => [created, ...prev]);
-        setIsStartExperimentModalOpen(false);
-        setActiveTab('experiments');
+        navigate(buildExperimentsUrl(created.id, 'matches'));
         showToast(`Started 10-match test "${created.name}"`);
       } catch (err) {
         if (err instanceof ApiError) {
@@ -847,6 +984,7 @@ export function App() {
       currentFormationKey,
       fluidEnabled,
       isCustomSelected,
+      navigate,
       players,
       showToast,
       teamTactics,
@@ -907,7 +1045,7 @@ export function App() {
               : b
           )
         );
-        setIsMergeExperimentModalOpen(false);
+        closeQueryOverlay(['modal'], 'merge-experiment');
         showToast(
           `Merged changes into "${updatedBlock.name}" for future matches — saved match results unchanged.`
         );
@@ -924,6 +1062,7 @@ export function App() {
     [
       activeFormationName,
       bench,
+      closeQueryOverlay,
       currentFormationKey,
       customFormations,
       fluidEnabled,
@@ -953,138 +1092,194 @@ export function App() {
     persistCustomFormations(rest);
     setCustomFormations(rest);
     loadFormation(DEFAULT_FORMATION_KEY, rest);
+    navigate(buildLabUrl(DEFAULT_FORMATION_KEY), { replace: true });
     showToast(`Deleted "${deletedName}"`);
-  }, [currentFormationKey, customFormations, loadFormation, showToast]);
+  }, [currentFormationKey, customFormations, loadFormation, navigate, showToast]);
+
+  const handleSelectFluidPhase = useCallback(
+    (phase: 'attacking' | 'defending') => {
+      setFluidPhase(phase);
+      if (activeTab === 'lab') {
+        const next = cloneSearchParams(searchParams, { phase });
+        navigate({ pathname: location.pathname, search: next.toString() });
+      }
+    },
+    [activeTab, location.pathname, navigate, searchParams]
+  );
+
+  const validExpSubTab = (raw?: string): ExperimentSubTab => {
+    if (raw === 'screenshots' || raw === 'report' || raw === 'tactics') return raw;
+    return 'matches';
+  };
+
+  const routeBlockId = expMatch?.params.blockId
+    ? decodeURIComponent(expMatch.params.blockId)
+    : null;
+  const routeExpSubTab = validExpSubTab(expMatch?.params.subTab);
+
+  const labView = (
+    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)_288px] xl:grid-cols-[312px_minmax(0,1fr)_304px] gap-gutter-md xl:gap-gutter-lg items-stretch">
+      <SkillSidebar
+        selectedPlayer={selectedPlayer}
+        fluidEnabled={fluidEnabled}
+        fluidPhase={fluidPhase}
+        teamTactics={teamTactics}
+        onOpenPlayerPicker={openStarterPicker}
+        onOpenSquadDrawer={() => openQueryOverlay({ drawer: 'squad' }, 'drawer:squad')}
+        onChangePlayerRole={handleChangePlayerRole}
+        onUpdatePlayerRating={handleUpdatePlayerRating}
+        onToggleInstruction={handleToggleInstruction}
+        onChangeTeamTactics={handleChangeTeamTactics}
+      />
+
+      <section className="order-1 lg:order-2 flex flex-col gap-gutter-sm min-w-0 lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
+        <PitchCanvas
+          players={players}
+          selectedPlayerId={selectedPlayer.id}
+          draggingPlayerId={draggingPlayerId}
+          pitchMode={pitchMode}
+          fluidEnabled={fluidEnabled}
+          fluidPhase={fluidPhase}
+          onChangePitchMode={setPitchMode}
+          onToggleFluid={handleToggleFluid}
+          onSelectFluidPhase={handleSelectFluidPhase}
+          onSelectPlayer={handleSelectPlayer}
+          onDragStart={handleDragStart}
+          onMovePlayer={handleMovePlayer}
+          onPlayerDragEnd={handlePlayerDragEnd}
+          onRequestAssignPlayer={openStarterPicker}
+        />
+      </section>
+
+      <TacticalStatusBar
+        formationVersion={activeFormationVersion}
+        isCustomSelected={isCustomSelected}
+        isDirty={isDirty}
+        selectedPlayer={selectedPlayer}
+        pendingPositionSave={pendingPositionSave}
+        fluidEnabled={fluidEnabled}
+        fluidPhase={fluidPhase}
+        bench={bench}
+        experimentCount={blocks.length}
+        teamTactics={teamTactics}
+        onSetPlayerCoords={handleSetPlayerCoords}
+        onSavePosition={handleSavePosition}
+        onCloneVersion={handleCloneVersion}
+        onStartExperiment={() => openQueryOverlay({ modal: 'start-experiment' }, 'start-experiment')}
+        onOpenMergeExperiment={() =>
+          openQueryOverlay({ modal: 'merge-experiment' }, 'merge-experiment')
+        }
+        onClickBenchSlot={openBenchPicker}
+        onSwapWithStarter={handleSwapBenchWithSelectedStarter}
+        onClearBenchSlot={handleClearBenchSlot}
+      />
+    </main>
+  );
+
+  const experimentsView = (
+    <ExperimentsView
+      blocks={blocks}
+      routeBlockId={routeBlockId}
+      routeSubTab={routeExpSubTab}
+      onOpenStartModal={() => openQueryOverlay({ modal: 'start-experiment' }, 'start-experiment')}
+      onGoToLab={() => navigate(buildLabUrl(currentFormationKey))}
+      onBlockUpdated={(updated) =>
+        setBlocks((prev) =>
+          prev.map((b) =>
+            b.id === updated.id ? { ...updated, screenshotCount: updated.screenshots.length } : b
+          )
+        )
+      }
+      onBlockDeleted={(blockId) => {
+        setBlocks((prev) => prev.filter((b) => b.id !== blockId));
+        navigate('/experiments', { replace: true });
+      }}
+      onCloneLinkedFormation={(formationId) => void handleCloneTargetFormation(formationId)}
+      onNotify={showToast}
+    />
+  );
+
+  const compareView = (
+    <CompareDiffView
+      mode={compareMode}
+      blocks={blocks}
+      customFormations={customFormations}
+      onGoToLab={() => navigate(buildLabUrl(currentFormationKey))}
+    />
+  );
+
+  const memoryView = (
+    <TacticalMemoryView
+      experimentCount={blocks.length}
+      savedFormationCount={Object.keys(customFormations).length}
+      onGoToLab={() => navigate(buildLabUrl(currentFormationKey))}
+    />
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-[#040705] text-dark-on-surface relative">
       <LiquidBackdrop />
       <div className="relative z-10 flex-1 flex flex-col">
         <HeaderBar
-        activeTab={activeTab}
-        onChangeTab={setActiveTab}
-        experimentCount={blocks.length}
-        currentFormationKey={currentFormationKey}
-        activeFormationVersion={activeFormationVersion}
-        teamPlaystyle={teamTactics.teamPlaystyle}
-        standardFormations={STANDARD_FORMATIONS}
-        customFormations={customFormations}
-        isCustomSelected={isCustomSelected}
-        compareMode={compareMode}
-        onChangeCompareMode={setCompareMode}
-        onSelectFormation={(key) => {
-          loadFormation(key);
-          setActiveTab('lab');
-        }}
-        onResetPitch={handleResetPitch}
-        onOpenSaveModal={() => setIsSaveModalOpen(true)}
-        onDeleteCustomFormation={handleDeleteCustomFormation}
-        onOpenStartExperiment={() => setIsStartExperimentModalOpen(true)}
-        onOpenSquadDrawer={() => setIsSquadDrawerOpen(true)}
-        onOpenCommandSearch={() => setIsCommandSearchOpen(true)}
-      />
-
-      {activeTab === 'lab' && (
-        <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[296px_minmax(0,1fr)_288px] xl:grid-cols-[312px_minmax(0,1fr)_304px] gap-gutter-md xl:gap-gutter-lg items-stretch">
-          <SkillSidebar
-            selectedPlayer={selectedPlayer}
-            fluidEnabled={fluidEnabled}
-            fluidPhase={fluidPhase}
-            teamTactics={teamTactics}
-            onOpenPlayerPicker={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
-            onOpenSquadDrawer={() => setIsSquadDrawerOpen(true)}
-            onChangePlayerRole={handleChangePlayerRole}
-            onUpdatePlayerRating={handleUpdatePlayerRating}
-            onToggleInstruction={handleToggleInstruction}
-            onChangeTeamTactics={handleChangeTeamTactics}
-          />
-
-          <section className="order-1 lg:order-2 flex flex-col gap-gutter-sm min-w-0 lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
-            <PitchCanvas
-              players={players}
-              selectedPlayerId={selectedPlayer.id}
-              draggingPlayerId={draggingPlayerId}
-              pitchMode={pitchMode}
-              fluidEnabled={fluidEnabled}
-              fluidPhase={fluidPhase}
-              onChangePitchMode={setPitchMode}
-              onToggleFluid={handleToggleFluid}
-              onSelectFluidPhase={setFluidPhase}
-              onSelectPlayer={handleSelectPlayer}
-              onDragStart={handleDragStart}
-              onMovePlayer={handleMovePlayer}
-              onPlayerDragEnd={handlePlayerDragEnd}
-              onRequestAssignPlayer={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
-            />
-          </section>
-
-          <TacticalStatusBar
-            formationVersion={activeFormationVersion}
-            isCustomSelected={isCustomSelected}
-            isDirty={isDirty}
-            selectedPlayer={selectedPlayer}
-            pendingPositionSave={pendingPositionSave}
-            fluidEnabled={fluidEnabled}
-            fluidPhase={fluidPhase}
-            bench={bench}
-            experimentCount={blocks.length}
-            teamTactics={teamTactics}
-            onSetPlayerCoords={handleSetPlayerCoords}
-            onSavePosition={handleSavePosition}
-            onCloneVersion={handleCloneVersion}
-            onStartExperiment={() => setIsStartExperimentModalOpen(true)}
-            onOpenMergeExperiment={() => setIsMergeExperimentModalOpen(true)}
-            onClickBenchSlot={(benchSlot) => setPickerTarget({ kind: 'bench', benchSlot })}
-            onSwapWithStarter={handleSwapBenchWithSelectedStarter}
-            onClearBenchSlot={handleClearBenchSlot}
-          />
-        </main>
-      )}
-
-      {activeTab === 'experiments' && (
-        <ExperimentsView
-          blocks={blocks}
-          requestedBlockId={requestedExperimentBlockId}
-          onOpenStartModal={() => setIsStartExperimentModalOpen(true)}
-          onGoToLab={() => setActiveTab('lab')}
-          onBlockUpdated={(updated) =>
-            setBlocks((prev) =>
-              prev.map((b) =>
-                b.id === updated.id
-                  ? { ...updated, screenshotCount: updated.screenshots.length }
-                  : b
-              )
-            )
-          }
-          onBlockDeleted={(blockId) =>
-            setBlocks((prev) => prev.filter((b) => b.id !== blockId))
-          }
-          onCloneLinkedFormation={(formationId) => void handleCloneTargetFormation(formationId)}
-          onNotify={showToast}
-        />
-      )}
-
-      {activeTab === 'analytics' && (
-        <CompareDiffView
-          mode={compareMode}
-          blocks={blocks}
-          customFormations={customFormations}
-          onGoToLab={() => setActiveTab('lab')}
-        />
-      )}
-
-      {activeTab === 'memory' && (
-        <TacticalMemoryView
+          activeTab={activeTab}
           experimentCount={blocks.length}
-          savedFormationCount={Object.keys(customFormations).length}
-          onGoToLab={() => setActiveTab('lab')}
+          currentFormationKey={currentFormationKey}
+          activeFormationVersion={activeFormationVersion}
+          teamPlaystyle={teamTactics.teamPlaystyle}
+          standardFormations={STANDARD_FORMATIONS}
+          customFormations={customFormations}
+          isCustomSelected={isCustomSelected}
+          compareMode={compareMode}
+          onSelectFormation={(key) => {
+            loadFormation(key);
+            navigate(buildLabUrl(key));
+          }}
+          onResetPitch={handleResetPitch}
+          onOpenSaveModal={() => openQueryOverlay({ modal: 'save' }, 'save')}
+          onDeleteCustomFormation={handleDeleteCustomFormation}
+          onOpenStartExperiment={() =>
+            openQueryOverlay({ modal: 'start-experiment' }, 'start-experiment')
+          }
+          onOpenSquadDrawer={() => openQueryOverlay({ drawer: 'squad' }, 'drawer:squad')}
+          onOpenCommandSearch={() => openQueryOverlay({ search: '1' }, 'search')}
         />
-      )}
+
+        <Routes>
+          <Route
+            path="/"
+            element={<Navigate to={buildLabUrl(DEFAULT_FORMATION_KEY)} replace />}
+          />
+          <Route
+            path="/lab"
+            element={<Navigate to={buildLabUrl(currentFormationKey)} replace />}
+          />
+          <Route path="/lab/:formationKey" element={labView} />
+          <Route path="/experiments" element={experimentsView} />
+          <Route path="/experiments/:blockId" element={experimentsView} />
+          <Route path="/experiments/:blockId/:subTab" element={experimentsView} />
+          <Route
+            path="/compare"
+            element={
+              <Navigate
+                to={buildCompareUrl(
+                  (compareMatch?.params.compareMode as CompareRouteMode | undefined) ?? compareMode
+                )}
+                replace
+              />
+            }
+          />
+          <Route path="/compare/:compareMode" element={compareView} />
+          <Route path="/memory" element={memoryView} />
+          <Route
+            path="*"
+            element={<Navigate to={buildLabUrl(DEFAULT_FORMATION_KEY)} replace />}
+          />
+        </Routes>
 
       <SaveFormationModal
         isOpen={isSaveModalOpen}
         currentTeamTactics={teamTactics}
-        onClose={() => setIsSaveModalOpen(false)}
+        onClose={() => closeQueryOverlay(['modal'], 'save')}
         onConfirmSave={handleConfirmSaveFormation}
       />
 
@@ -1092,7 +1287,7 @@ export function App() {
         isOpen={isStartExperimentModalOpen}
         formationName={activeFormationName}
         teamTactics={teamTactics}
-        onClose={() => setIsStartExperimentModalOpen(false)}
+        onClose={() => closeQueryOverlay(['modal'], 'start-experiment')}
         onConfirmStart={handleConfirmStartExperiment}
       />
 
@@ -1106,7 +1301,7 @@ export function App() {
         teamTactics={teamTactics}
         blocks={blocks}
         merging={mergingExperiment}
-        onClose={() => setIsMergeExperimentModalOpen(false)}
+        onClose={() => closeQueryOverlay(['modal'], 'merge-experiment')}
         onConfirmMerge={handleConfirmMergeExperiment}
       />
 
@@ -1134,7 +1329,7 @@ export function App() {
               : undefined
         }
         assignedIdsInSquad={assignedIdsInSquad}
-        onClose={() => setPickerTarget(null)}
+        onClose={closePlayerPicker}
         onSelectPlayer={handleAssignCatalogPlayer}
         onClearSlot={handleClearPickerSlot}
       />
@@ -1147,10 +1342,10 @@ export function App() {
         selectedPlayerId={selectedPlayer.id}
         fluidEnabled={fluidEnabled}
         fluidPhase={fluidPhase}
-        onClose={() => setIsSquadDrawerOpen(false)}
-        onSelectStarter={(slotId) => setSelectedPlayerId(slotId)}
-        onEditStarter={(slotId) => setPickerTarget({ kind: 'starter', slotId })}
-        onEditBench={(benchSlot) => setPickerTarget({ kind: 'bench', benchSlot })}
+        onClose={() => closeQueryOverlay(['drawer'], 'drawer:squad')}
+        onSelectStarter={handleSelectPlayer}
+        onEditStarter={openStarterPicker}
+        onEditBench={openBenchPicker}
         onSwapWithStarter={handleSwapBenchWithSelectedStarter}
       />
 
@@ -1159,15 +1354,20 @@ export function App() {
         standardFormations={STANDARD_FORMATIONS}
         customFormations={customFormations}
         blocks={blocks}
-        onClose={() => setIsCommandSearchOpen(false)}
-        onSelectTab={setActiveTab}
+        onClose={() => closeQueryOverlay(['search'], 'search')}
+        onSelectTab={(tab) => {
+          const clean = clearOverlayKeys(searchParams);
+          if (tab === 'lab') navigate(buildLabUrl(currentFormationKey, clean));
+          else if (tab === 'experiments') navigate('/experiments');
+          else if (tab === 'analytics') navigate(buildCompareUrl(compareMode));
+          else navigate('/memory');
+        }}
         onSelectFormation={(key) => {
           loadFormation(key);
-          setActiveTab('lab');
+          navigate(buildLabUrl(key));
         }}
         onSelectExperiment={(blockId) => {
-          setRequestedExperimentBlockId(blockId);
-          setActiveTab('experiments');
+          navigate(buildExperimentsUrl(blockId, 'matches'));
         }}
       />
 

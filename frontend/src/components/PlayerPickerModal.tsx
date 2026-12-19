@@ -1,4 +1,5 @@
 import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   createCustomPlayer,
   deleteCustomPlayer,
@@ -7,6 +8,7 @@ import {
   updateCustomPlayer,
   uploadPlayerCardImage,
 } from '../api/playersApi';
+import { cloneSearchParams } from '../utils/routing';
 import {
   PLAYER_ATTACKING_PLAYSTYLES,
   PLAYER_DEFENDING_PLAYSTYLES,
@@ -115,8 +117,15 @@ export function PlayerPickerModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Add / Edit form state
-  const [mode, setMode] = useState<'browse' | 'form'>('browse');
+  // Add / Edit form state (mode backed by URL ?pickerMode=browse|form)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode: 'browse' | 'form' =
+    searchParams.get('pickerMode') === 'form' ? 'form' : 'browse';
+  const setMode = (nextMode: 'browse' | 'form') => {
+    setSearchParams(
+      cloneSearchParams(searchParams, { pickerMode: nextMode === 'form' ? 'form' : null })
+    );
+  };
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [formName, setFormName] = useState('');
   const [formRating, setFormRating] = useState<string>('99');
@@ -152,7 +161,6 @@ export function PlayerPickerModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setMode('browse');
     setEditingPlayerId(null);
     const defaultPos =
       targetPositionCode && targetPositionCode !== 'ALL'

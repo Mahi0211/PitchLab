@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { TEAM_PLAYSTYLES } from '../../data/tacticsCatalog';
 import { PITCH_ZONES } from '../../data/zones';
+import { cloneSearchParams } from '../../utils/routing';
 import type {
   BuildUpPattern,
   ConcedeCause,
@@ -118,7 +120,28 @@ export function PostMatchModal({
   onClose,
   onSubmitMatch,
 }: PostMatchModalProps) {
-  const [tab, setTab] = useState<ModalTab>('stats');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTabState] = useState<ModalTab>('stats');
+
+  const urlMatchTab = searchParams.get('matchTab');
+  useEffect(() => {
+    if (!isOpen) return;
+    if (
+      urlMatchTab === 'stats' ||
+      urlMatchTab === 'players' ||
+      urlMatchTab === 'goals' ||
+      urlMatchTab === 'notes'
+    ) {
+      setTabState(urlMatchTab);
+    }
+  }, [isOpen, urlMatchTab]);
+
+  const setTab = (nextTab: ModalTab) => {
+    setTabState(nextTab);
+    if (isOpen) {
+      setSearchParams(cloneSearchParams(searchParams, { matchTab: nextTab }));
+    }
+  };
 
   // Tab 1: Match & eFootball Full-Time Stats
   const [opponent, setOpponent] = useState('');
@@ -165,7 +188,7 @@ export function PostMatchModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTab(initialTab);
+    setTabState(initialTab);
     if (initialMatch) {
       const savedApproach = initialMatch.opponentApproach ?? '';
       const isKnownPlaystyle =

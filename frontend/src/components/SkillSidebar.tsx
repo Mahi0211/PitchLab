@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { resolvePlayerImageUrl } from '../api/playersApi';
+import { cloneSearchParams } from '../utils/routing';
 import {
   ATTACKING_APPROACHES,
   BUILD_UP_APPROACHES,
@@ -55,9 +57,17 @@ export function SkillSidebar({
   onToggleInstruction,
   onChangeTeamTactics,
 }: SkillSidebarProps) {
-  const [panelMode, setPanelMode] = useState<SidebarPanelMode>('profile');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
+  const panelMode: SidebarPanelMode =
+    urlTab === 'instructions' || urlTab === 'team' ? urlTab : 'profile';
   const [ratingDraft, setRatingDraft] = useState<string>('');
   const catalogRef = useRef<HTMLDivElement>(null);
+
+  const setPanelMode = (nextMode: SidebarPanelMode) => {
+    const paramVal = nextMode === 'profile' ? 'playstyle' : nextMode;
+    setSearchParams(cloneSearchParams(searchParams, { tab: paramVal }));
+  };
 
   const assigned = selectedPlayer.assignedPlayer;
   const resolvedImg = resolvePlayerImageUrl(assigned?.imageUrl);
