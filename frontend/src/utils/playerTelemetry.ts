@@ -62,8 +62,98 @@ export type HonourTone = 'gold' | 'emerald' | 'sky' | 'violet';
 export interface PlayerHonourBadge {
   id: string;
   label: string;
+  statText: string;
   icon: 'trophy' | 'medal' | 'assist' | 'mom';
   tone: HonourTone;
+}
+
+export function resolveCardTheme(
+  stats: {
+    goals?: number;
+    assists?: number;
+    momCount?: number;
+    avgRating?: number | null;
+    isTopGoalScorer?: boolean;
+    isTopAvgRating?: boolean;
+    isTopAssister?: boolean;
+    isTopMom?: boolean;
+  } | null
+): HonourTone | null {
+  if (!stats) return null;
+  if (stats.isTopGoalScorer && (stats.goals ?? 0) > 0) return 'gold';
+  if (stats.isTopAvgRating && stats.avgRating !== null && stats.avgRating !== undefined) {
+    return 'emerald';
+  }
+  if (stats.isTopAssister && (stats.assists ?? 0) > 0) return 'sky';
+  if (stats.isTopMom && (stats.momCount ?? 0) > 0) return 'violet';
+  return null;
+}
+
+export function getCardThemeVisuals(tone: HonourTone | null): {
+  cardClass: string;
+  headerTextClass: string;
+  metaTextClass: string;
+  numberTextClass: string;
+  statSubLabelClass: string;
+  dividerClass: string;
+  starTextClass: string;
+} {
+  switch (tone) {
+    case 'gold':
+      return {
+        cardClass:
+          'border-amber-400/70 bg-gradient-to-br from-amber-400/18 via-[#191303]/90 to-amber-950/20 shadow-[0_0_24px_rgba(251,191,36,0.22)]',
+        headerTextClass: 'text-amber-300 font-bold',
+        metaTextClass: 'text-amber-200/80',
+        numberTextClass: 'text-amber-300',
+        statSubLabelClass: 'text-amber-300/75',
+        dividerClass: 'border-amber-400/25',
+        starTextClass: 'text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]',
+      };
+    case 'emerald':
+      return {
+        cardClass:
+          'border-dark-primary/65 bg-gradient-to-br from-emerald-500/16 via-[#071A10]/90 to-emerald-950/20 shadow-[0_0_22px_rgba(26,232,133,0.20)]',
+        headerTextClass: 'text-dark-primary font-bold',
+        metaTextClass: 'text-emerald-200/80',
+        numberTextClass: 'text-dark-primary',
+        statSubLabelClass: 'text-dark-primary/75',
+        dividerClass: 'border-dark-primary/25',
+        starTextClass: 'text-dark-primary drop-shadow-[0_0_8px_rgba(26,232,133,0.7)]',
+      };
+    case 'sky':
+      return {
+        cardClass:
+          'border-sky-400/65 bg-gradient-to-br from-sky-400/16 via-[#05141E]/90 to-sky-950/20 shadow-[0_0_22px_rgba(56,189,248,0.20)]',
+        headerTextClass: 'text-sky-300 font-bold',
+        metaTextClass: 'text-sky-200/80',
+        numberTextClass: 'text-sky-300',
+        statSubLabelClass: 'text-sky-300/75',
+        dividerClass: 'border-sky-400/25',
+        starTextClass: 'text-sky-400 drop-shadow-[0_0_8px_rgba(56,189,248,0.7)]',
+      };
+    case 'violet':
+      return {
+        cardClass:
+          'border-violet-400/65 bg-gradient-to-br from-violet-400/16 via-[#12091E]/90 to-violet-950/20 shadow-[0_0_22px_rgba(167,139,250,0.20)]',
+        headerTextClass: 'text-violet-300 font-bold',
+        metaTextClass: 'text-violet-200/80',
+        numberTextClass: 'text-violet-300',
+        statSubLabelClass: 'text-violet-300/75',
+        dividerClass: 'border-violet-400/25',
+        starTextClass: 'text-violet-400 drop-shadow-[0_0_8px_rgba(167,139,250,0.7)]',
+      };
+    default:
+      return {
+        cardClass: 'liquid-glass-well border-white/10',
+        headerTextClass: 'text-dark-on-surface-variant',
+        metaTextClass: 'text-dark-on-surface-variant',
+        numberTextClass: '',
+        statSubLabelClass: 'text-dark-on-surface-variant',
+        dividerClass: 'border-white/10',
+        starTextClass: '',
+      };
+  }
 }
 
 export function getHonourBadgeClasses(tone: HonourTone): string {
@@ -92,24 +182,27 @@ export function computePlayerHonourTags(
   if (isExpScorer && isAllScorer) {
     badges.push({
       id: 'exp-all-top-scorer',
-      label:
+      label: 'Highest Goal Scorer · Cur & All Exp',
+      statText:
         blockStats!.goals === record.overall.goals
-          ? `Highest Goal Scorer · Cur & All Exp (${record.overall.goals}G)`
-          : `Highest Scorer · Cur (${blockStats!.goals}G) & All (${record.overall.goals}G)`,
+          ? `${record.overall.goals}G`
+          : `${blockStats!.goals} / ${record.overall.goals}G`,
       icon: 'trophy',
       tone: 'gold',
     });
   } else if (isExpScorer) {
     badges.push({
       id: 'exp-top-scorer',
-      label: `Highest Goal Scorer in Current Exp (${blockStats!.goals}G)`,
+      label: 'Highest Goal Scorer in Current Exp',
+      statText: `${blockStats!.goals}G`,
       icon: 'trophy',
       tone: 'gold',
     });
   } else if (isAllScorer) {
     badges.push({
       id: 'all-top-scorer',
-      label: `Highest Goal Scorer in All Exp (${record.overall.goals}G)`,
+      label: 'Highest Goal Scorer in All Exp',
+      statText: `${record.overall.goals}G`,
       icon: 'trophy',
       tone: 'gold',
     });
@@ -121,21 +214,27 @@ export function computePlayerHonourTags(
   if (isExpRated && isAllRated) {
     badges.push({
       id: 'exp-all-top-rated',
-      label: `Highest Rated · Cur (${blockStats!.avgRating!.toFixed(2)}) & All (${record.overall.avgRating!.toFixed(2)})`,
+      label: 'Highest Rated · Cur & All Exp',
+      statText:
+        blockStats!.avgRating === record.overall.avgRating
+          ? record.overall.avgRating!.toFixed(2)
+          : `${blockStats!.avgRating!.toFixed(2)} / ${record.overall.avgRating!.toFixed(2)}`,
       icon: 'medal',
       tone: 'emerald',
     });
   } else if (isExpRated) {
     badges.push({
       id: 'exp-top-rated',
-      label: `Highest Rated in Current Exp (${blockStats!.avgRating!.toFixed(2)})`,
+      label: 'Highest Rated in Current Exp',
+      statText: blockStats!.avgRating!.toFixed(2),
       icon: 'medal',
       tone: 'emerald',
     });
   } else if (isAllRated) {
     badges.push({
       id: 'all-top-rated',
-      label: `Highest Rated in All Exp (${record.overall.avgRating!.toFixed(2)})`,
+      label: 'Highest Rated in All Exp',
+      statText: record.overall.avgRating!.toFixed(2),
       icon: 'medal',
       tone: 'emerald',
     });
@@ -147,21 +246,27 @@ export function computePlayerHonourTags(
   if (isExpAssist && isAllAssist) {
     badges.push({
       id: 'exp-all-top-assister',
-      label: `Top Assister · Cur & All Exp (${record.overall.assists}A)`,
+      label: 'Top Assister · Cur & All Exp',
+      statText:
+        blockStats!.assists === record.overall.assists
+          ? `${record.overall.assists}A`
+          : `${blockStats!.assists} / ${record.overall.assists}A`,
       icon: 'assist',
       tone: 'sky',
     });
   } else if (isExpAssist) {
     badges.push({
       id: 'exp-top-assister',
-      label: `Top Assister in Current Exp (${blockStats!.assists}A)`,
+      label: 'Top Assister in Current Exp',
+      statText: `${blockStats!.assists}A`,
       icon: 'assist',
       tone: 'sky',
     });
   } else if (isAllAssist) {
     badges.push({
       id: 'all-top-assister',
-      label: `Top Assister in All Exp (${record.overall.assists}A)`,
+      label: 'Top Assister in All Exp',
+      statText: `${record.overall.assists}A`,
       icon: 'assist',
       tone: 'sky',
     });
@@ -173,21 +278,24 @@ export function computePlayerHonourTags(
   if (isExpMom && isAllMom) {
     badges.push({
       id: 'exp-all-top-mom',
-      label: `Most MOM · Cur & All Exp (${record.overall.momCount})`,
+      label: 'Most MOM · Cur & All Exp',
+      statText: `${record.overall.momCount} MOM`,
       icon: 'mom',
       tone: 'violet',
     });
   } else if (isExpMom) {
     badges.push({
       id: 'exp-top-mom',
-      label: `Most MOM in Current Exp (${blockStats!.momCount})`,
+      label: 'Most MOM in Current Exp',
+      statText: `${blockStats!.momCount} MOM`,
       icon: 'mom',
       tone: 'violet',
     });
   } else if (isAllMom) {
     badges.push({
       id: 'all-top-mom',
-      label: `Most MOM in All Exp (${record.overall.momCount})`,
+      label: 'Most MOM in All Exp',
+      statText: `${record.overall.momCount} MOM`,
       icon: 'mom',
       tone: 'violet',
     });

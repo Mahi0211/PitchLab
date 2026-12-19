@@ -5,7 +5,9 @@ import type { BenchPlayerSlot, PlayerSlot, PlayerTelemetryResponse } from '../ty
 import {
   computePlayerHonourTags,
   findPlayerTelemetryRecord,
+  getCardThemeVisuals,
   getHonourBadgeClasses,
+  resolveCardTheme,
   resolveCurrentExperimentMeta,
 } from '../utils/playerTelemetry';
 import { getDisplaySlotState } from './PitchCanvas';
@@ -152,60 +154,67 @@ export function SquadDrawer({
                       ATK: {selectedAssigned.attackingPlaystyle || selectedAssigned.playerPlaystyle || '—'} · DEF:{' '}
                       {selectedAssigned.defendingPlaystyle || '—'}
                     </span>
-                    {selectedTelemetry && selectedTelemetry.overall.appearances > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10px]">
-                        <span
-                          className={`px-2 py-0.5 rounded border ${
-                            selectedBlockStats?.isTopAvgRating
-                              ? 'bg-dark-primary/15 border-dark-primary/50 text-dark-primary font-bold'
-                              : 'bg-[#0A130E] border-white/10 text-dark-primary'
-                          }`}
-                        >
-                          Exp Avg{' '}
-                          {selectedBlockStats?.avgRating !== null &&
-                          selectedBlockStats?.avgRating !== undefined
-                            ? selectedBlockStats.avgRating.toFixed(2)
-                            : '—'}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
-                            selectedTelemetry.overall.isTopGoalScorer
-                              ? 'bg-amber-400/15 border-amber-400/60 text-amber-300 font-bold'
-                              : selectedTelemetry.overall.isTopAvgRating
-                                ? 'bg-dark-primary/15 border-dark-primary/50 text-dark-primary font-bold'
-                                : 'bg-[#0A130E] border-white/10 text-white'
-                          }`}
-                        >
-                          {selectedTelemetry.overall.isTopGoalScorer && (
-                            <span aria-hidden="true">★</span>
-                          )}
-                          <span className="text-dark-primary">
-                            {selectedTelemetry.overall.avgRating !== null
-                              ? selectedTelemetry.overall.avgRating.toFixed(2)
+                    {selectedTelemetry && selectedTelemetry.overall.appearances > 0 && (() => {
+                      const drawerOverallTheme = resolveCardTheme(selectedTelemetry.overall);
+                      const drawerExpTheme = resolveCardTheme(selectedBlockStats);
+                      const overallVisuals = getCardThemeVisuals(drawerOverallTheme);
+                      const expVisuals = getCardThemeVisuals(drawerExpTheme);
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 font-mono text-[10px]">
+                          <span
+                            className={`px-2 py-0.5 rounded border ${
+                              drawerExpTheme
+                                ? `${expVisuals.cardClass} ${expVisuals.numberTextClass} font-bold`
+                                : 'bg-[#0A130E] border-white/10 text-dark-primary'
+                            }`}
+                          >
+                            {drawerExpTheme ? '★ ' : ''}Exp Avg{' '}
+                            {selectedBlockStats?.avgRating !== null &&
+                            selectedBlockStats?.avgRating !== undefined
+                              ? selectedBlockStats.avgRating.toFixed(2)
                               : '—'}
                           </span>
-                          <span className="text-dark-on-surface-variant">·</span>
-                          <span className="text-amber-300">{selectedTelemetry.overall.goals}G</span>
-                          <span className="text-dark-on-surface-variant">/</span>
-                          <span className="text-sky-300">{selectedTelemetry.overall.assists}A</span>
-                          <span className="text-dark-on-surface-variant">/</span>
-                          <span className="text-violet-300">
-                            {selectedTelemetry.overall.momCount} MOM
-                          </span>
-                        </span>
-                      </div>
-                    )}
-                    {selectedHonours.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {selectedHonours.map((h) => (
                           <span
+                            className={`px-2 py-0.5 rounded border inline-flex items-center gap-1 ${
+                              drawerOverallTheme
+                                ? `${overallVisuals.cardClass} ${overallVisuals.numberTextClass} font-bold`
+                                : 'bg-[#0A130E] border-white/10 text-white'
+                            }`}
+                          >
+                            {drawerOverallTheme && <span aria-hidden="true">★</span>}
+                            <span>
+                              {selectedTelemetry.overall.avgRating !== null
+                                ? selectedTelemetry.overall.avgRating.toFixed(2)
+                                : '—'}
+                            </span>
+                            <span className="opacity-60">·</span>
+                            <span className={drawerOverallTheme ? '' : 'text-amber-300'}>
+                              {selectedTelemetry.overall.goals}G
+                            </span>
+                            <span className="opacity-60">/</span>
+                            <span className={drawerOverallTheme ? '' : 'text-sky-300'}>
+                              {selectedTelemetry.overall.assists}A
+                            </span>
+                            <span className="opacity-60">/</span>
+                            <span className={drawerOverallTheme ? '' : 'text-violet-300'}>
+                              {selectedTelemetry.overall.momCount} MOM
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })()}
+                    {selectedHonours.length > 0 && (
+                      <div className="flex flex-col gap-1 pt-0.5 w-full">
+                        {selectedHonours.map((h) => (
+                          <div
                             key={h.id}
-                            className={`px-1.5 py-0.5 rounded font-label text-[9.5px] font-semibold border ${getHonourBadgeClasses(
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-0.5 rounded font-label text-[9.5px] font-semibold border ${getHonourBadgeClasses(
                               h.tone
                             )}`}
                           >
-                            {h.label}
-                          </span>
+                            <span className="truncate">{h.label}</span>
+                            <span className="font-mono font-bold shrink-0">{h.statText}</span>
+                          </div>
                         ))}
                       </div>
                     )}
@@ -270,23 +279,27 @@ export function SquadDrawer({
                           <span className="font-headline text-[12.5px] font-semibold text-white truncate">
                             {p.assignedPlayer ? p.assignedPlayer.name : eff.role}
                           </span>
-                          {rowTelemetry?.overall.isTopGoalScorer && (
-                            <span
-                              title="All-Time Top Goal Scorer"
-                              className="px-1.5 py-0.2 rounded-full bg-amber-400/20 border border-amber-400/60 font-mono text-[9px] font-bold text-amber-300 shrink-0"
-                            >
-                              ★ {rowTelemetry.overall.goals}G
-                            </span>
-                          )}
-                          {rowTelemetry?.overall.isTopAvgRating &&
-                            rowTelemetry.overall.avgRating !== null && (
+                          {(() => {
+                            const rowTheme = resolveCardTheme(rowTelemetry?.overall ?? null);
+                            if (!rowTheme || !rowTelemetry) return null;
+                            const badgeStat =
+                              rowTheme === 'gold'
+                                ? `★ ${rowTelemetry.overall.goals}G`
+                                : rowTheme === 'emerald'
+                                  ? `★ ${rowTelemetry.overall.avgRating?.toFixed(2) ?? ''}`
+                                  : rowTheme === 'sky'
+                                    ? `★ ${rowTelemetry.overall.assists}A`
+                                    : `★ ${rowTelemetry.overall.momCount} MOM`;
+                            return (
                               <span
-                                title="Highest-Rated Player Overall"
-                                className="px-1.5 py-0.2 rounded-full bg-dark-primary/15 border border-dark-primary/50 font-mono text-[9px] font-bold text-dark-primary shrink-0"
+                                className={`px-1.5 py-0.2 rounded-full border font-mono text-[9px] font-bold shrink-0 ${getHonourBadgeClasses(
+                                  rowTheme
+                                )}`}
                               >
-                                #1 {rowTelemetry.overall.avgRating.toFixed(2)}
+                                {badgeStat}
                               </span>
-                            )}
+                            );
+                          })()}
                         </div>
                         <span className="font-mono text-[10px] text-dark-on-surface-variant truncate">
                           #{p.id}
