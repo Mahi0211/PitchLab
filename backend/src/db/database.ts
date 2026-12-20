@@ -283,6 +283,21 @@ async function initSchema(db: SqlDatabase): Promise<void> {
     )
   `);
 
+  await db.execute(`
+    CREATE TABLE IF NOT EXISTS formation_coach_sessions (
+      id TEXT PRIMARY KEY,
+      formation_key TEXT NOT NULL DEFAULT '',
+      formation_name TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'general',
+      messages_json TEXT NOT NULL DEFAULT '[]',
+      message_count INTEGER NOT NULL DEFAULT 0,
+      last_message_preview TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
   await db.execute('CREATE INDEX IF NOT EXISTS idx_matches_block_id ON matches(block_id)');
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_screenshots_block_id ON block_screenshots(block_id)'
@@ -295,6 +310,9 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_coach_sessions_block_id ON coach_chat_sessions(block_id, updated_at DESC)'
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_formation_coach_sessions_updated ON formation_coach_sessions(updated_at DESC)'
   );
 
   // Additive migrations for pre-existing tables
@@ -311,6 +329,12 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'player_catalog', 'defending_playstyle', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'player_catalog', 'image_path', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'player_catalog', 'image_mime_type', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'player_catalog', 'height_cm', 'INTEGER');
+  await ensureColumn(db, 'player_catalog', 'booster', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'player_catalog', 'attributes_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(db, 'player_catalog', 'progression_json', "TEXT NOT NULL DEFAULT '{}'");
+  await ensureColumn(db, 'player_catalog', 'efhub_url', "TEXT NOT NULL DEFAULT ''");
+  await ensureColumn(db, 'player_catalog', 'pack_name', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'opponent_formation', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'opponent_approach', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'matches', 'total_passes', 'INTEGER');

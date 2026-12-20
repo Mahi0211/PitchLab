@@ -296,6 +296,24 @@ export const updateCoachSessionSchema = z.object({
   title: z.string().trim().min(1).max(120),
 });
 
+export const playerProgressionSchema = z.object({
+  budget: z.number().int().min(0).max(200).optional(),
+  allocation: z
+    .object({
+      shooting: z.number().int().min(0).max(28).optional(),
+      passing: z.number().int().min(0).max(28).optional(),
+      dribbling: z.number().int().min(0).max(28).optional(),
+      dexterity: z.number().int().min(0).max(28).optional(),
+      lowerBody: z.number().int().min(0).max(28).optional(),
+      aerial: z.number().int().min(0).max(28).optional(),
+      defending: z.number().int().min(0).max(28).optional(),
+      gk1: z.number().int().min(0).max(28).optional(),
+      gk2: z.number().int().min(0).max(28).optional(),
+      gk3: z.number().int().min(0).max(28).optional(),
+    })
+    .default({}),
+});
+
 export const upsertPlayerSchema = z.object({
   name: z.string().trim().min(1).max(80),
   naturalPosition: z.string().trim().min(1).max(16),
@@ -308,7 +326,13 @@ export const upsertPlayerSchema = z.object({
   club: z.string().trim().max(64).optional(),
   nationality: z.string().trim().max(48).optional(),
   weakFoot: z.string().trim().max(24).optional(),
-  skills: z.array(z.string().trim().min(1).max(40)).max(15).optional(),
+  heightCm: z.number().int().min(140).max(220).optional(),
+  booster: z.string().trim().max(80).optional(),
+  attributes: z.record(z.number().min(1).max(120)).optional(),
+  progression: playerProgressionSchema.optional(),
+  efhubUrl: z.string().trim().max(300).optional(),
+  packName: z.string().trim().max(80).optional(),
+  skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   pesdbId: z.string().trim().max(24).optional(),
   source: z.enum(['seed', 'custom', 'vision_scan', 'imported']).optional(),
 });

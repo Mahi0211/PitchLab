@@ -52,6 +52,23 @@ export interface AssignedPlayerRef {
   imageUrl?: string;
 }
 
+export interface PlayerProgressionData {
+  budget?: number;
+  allocation: Partial<Record<
+    | 'shooting'
+    | 'passing'
+    | 'dribbling'
+    | 'dexterity'
+    | 'lowerBody'
+    | 'aerial'
+    | 'defending'
+    | 'gk1'
+    | 'gk2'
+    | 'gk3',
+    number
+  >>;
+}
+
 export interface PlayerCatalogRecord {
   id: string;
   name: string;
@@ -65,6 +82,12 @@ export interface PlayerCatalogRecord {
   club: string;
   nationality?: string;
   weakFoot?: string;
+  heightCm?: number;
+  booster?: string;
+  attributes?: Record<string, number>;
+  progression?: PlayerProgressionData;
+  efhubUrl?: string;
+  packName?: string;
   skills: string[];
   imageUrl?: string;
   pesdbId?: string;
@@ -803,4 +826,225 @@ export interface PlayerTelemetryResponse {
   };
   blocksMeta: PlayerBlockLeaderboardMeta[];
   players: PlayerTelemetryRecord[];
+}
+
+export type FormationCoachMode =
+  | 'general'
+  | 'formation_audit'
+  | 'pack_eval'
+  | 'build_optimize'
+  | 'player_compare'
+  | 'experiment_learnings';
+
+export interface KnowledgePatternItem {
+  id: string;
+  title: string;
+  detail: string;
+  evidenceLevel: 'confirmed' | 'experimental' | 'insufficient_data';
+  category: 'strength' | 'weakness' | 'habit' | 'role' | 'formation';
+}
+
+export interface PositionPerformanceInsight {
+  code: string;
+  zoneId?: number;
+  avgRating: number | null;
+  ratingVolatility: number | null;
+  appearances: number;
+  goals: number;
+  assists: number;
+  momCount: number;
+  concededExposure: number;
+  status: 'strong' | 'solid' | 'weak' | 'insufficient_data';
+  topPlayers: string[];
+}
+
+export interface FormationExperimentRecordSummary {
+  blockId: string;
+  blockName: string;
+  formationName: string;
+  teamPlaystyle: string;
+  status: 'active' | 'completed';
+  matchesPlayed: number;
+  targetMatches: number;
+  record: string;
+  winRatePct: number;
+  gfPerGame: number;
+  gaPerGame: number;
+  avgPossessionPct: number | null;
+  avgPassAccuracyPct: number | null;
+  avgShots: number | null;
+  avgRating: number | null;
+  screenshotsConfirmed: number;
+  hasFinalReport: boolean;
+  topConcededZones: ZoneFrequency[];
+  topScoredZones: ZoneFrequency[];
+  primaryWeakness?: string;
+}
+
+export interface PersistentGameplayKnowledge {
+  totalExperiments: number;
+  finalizedExperiments: number;
+  totalMatchesLogged: number;
+  totalScreenshots: number;
+  preferredPlaystyle: string | null;
+  bestExperiment: FormationExperimentRecordSummary | null;
+  weakestExperiment: FormationExperimentRecordSummary | null;
+  patterns: KnowledgePatternItem[];
+  positionInsights: PositionPerformanceInsight[];
+  priorityUpgradePositions: Array<{
+    code: string;
+    reason: string;
+    severity: 'high' | 'medium' | 'low';
+    recommendedPlaystyles: string[];
+  }>;
+  recurringConcedeCauses: Array<{ cause: string; count: number }>;
+  recurringBuildUpPatterns: Array<{ pattern: string; count: number }>;
+  commandHabitNotes: string[];
+  recentExperiments: FormationExperimentRecordSummary[];
+  missingDataNotes: string[];
+}
+
+export interface CandidatePlayerProfile {
+  name: string;
+  cardType?: string;
+  club?: string;
+  naturalPosition: string;
+  playablePositions?: string[];
+  overallRating?: number;
+  attackingPlaystyle?: string;
+  defendingPlaystyle?: string;
+  heightCm?: number;
+  weakFoot?: string;
+  booster?: string;
+  skills?: string[];
+  attributes?: Record<string, number>;
+  progression?: PlayerProgressionData;
+  efhubUrl?: string;
+  packName?: string;
+  source?: 'player_db' | 'vision_extract' | 'manual_input';
+  missingFields?: string[];
+}
+
+export interface PlayerEvaluationResult {
+  candidate: CandidatePlayerProfile;
+  fitScore: number;
+  verdict: 'top_pick' | 'strong_alt' | 'situational' | 'avoid';
+  positionFitScore: number;
+  playstyleFitScore: number;
+  attributeFitScore: number | null;
+  upgradeNeedScore: number;
+  targetSlotId?: number;
+  targetPosition: string;
+  replacesPlayerName?: string;
+  replacesPlayerRating?: number | null;
+  summary: string;
+  pros: string[];
+  cons: string[];
+  missingDataWarnings: string[];
+}
+
+export interface BuildDiffCategoryRow {
+  key: string;
+  label: string;
+  shortLabel: string;
+  attributes: readonly string[];
+  originalLevel: number;
+  recommendedLevel: number;
+  levelDelta: number;
+  originalCost: number;
+  recommendedCost: number;
+  costDelta: number;
+}
+
+export interface BuildAttributeDeltaRow {
+  attribute: string;
+  baseValue: number;
+  originalValue: number;
+  recommendedValue: number;
+  delta: number;
+}
+
+export interface BuildOptimizationResult {
+  playerName?: string;
+  position: string;
+  playstyle?: string;
+  teamPlaystyle?: string;
+  budget: number;
+  originalPointsUsed: number;
+  recommendedPointsUsed: number;
+  originalValid: boolean;
+  recommendedValid: boolean;
+  inefficiencies: string[];
+  targetedWeakAreas: string[];
+  verdict: 'keep' | 'adjust' | 'rebuild';
+  verdictReason: string;
+  categoryRows: BuildDiffCategoryRow[];
+  attributeDeltas: BuildAttributeDeltaRow[];
+  benefits: string[];
+  tradeOffs: string[];
+  adjustedFromAi?: boolean;
+}
+
+export interface FormationCoachStructuredPayload {
+  kind: 'pack_eval' | 'build_optimize' | 'formation_audit' | 'player_compare';
+  playerEvaluations?: PlayerEvaluationResult[];
+  buildReport?: BuildOptimizationResult;
+  extractedPlayers?: CandidatePlayerProfile[];
+  missingEfhubPlayers?: string[];
+  evidenceSourcesUsed?: string[];
+}
+
+export interface FormationCoachAttachmentMeta {
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  isImage: boolean;
+  previewDataUrl?: string;
+}
+
+export interface FormationCoachMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  mode?: FormationCoachMode;
+  attachments?: FormationCoachAttachmentMeta[];
+  structuredPayload?: FormationCoachStructuredPayload;
+  provider?: 'gemini' | 'heuristic';
+  modelUsed?: string;
+  providerReason?: string;
+  createdAt: string;
+}
+
+export interface FormationCoachSessionSummary {
+  id: string;
+  formationKey: string;
+  formationName: string;
+  title: string;
+  mode: FormationCoachMode;
+  messageCount: number;
+  lastMessagePreview: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FormationCoachSessionRecord extends FormationCoachSessionSummary {
+  messages: FormationCoachMessage[];
+}
+
+export interface FormationCoachChatResponse {
+  reply: string;
+  provider: 'gemini' | 'heuristic';
+  modelUsed?: string;
+  providerReason?: string;
+  mode: FormationCoachMode;
+  suggestedQuestions: string[];
+  attachments?: FormationCoachAttachmentMeta[];
+  structuredPayload?: FormationCoachStructuredPayload;
+  knowledgeSummary: {
+    totalExperiments: number;
+    finalizedExperiments: number;
+    totalMatchesLogged: number;
+  };
+  sessionId: string;
+  session: FormationCoachSessionRecord;
 }

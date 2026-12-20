@@ -22,6 +22,7 @@ import { updateCustomPlayer } from './api/playersApi';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { CompareDiffView } from './components/CompareDiffView';
 import { ExperimentsView } from './components/ExperimentsView';
+import { FormationCoachDrawer } from './components/formation-coach/FormationCoachDrawer';
 import { HeaderBar } from './components/HeaderBar';
 import type { CompareMode } from './components/HeaderBar';
 import { LiquidBackdrop } from './components/LiquidBackdrop';
@@ -1204,6 +1205,18 @@ export function App() {
         onClickBenchSlot={openBenchPicker}
         onSwapWithStarter={handleSwapBenchWithSelectedStarter}
         onClearBenchSlot={handleClearBenchSlot}
+      />
+
+      <FormationCoachDrawer
+        formationContext={{
+          formationKey: currentFormationKey,
+          formationName: activeFormationName,
+          players,
+          bench,
+          fluidFormationEnabled: fluidEnabled,
+          teamTactics,
+        }}
+        onNotify={showToast}
       />
     </main>
   );

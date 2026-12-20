@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { SqlDatabase } from '../db/database.js';
-import type { PlayerCatalogRecord } from '../domain/types.js';
+import type { PlayerCatalogRecord, PlayerProgressionData } from '../domain/types.js';
 
 interface PlayerCatalogRow {
   id: string;
@@ -16,6 +16,12 @@ interface PlayerCatalogRow {
   club: string;
   nationality: string;
   weak_foot: string;
+  height_cm?: number | null;
+  booster?: string;
+  attributes_json?: string;
+  progression_json?: string;
+  efhub_url?: string;
+  pack_name?: string;
   skills_json: string;
   image_path: string;
   image_mime_type: string;
@@ -34,9 +40,20 @@ export function normalizePlayerSearchText(value: string): string {
     .trim();
 }
 
+function parseOptionalJson<T>(raw: string | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 function mapPlayerRow(row: PlayerCatalogRow): PlayerCatalogRecord {
   const attackingPlaystyle = row.attacking_playstyle || row.player_playstyle || '';
   const defendingPlaystyle = row.defending_playstyle || '';
+  const attrs = parseOptionalJson<Record<string, number>>(row.attributes_json, {});
+  const prog = parseOptionalJson<PlayerProgressionData | null>(row.progression_json, null);
   return {
     id: row.id,
     name: row.name,
@@ -50,6 +67,12 @@ function mapPlayerRow(row: PlayerCatalogRow): PlayerCatalogRecord {
     club: row.club || '',
     nationality: row.nationality || '',
     weakFoot: row.weak_foot || '',
+    heightCm: typeof row.height_cm === 'number' && row.height_cm > 0 ? row.height_cm : undefined,
+    booster: row.booster || undefined,
+    attributes: Object.keys(attrs).length > 0 ? attrs : undefined,
+    progression: prog && prog.allocation ? prog : undefined,
+    efhubUrl: row.efhub_url || undefined,
+    packName: row.pack_name || undefined,
     skills: JSON.parse(row.skills_json || '[]') as string[],
     imageUrl: row.image_path
       ? `/api/players/${row.id}/image?v=${encodeURIComponent(row.updated_at)}`
@@ -74,6 +97,12 @@ export interface UpsertPlayerInput {
   club?: string;
   nationality?: string;
   weakFoot?: string;
+  heightCm?: number;
+  booster?: string;
+  attributes?: Record<string, number>;
+  progression?: PlayerProgressionData;
+  efhubUrl?: string;
+  packName?: string;
   skills?: string[];
   pesdbId?: string;
   source?: PlayerCatalogRecord['source'];
@@ -181,8 +210,9 @@ export class PlayerRepository {
         id, name, search_name, natural_position, playable_positions_json,
         player_playstyle, attacking_playstyle, defending_playstyle,
         overall_rating, card_type, club, nationality,
-        weak_foot, skills_json, image_path, image_mime_type, pesdb_id, source, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, '', '', $15, $16, $17, $18)`,
+        weak_foot, height_cm, booster, attributes_json, progression_json, efhub_url, pack_name,
+        skills_json, image_path, image_mime_type, pesdb_id, source, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, '', '', $21, $22, $23, $24)`,
       [
         id,
         input.name.trim(),
@@ -197,6 +227,12 @@ export class PlayerRepository {
         input.club?.trim() ?? '',
         input.nationality?.trim() ?? '',
         input.weakFoot?.trim() ?? '',
+        input.heightCm ?? null,
+        input.booster?.trim() ?? '',
+        JSON.stringify(input.attributes ?? {}),
+        JSON.stringify(input.progression ?? {}),
+        input.efhubUrl?.trim() ?? '',
+        input.packName?.trim() ?? '',
         JSON.stringify(input.skills ?? []),
         input.pesdbId?.trim() ?? '',
         input.source ?? 'custom',
@@ -248,9 +284,25 @@ export class PlayerRepository {
       patch.nationality !== undefined ? patch.nationality.trim() : row.nationality;
     const skills =
       patch.skills !== undefined ? patch.skills : (JSON.parse(row.skills_json || '[]') as string[]);
+    const weakFoot = patch.weakFoot !== undefined ? patch.weakFoot.trim() : row.weak_foot;
+    const heightCm =
+      patch.heightCm !== undefined ? patch.heightCm : (row.height_cm ?? null);
+    const booster = patch.booster !== undefined ? patch.booster.trim() : (row.booster ?? '');
+    const attributesJson =
+      patch.attributes !== undefined
+        ? JSON.stringify(patch.attributes)
+        : (row.attributes_json ?? '{}');
+    const progressionJson =
+      patch.progression !== undefined
+        ? JSON.stringify(patch.progression)
+        : (row.progression_json ?? '{}');
+    const efhubUrl =
+      patch.efhubUrl !== undefined ? patch.efhubUrl.trim() : (row.efhub_url ?? '');
+    const packName =
+      patch.packName !== undefined ? patch.packName.trim() : (row.pack_name ?? '');
 
     const searchName = normalizePlayerSearchText(
-      `${name} ${club} ${attackingPlaystyle} ${defendingPlaystyle} ${nationality}`
+      `${name} ${club} ${attackingPlaystyle} ${defendingPlaystyle} ${nationality} ${packName}`
     );
 
     await this.db.execute(
@@ -266,9 +318,16 @@ export class PlayerRepository {
            card_type = $9,
            club = $10,
            nationality = $11,
-           skills_json = $12,
-           updated_at = $13
-       WHERE id = $14`,
+           weak_foot = $12,
+           height_cm = $13,
+           booster = $14,
+           attributes_json = $15,
+           progression_json = $16,
+           efhub_url = $17,
+           pack_name = $18,
+           skills_json = $19,
+           updated_at = $20
+       WHERE id = $21`,
       [
         name,
         searchName,
@@ -281,6 +340,13 @@ export class PlayerRepository {
         cardType,
         club,
         nationality,
+        weakFoot,
+        heightCm,
+        booster,
+        attributesJson,
+        progressionJson,
+        efhubUrl,
+        packName,
         JSON.stringify(skills),
         now,
         id,

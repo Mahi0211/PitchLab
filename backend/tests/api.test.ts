@@ -6,6 +6,10 @@ import { after, before, describe, it } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import type { PlayerSlot, TeamTacticsConfig } from '../src/domain/types.js';
 import { buildApp } from '../src/app.js';
+import {
+  calculateCategoryPointCost,
+  validateProgressionBuild,
+} from '../src/domain/efootballProgression.js';
 import { getZoneAllowedPositions, getZoneById, resolveZonePosition } from '../src/domain/zones.js';
 import { callGeminiGenerateContent } from '../src/services/geminiClient.js';
 
@@ -1977,5 +1981,169 @@ describe('PitchLab Node.js API', () => {
     await app.inject({ method: 'DELETE', url: `/api/blocks/${block2Id}` });
     await app.inject({ method: 'DELETE', url: `/api/players/${agueroId}` });
     await app.inject({ method: 'DELETE', url: `/api/players/${messiId}` });
+  });
+
+  it('powers AI Formation Coach with exact 4-level band progression math, cross-experiment knowledge, pack scoring, and persistent sessions', async () => {
+    // 1) Exact eFootball 4-level band cost math
+    assert.equal(calculateCategoryPointCost(0), 0);
+    assert.equal(calculateCategoryPointCost(4), 4);
+    assert.equal(calculateCategoryPointCost(8), 12);
+    assert.equal(calculateCategoryPointCost(12), 24);
+    assert.equal(calculateCategoryPointCost(16), 40);
+
+    const overCheck = validateProgressionBuild({ shooting: 16, dexterity: 12 }, 56);
+    assert.equal(overCheck.pointsUsed, 64);
+    assert.equal(overCheck.valid, false);
+    assert.equal(overCheck.overflowPoints, 8);
+    assert.equal(overCheck.inefficiencies.length, 1);
+
+    // 2) Seed experiment with weak DMF rating & conceded through-balls
+    const expRes = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: '4-1-2-3 Lab Coach Test',
+        name: 'Coach Memory Block 1',
+        targetMatches: 10,
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(expRes.statusCode, 201);
+    const blockId = expRes.json().block.id as string;
+
+    for (const num of [1, 2]) {
+      await app.inject({
+        method: 'POST',
+        url: `/api/blocks/${blockId}/matches`,
+        payload: {
+          opponent: `Div 2 Opp ${num}`,
+          result: 'L',
+          goalsFor: 1,
+          goalsAgainst: 3,
+          playerRatings: [
+            { slotId: 6, playerName: 'Weak Pivot', code: 'DMF', rating: 5.5 },
+            { slotId: 10, playerName: 'Star Striker', code: 'CF', rating: 7.4, goals: 1 },
+          ],
+          concededGoals: [
+            {
+              zoneId: 2,
+              originZoneId: 7,
+              method: 'Central through ball',
+              concedeCause: 'through_ball',
+              involvedPlayerCodes: ['DMF'],
+            },
+          ],
+        },
+      });
+    }
+
+    // 3) Knowledge endpoint surfaces DMF as priority weakness
+    const knowRes = await app.inject({
+      method: 'GET',
+      url: '/api/formation-coach/knowledge',
+    });
+    assert.equal(knowRes.statusCode, 200);
+    const knowledge = knowRes.json().knowledge;
+    assert.ok(knowledge.totalExperiments >= 1);
+    assert.ok(knowledge.totalMatchesLogged >= 2);
+    assert.ok(
+      knowledge.priorityUpgradePositions.some((u: { code: string }) => u.code === 'DMF'),
+      'Expected DMF to be flagged as priority upgrade position'
+    );
+
+    // 4) Validate-build detects over-budget + optimizes strictly within budget
+    const buildRes = await app.inject({
+      method: 'POST',
+      url: '/api/formation-coach/validate-build',
+      payload: {
+        playerName: 'Test CF',
+        position: 'CF',
+        playstyle: 'Goal Poacher',
+        budget: 56,
+        allocation: { shooting: 16, dexterity: 12 },
+        baseAttributes: { Finishing: 80, 'Offensive Awareness': 80, Speed: 80 },
+        formationContext: {
+          formationKey: '4-1-2-3',
+          formationName: '4-1-2-3 Lab Coach Test',
+          players: SAMPLE_PLAYERS,
+          teamTactics: SAMPLE_TACTICS,
+        },
+      },
+    });
+    assert.equal(buildRes.statusCode, 200);
+    const buildReport = buildRes.json().buildReport;
+    assert.equal(buildReport.originalValid, false);
+    assert.equal(buildReport.recommendedValid, true);
+    assert.ok(buildReport.recommendedPointsUsed <= 56);
+    assert.equal(buildReport.verdict, 'rebuild');
+    assert.ok(buildReport.attributeDeltas.length > 0);
+
+    // 5) Pack evaluation ranks tactical Anchor Man DMF ABOVE higher-OVR non-priority player
+    const chatRes = await app.inject({
+      method: 'POST',
+      url: '/api/formation-coach/chat',
+      payload: {
+        message: 'Which player from the Festive Season pack does my formation need most?',
+        mode: 'pack_eval',
+        formationContext: {
+          formationKey: '4-1-2-3',
+          formationName: '4-1-2-3 Lab Coach Test',
+          players: SAMPLE_PLAYERS,
+          teamTactics: SAMPLE_TACTICS,
+        },
+        candidatePlayers: [
+          {
+            name: 'High OVR Winger',
+            naturalPosition: 'LWF',
+            overallRating: 106,
+            attackingPlaystyle: 'Prolific Winger',
+            attributes: { Speed: 94, Acceleration: 95, Dribbling: 93 },
+          },
+          {
+            name: 'Festive Anchor DMF',
+            naturalPosition: 'DMF',
+            overallRating: 101,
+            attackingPlaystyle: 'Anchor Man',
+            attributes: {
+              'Defensive Awareness': 92,
+              Tackling: 91,
+              'Defensive Engagement': 90,
+              'Low Pass': 86,
+              Stamina: 89,
+              'Physical Contact': 88,
+              Speed: 82,
+            },
+          },
+        ],
+      },
+    });
+    assert.equal(chatRes.statusCode, 200);
+    const chatJson = chatRes.json();
+    assert.ok(chatJson.sessionId);
+    assert.equal(chatJson.structuredPayload.playerEvaluations.length, 2);
+    assert.equal(chatJson.structuredPayload.playerEvaluations[0].candidate.name, 'Festive Anchor DMF');
+    assert.equal(chatJson.structuredPayload.playerEvaluations[0].verdict, 'top_pick');
+
+    // 6) Persistent Formation Coach session recall, rename & delete
+    const listRes = await app.inject({ method: 'GET', url: '/api/formation-coach/sessions' });
+    assert.equal(listRes.statusCode, 200);
+    assert.ok(listRes.json().sessions.some((s: { id: string }) => s.id === chatJson.sessionId));
+
+    const renameRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/formation-coach/sessions/${chatJson.sessionId}`,
+      payload: { title: 'Festive Season Pack Audit' },
+    });
+    assert.equal(renameRes.statusCode, 200);
+    assert.equal(renameRes.json().session.title, 'Festive Season Pack Audit');
+
+    const delSessionRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/formation-coach/sessions/${chatJson.sessionId}`,
+    });
+    assert.equal(delSessionRes.statusCode, 200);
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
   });
 });

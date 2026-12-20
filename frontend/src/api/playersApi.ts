@@ -1,4 +1,4 @@
-import type { PlayerCatalogRecord } from '../types/formation';
+import type { PlayerCatalogRecord, PlayerProgressionData } from '../types/formation';
 import { API_BASE, requestJson } from './http';
 
 export function resolvePlayerImageUrl(imageUrl?: string): string | undefined {
@@ -39,6 +39,14 @@ export async function createCustomPlayer(payload: {
   cardType?: string;
   club?: string;
   nationality?: string;
+  weakFoot?: string;
+  heightCm?: number;
+  booster?: string;
+  attributes?: Record<string, number>;
+  progression?: PlayerProgressionData;
+  efhubUrl?: string;
+  packName?: string;
+  skills?: string[];
 }): Promise<PlayerCatalogRecord> {
   const data = await requestJson<{ player: PlayerCatalogRecord }>('/players', {
     method: 'POST',
@@ -59,6 +67,14 @@ export async function updateCustomPlayer(
     overallRating?: number;
     cardType?: string;
     club?: string;
+    weakFoot?: string;
+    heightCm?: number;
+    booster?: string;
+    attributes?: Record<string, number>;
+    progression?: PlayerProgressionData;
+    efhubUrl?: string;
+    packName?: string;
+    skills?: string[];
   }
 ): Promise<PlayerCatalogRecord> {
   const data = await requestJson<{ player: PlayerCatalogRecord }>(
