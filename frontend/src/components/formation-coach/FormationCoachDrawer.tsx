@@ -14,18 +14,14 @@ import {
   fetchFormationCoachSession,
   fetchFormationCoachSessions,
   sendFormationCoachMessage,
-  validateFormationCoachBuild,
   type LiveFormationPayload,
 } from '../../api/formationCoachApi';
-import { PLAYER_ATTACKING_PLAYSTYLES } from '../../data/tacticsCatalog';
 import type {
-  BuildOptimizationResult,
   FormationCoachAttachmentMeta,
   FormationCoachMessage,
   FormationCoachMode,
   FormationCoachSessionSummary,
   PersistentGameplayKnowledge,
-  PlayerProgressionData,
 } from '../../types/formation';
 import { cloneSearchParams } from '../../utils/routing';
 import { MarkdownReportRenderer } from '../experiments/MarkdownReportRenderer';
@@ -37,51 +33,7 @@ interface FormationCoachDrawerProps {
   onNotify?: (message: string) => void;
 }
 
-const EFOOTBALL_POSITIONS = [
-  'GK',
-  'CB',
-  'LB',
-  'RB',
-  'DMF',
-  'CMF',
-  'AMF',
-  'LMF',
-  'RMF',
-  'LWF',
-  'RWF',
-  'SS',
-  'CF',
-] as const;
-
-type CoachViewTab = 'chat' | 'knowledge' | 'build' | 'history';
-
-type ProgKey = keyof NonNullable<PlayerProgressionData['allocation']>;
-
-const PROG_CATEGORIES: Array<{ key: ProgKey; label: string; short: string; gkOnly?: boolean }> = [
-  { key: 'shooting', label: 'Shooting', short: 'SHO' },
-  { key: 'passing', label: 'Passing', short: 'PAS' },
-  { key: 'dribbling', label: 'Dribbling', short: 'DRI' },
-  { key: 'dexterity', label: 'Dexterity', short: 'DEX' },
-  { key: 'lowerBody', label: 'Lower Body', short: 'LOW' },
-  { key: 'aerial', label: 'Aerial', short: 'AER' },
-  { key: 'defending', label: 'Defending', short: 'DEF' },
-  { key: 'gk1', label: 'GK 1', short: 'GK1', gkOnly: true },
-  { key: 'gk2', label: 'GK 2', short: 'GK2', gkOnly: true },
-  { key: 'gk3', label: 'GK 3', short: 'GK3', gkOnly: true },
-];
-
-/** Exact eFootball 4-level band cumulative cost (1-4=1pt, 5-8=2pt, 9-12=3pt, 13+=4pt). */
-function calcLevelCost(levels: number): number {
-  let sum = 0;
-  for (let l = 1; l <= Math.max(0, Math.floor(levels)); l += 1) {
-    sum += Math.ceil(l / 4);
-  }
-  return sum;
-}
-
-function calcTotalUsed(alloc: Record<ProgKey, number>): number {
-  return PROG_CATEGORIES.reduce((s, c) => s + calcLevelCost(alloc[c.key] ?? 0), 0);
-}
+type CoachViewTab = 'chat' | 'knowledge' | 'history';
 
 interface PendingAttachment {
   id: string;
@@ -110,7 +62,7 @@ export function FormationCoachDrawer({
   const isOpen = searchParams.get('labCoach') === 'open';
   const rawView = searchParams.get('labCoachView');
   const activeView: CoachViewTab =
-    rawView === 'knowledge' || rawView === 'build' || rawView === 'history' ? rawView : 'chat';
+    rawView === 'knowledge' || rawView === 'history' ? rawView : 'chat';
   const routeSessionId = searchParams.get('labCoachSession');
 
   const [knowledge, setKnowledge] = useState<PersistentGameplayKnowledge | null>(null);
@@ -125,32 +77,9 @@ export function FormationCoachDrawer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
 
-  // Build Lab state
-  const [buildPlayerName, setBuildPlayerName] = useState('');
-  const [buildPosition, setBuildPosition] = useState('CF');
-  const [buildPlaystyle, setBuildPlaystyle] = useState('Goal Poacher');
-  const [buildBudget, setBuildBudget] = useState(56);
-  const [buildAlloc, setBuildAlloc] = useState<Record<ProgKey, number>>({
-    shooting: 8,
-    passing: 0,
-    dribbling: 8,
-    dexterity: 10,
-    lowerBody: 8,
-    aerial: 4,
-    defending: 0,
-    gk1: 0,
-    gk2: 0,
-    gk3: 0,
-  });
-  const [buildReport, setBuildReport] = useState<BuildOptimizationResult | null>(null);
-  const [validatingBuild, setValidatingBuild] = useState(false);
-
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const liveBuildPointsUsed = useMemo(() => calcTotalUsed(buildAlloc), [buildAlloc]);
-  const liveBuildOver = liveBuildPointsUsed > buildBudget;
 
   const setView = (nextView: CoachViewTab) => {
     setSearchParams(
@@ -315,22 +244,10 @@ export function FormationCoachDrawer({
     }
   };
 
-  const handleSend = async (
-    explicitText?: string,
-    options?: {
-      modeOverride?: FormationCoachMode;
-      buildInput?: {
-        playerName?: string;
-        position: string;
-        playstyle?: string;
-        budget?: number;
-        allocation: PlayerProgressionData['allocation'];
-      };
-    }
-  ) => {
+  const handleSend = async (explicitText?: string) => {
     const text = (explicitText ?? draft).trim();
     const filesToSend = explicitText ? [] : pendingAttachments;
-    if (!text && filesToSend.length === 0 && !options?.buildInput) return;
+    if (!text && filesToSend.length === 0) return;
 
     const previewMap: Record<string, string> = {};
     for (const att of filesToSend) {
@@ -356,11 +273,10 @@ export function FormationCoachDrawer({
     try {
       const response = await sendFormationCoachMessage({
         message: text,
-        mode: options?.modeOverride ?? mode,
+        mode,
         sessionId: activeSessionId ?? undefined,
         history: messages,
         formationContext,
-        buildInput: options?.buildInput,
         files: filesToSend.map((a) => a.file),
         attachmentPreviews: previewMap,
       });
@@ -437,27 +353,6 @@ export function FormationCoachDrawer({
       onNotify?.('Failed to delete chat session');
     }
   };
-
-  const handleValidateBuild = async () => {
-    setValidatingBuild(true);
-    try {
-      const rep = await validateFormationCoachBuild({
-        playerName: buildPlayerName.trim() || undefined,
-        position: buildPosition,
-        playstyle: buildPlaystyle,
-        budget: buildBudget,
-        allocation: buildAlloc,
-        formationContext,
-      });
-      setBuildReport(rep);
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : 'Unable to validate build');
-    } finally {
-      setValidatingBuild(false);
-    }
-  };
-
-  const isGkBuild = buildPosition === 'GK';
 
   return (
     <>
@@ -579,12 +474,11 @@ export function FormationCoachDrawer({
         </header>
 
         {/* Workspace Tab Bar */}
-        <nav className="grid grid-cols-4 border-b border-white/10 px-3 shrink-0">
+        <nav className="grid grid-cols-3 border-b border-white/10 px-3 shrink-0">
           {(
             [
               { id: 'chat', label: 'Coach Chat' },
               { id: 'knowledge', label: 'Knowledge' },
-              { id: 'build', label: 'Build Lab' },
               { id: 'history', label: `History (${sessions.length})` },
             ] as const
           ).map((t) => {
@@ -643,8 +537,9 @@ export function FormationCoachDrawer({
                     <strong className="text-dark-primary">
                       {knowledge?.totalExperiments ?? 0} experiment(s)
                     </strong>{' '}
-                    ({knowledge?.totalMatchesLogged ?? 0} matches), and your saved Player DB. Drop up to{' '}
-                    <strong>8 eFHUB screenshots</strong> (pack or build), or ask what move improves your squad most right now.
+                    ({knowledge?.totalMatchesLogged ?? 0} matches), and your saved Player DB. Paste or drop an{' '}
+                    <strong>eFHUB reference build screenshot</strong> to get the right build for your gameplay, or attach up to{' '}
+                    <strong>8 pack images</strong> to evaluate who fits your formation most.
                   </div>
 
                   <span className="font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant px-0.5">
@@ -950,192 +845,7 @@ export function FormationCoachDrawer({
           </div>
         )}
 
-        {/* VIEW 3: INTERACTIVE BUILD LAB */}
-        {activeView === 'build' && (
-          <div className="flex-1 overflow-y-auto skills-scrollbar p-4 flex flex-col gap-3">
-            <div className="liquid-glass rounded-lg border border-white/10 p-3 flex flex-col gap-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-headline text-[13px] font-bold text-white">
-                  Progression Build Optimizer
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold tabular-nums ${
-                    liveBuildOver
-                      ? 'bg-rose-500/20 border-rose-400 text-rose-300'
-                      : 'bg-dark-primary/15 border-dark-primary/50 text-dark-primary'
-                  }`}
-                >
-                  {liveBuildPointsUsed} / {buildBudget} pts
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className="font-mono text-[9.5px] text-dark-on-surface-variant uppercase">
-                    Player Name
-                  </span>
-                  <input
-                    type="text"
-                    value={buildPlayerName}
-                    onChange={(e) => setBuildPlayerName(e.target.value)}
-                    placeholder="e.g. Aguero / Kanté"
-                    className="liquid-glass-well border border-white/10 rounded-lg px-2.5 py-1.5 font-body text-[12px] text-white"
-                  />
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <label className="flex flex-col gap-1">
-                    <span className="font-mono text-[9.5px] text-dark-on-surface-variant uppercase">
-                      Pos
-                    </span>
-                    <select
-                      value={buildPosition}
-                      onChange={(e) => setBuildPosition(e.target.value)}
-                      className="bg-[#0B120E] border border-white/15 rounded-lg px-1.5 py-1.5 font-mono text-[11.5px] text-white"
-                    >
-                      {EFOOTBALL_POSITIONS.map((pos) => (
-                        <option key={pos} value={pos}>
-                          {pos}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-mono text-[9.5px] text-dark-on-surface-variant uppercase">
-                      Budget
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={200}
-                      value={buildBudget}
-                      onChange={(e) =>
-                        setBuildBudget(Math.max(0, Math.min(200, Math.round(Number(e.target.value) || 0))))
-                      }
-                      className="liquid-glass-well border border-white/10 rounded-lg px-2 py-1.5 font-mono text-[11.5px] text-white tabular-nums"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <label className="flex flex-col gap-1">
-                <span className="font-mono text-[9.5px] text-dark-on-surface-variant uppercase">
-                  Playstyle
-                </span>
-                <select
-                  value={buildPlaystyle}
-                  onChange={(e) => setBuildPlaystyle(e.target.value)}
-                  className="bg-[#0B120E] border border-white/15 rounded-lg px-2.5 py-1.5 font-body text-[12px] text-white"
-                >
-                  {PLAYER_ATTACKING_PLAYSTYLES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {/* Category Steppers (exact 4-level band cost shown per row!) */}
-              <div className="grid grid-cols-2 gap-1.5 pt-1">
-                {PROG_CATEGORIES.filter((c) => (isGkBuild ? c.gkOnly || c.key === 'aerial' : !c.gkOnly)).map(
-                  (cat) => {
-                    const lvl = buildAlloc[cat.key] ?? 0;
-                    const cost = calcLevelCost(lvl);
-                    return (
-                      <div
-                        key={cat.key}
-                        className="rounded-lg bg-black/30 border border-white/10 px-2 py-1.5 flex items-center justify-between gap-1.5 font-mono text-[10.5px]"
-                      >
-                        <div className="min-w-0">
-                          <span className="text-white font-semibold block truncate">
-                            {cat.short}
-                          </span>
-                          <span className="text-[9px] text-dark-on-surface-variant">
-                            {cost}p
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setBuildAlloc((prev) => ({
-                                ...prev,
-                                [cat.key]: Math.max(0, (prev[cat.key] ?? 0) - 1),
-                              }))
-                            }
-                            className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 text-white"
-                          >
-                            -
-                          </button>
-                          <span
-                            className={`w-5 text-center font-bold tabular-nums ${
-                              lvl >= 13 ? 'text-amber-300' : 'text-dark-primary'
-                            }`}
-                          >
-                            {lvl}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setBuildAlloc((prev) => ({
-                                ...prev,
-                                [cat.key]: Math.min(20, (prev[cat.key] ?? 0) + 1),
-                              }))
-                            }
-                            className="w-5 h-5 rounded bg-white/10 hover:bg-white/20 text-white"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  }
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={validatingBuild}
-                  onClick={() => void handleValidateBuild()}
-                  className="py-2 rounded-lg liquid-glass-emerald border font-label text-[11.5px] font-bold text-dark-primary hover:brightness-110"
-                >
-                  {validatingBuild ? 'Validating…' : 'Validate & Optimize'}
-                </button>
-                <button
-                  type="button"
-                  disabled={sending}
-                  onClick={() =>
-                    void handleSend(
-                      `Analyze and optimize this ${buildPosition} build for ${
-                        buildPlayerName.trim() || 'my player'
-                      } (${buildPlaystyle}) against my ${formationContext.formationName} and experiment history.`,
-                      {
-                        modeOverride: 'build_optimize',
-                        buildInput: {
-                          playerName: buildPlayerName.trim() || undefined,
-                          position: buildPosition,
-                          playstyle: buildPlaystyle,
-                          budget: buildBudget,
-                          allocation: buildAlloc,
-                        },
-                      }
-                    )
-                  }
-                  className="py-2 rounded-lg liquid-pill-active font-label text-[11.5px] font-bold"
-                >
-                  Ask AI Coach →
-                </button>
-              </div>
-              <span className="font-mono text-[9px] text-dark-on-surface-variant">
-                4-level band math: L1–4 = 1pt · L5–8 = 2pt · L9–12 = 3pt · L13–16 = 4pt
-              </span>
-            </div>
-
-            {buildReport && <BuildComparisonCard report={buildReport} />}
-          </div>
-        )}
-
-        {/* VIEW 4: PREVIOUS CONVERSATIONS */}
+        {/* VIEW 3: PREVIOUS CONVERSATIONS */}
         {activeView === 'history' && (
           <div className="flex-1 overflow-y-auto skills-scrollbar p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between mb-1">

@@ -130,7 +130,7 @@ export function buildFormationCoachStarters(
     'Which player from a new pack fits my formation and experiments the most? (Attach pack screenshots or paste player names/stats)'
   );
   starters.push(
-    'Is my current starter build optimal for my gameplay? Open Build Lab or paste progression points to optimize.'
+    'Attach an eFHUB reference build screenshot — is it optimal for my gameplay, or how should I adjust it?'
   );
 
   if (knowledge.totalExperiments > 0) {
@@ -316,7 +316,7 @@ function buildOfflineReply(params: {
       mode === 'pack_eval'
         ? 'Attach eFHUB player/pack screenshots (up to 8 images) or add pack players to your Player DB so I can score every card against these exact needs.'
         : mode === 'build_optimize'
-          ? 'Open the **Build Lab** tab inside AI Formation Coach to input progression levels and verify exact 4-level band optimization for your gameplay.'
+          ? 'Attach an eFHUB reference build screenshot right here in chat so I can validate the 4-level band progression math and suggest the right build for your gameplay.'
           : 'Focus upgrades on your highest-severity gap above before chasing high-OVR cards that do not solve a real weakness.'
     }${note}`,
   ].join('\n\n');
@@ -422,14 +422,16 @@ export async function runFormationCoachTurn(params: {
     });
   }
 
-  // Build optimization: explicit Build Lab input OR extracted progression build from uploaded image!
+  // Build optimization: explicit build input OR any uploaded eFHUB reference build image/JSON with progression levels!
   const effectiveBuildInput: BuildAnalysisInput | undefined =
     buildInput ??
     (() => {
-      const withProg = allCandidates.find(
-        (c) => c.progression && Object.keys(c.progression.allocation ?? {}).length > 0
-      );
-      if (!withProg || mode !== 'build_optimize') return undefined;
+      const withProg = allCandidates.find((c) => {
+        const alloc = c.progression?.allocation;
+        if (!alloc) return false;
+        return Object.values(alloc).some((v) => typeof v === 'number' && v > 0);
+      });
+      if (!withProg) return undefined;
       return {
         playerName: withProg.name,
         position: withProg.naturalPosition,
