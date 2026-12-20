@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { fetchPlayers, resolvePlayerImageUrl } from '../../api/playersApi';
 import {
   deleteFormationCoachSession,
   fetchFormationCoachKnowledge,
@@ -24,6 +25,7 @@ import type {
   PersistentGameplayKnowledge,
 } from '../../types/formation';
 import { cloneSearchParams } from '../../utils/routing';
+import { UserMessageBubble } from '../chat/UserMessageBubble';
 import { MarkdownReportRenderer } from '../experiments/MarkdownReportRenderer';
 import { BuildComparisonCard } from './BuildComparisonCard';
 import { PlayerComparisonCards } from './PlayerComparisonCards';
@@ -76,6 +78,8 @@ export function FormationCoachDrawer({
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
+  const [playerImagesMap, setPlayerImagesMap] = useState<Record<string, string>>({});
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -120,6 +124,18 @@ export function FormationCoachDrawer({
       .catch(() => undefined);
 
     if (isOpen) {
+      fetchPlayers({ limit: 200 })
+        .then((list) => {
+          if (!active) return;
+          const map: Record<string, string> = {};
+          for (const p of list) {
+            const url = resolvePlayerImageUrl(p.imageUrl);
+            if (url) map[p.name.trim().toLowerCase()] = url;
+          }
+          setPlayerImagesMap(map);
+        })
+        .catch(() => undefined);
+
       setLoadingSessions(true);
       fetchFormationCoachSessions()
         .then((res) => {
@@ -565,73 +581,101 @@ export function FormationCoachDrawer({
               )}
 
               {messages.map((msg) => {
-                const isUser = msg.role === 'user';
+                if (msg.role === 'user') {
+                  return (
+                    <UserMessageBubble
+                      key={msg.id}
+                      content={msg.content}
+                      attachments={msg.attachments}
+                    />
+                  );
+                }
+
                 return (
-                  <div
+                  <article
                     key={msg.id}
-                    className={`flex flex-col gap-1.5 ${isUser ? 'items-end' : 'items-start'}`}
+                    className="w-full flex flex-col gap-2.5 py-2 border-b border-white/[0.06] last:border-b-0"
                   >
-                    <span className="font-mono text-[9.5px] uppercase tracking-wider text-dark-on-surface-variant px-1">
-                      {isUser
-                        ? 'You'
-                        : `AI Formation Coach${msg.provider === 'heuristic' ? ' · Offline Engine' : ''}`}
-                    </span>
+                    <header className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-6 h-6 rounded-full liquid-orb border border-dark-primary/50 inline-flex items-center justify-center text-dark-primary shrink-0">
+                          <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                            psychology
+                          </span>
+                        </span>
+                        <span className="font-headline text-[12px] font-bold text-white">
+                          AI Formation Coach
+                        </span>
+                        {msg.mode && msg.mode !== 'general' && (
+                          <span className="px-1.5 py-0.2 rounded bg-white/[0.06] border border-white/10 font-mono text-[8.5px] uppercase text-dark-primary">
+                            {msg.mode.replace('_', ' ')}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono text-[9px] text-slate-400 shrink-0">
+                        {msg.provider === 'gemini'
+                          ? msg.modelUsed || 'Gemini'
+                          : 'Offline Engine'}
+                      </span>
+                    </header>
 
-                    <div
-                      className={`max-w-[96%] rounded-lg px-3.5 py-2.5 flex flex-col gap-2.5 ${
-                        isUser
-                          ? 'bg-dark-primary/18 border border-dark-primary/45 text-white'
-                          : 'liquid-glass border border-white/10 text-dark-on-surface'
-                      }`}
-                    >
-                      {msg.attachments && msg.attachments.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {msg.attachments.map((att, i) => (
-                            <span
-                              key={`${att.name}-${i}`}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/35 border border-white/10 font-mono text-[9.5px] text-dark-primary"
-                            >
-                              {att.previewDataUrl && (
-                                <img
-                                  src={att.previewDataUrl}
-                                  alt={att.name}
-                                  className="w-5 h-5 rounded object-cover"
-                                />
-                              )}
-                              <span className="max-w-[140px] truncate">{att.name}</span>
+                    <div className="flex flex-col gap-3">
+                      {msg.structuredPayload?.playerEvaluations &&
+                        msg.structuredPayload.playerEvaluations.length > 0 && (
+                          <PlayerComparisonCards
+                            evaluations={msg.structuredPayload.playerEvaluations}
+                            playerImagesMap={playerImagesMap}
+                          />
+                        )}
+
+                      {msg.structuredPayload?.buildReport && (
+                        <BuildComparisonCard report={msg.structuredPayload.buildReport} />
+                      )}
+
+                      <MarkdownReportRenderer content={msg.content} />
+
+                      {msg.structuredPayload?.missingEfhubPlayers &&
+                        msg.structuredPayload.missingEfhubPlayers.length > 0 && (
+                          <div className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2 font-mono text-[10px] text-amber-200 flex items-start gap-2">
+                            <span className="material-symbols-outlined text-[14px] text-amber-300 shrink-0" aria-hidden="true">
+                              info
                             </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {isUser ? (
-                        <p className="font-body text-[12.5px] whitespace-pre-wrap">{msg.content}</p>
-                      ) : (
-                        <>
-                          {msg.structuredPayload?.playerEvaluations &&
-                            msg.structuredPayload.playerEvaluations.length > 0 && (
-                              <PlayerComparisonCards
-                                evaluations={msg.structuredPayload.playerEvaluations}
-                              />
-                            )}
-
-                          {msg.structuredPayload?.buildReport && (
-                            <BuildComparisonCard report={msg.structuredPayload.buildReport} />
-                          )}
-
-                          <MarkdownReportRenderer content={msg.content} />
-
-                          {msg.structuredPayload?.missingEfhubPlayers &&
-                            msg.structuredPayload.missingEfhubPlayers.length > 0 && (
-                              <div className="rounded border border-amber-400/35 bg-amber-400/10 px-2.5 py-1.5 font-mono text-[10px] text-amber-200">
-                                Missing verified eFHUB attributes for:{' '}
-                                {msg.structuredPayload.missingEfhubPlayers.join(', ')}. Attach screenshots or add stats in Player DB for full attribute scoring.
-                              </div>
-                            )}
-                        </>
-                      )}
+                            <span>
+                              Missing verified eFHUB attributes for:{' '}
+                              {msg.structuredPayload.missingEfhubPlayers.join(', ')}. Attach screenshots or add stats in Player DB for full attribute scoring.
+                            </span>
+                          </div>
+                        )}
                     </div>
-                  </div>
+
+                    <footer className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap gap-1">
+                        {msg.structuredPayload?.evidenceSourcesUsed?.map((src) => (
+                          <span
+                            key={src}
+                            className="px-1.5 py-0.2 rounded bg-white/[0.04] border border-white/[0.08] font-mono text-[8.5px] text-slate-400"
+                          >
+                            {src}
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(msg.content).then(() => {
+                            setCopiedMsgId(msg.id);
+                            window.setTimeout(() => setCopiedMsgId(null), 1600);
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-white/[0.07] font-mono text-[9.5px] text-slate-400 hover:text-white transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                          {copiedMsgId === msg.id ? 'check' : 'content_copy'}
+                        </span>
+                        <span>{copiedMsgId === msg.id ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </footer>
+                  </article>
                 );
               })}
 

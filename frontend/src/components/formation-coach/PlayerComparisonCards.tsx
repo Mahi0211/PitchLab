@@ -35,8 +35,10 @@ function verdictStyle(verdict: PlayerEvaluationResult['verdict']): {
 
 export function PlayerComparisonCards({
   evaluations,
+  playerImagesMap,
 }: {
   evaluations: readonly PlayerEvaluationResult[];
+  playerImagesMap?: Record<string, string>;
 }) {
   if (evaluations.length === 0) return null;
 
@@ -44,33 +46,45 @@ export function PlayerComparisonCards({
     <div className="flex flex-col gap-2">
       {evaluations.map((ev, idx) => {
         const style = verdictStyle(ev.verdict);
+        const imgUrl = playerImagesMap?.[ev.candidate.name.trim().toLowerCase()];
         return (
           <article
             key={`${ev.candidate.name}-${idx}`}
-            className={`rounded-lg border p-3 flex flex-col gap-2 ${style.border}`}
+            className={`rounded-xl border p-3 flex flex-col gap-2 ${style.border}`}
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono text-[10px] text-dark-on-surface-variant">
-                    #{idx + 1}
-                  </span>
-                  <h4 className="font-headline text-[13px] font-bold text-white truncate">
-                    {ev.candidate.name}
-                  </h4>
-                  <span className="px-1.5 py-0.2 rounded bg-white/10 font-mono text-[9.5px] font-semibold text-dark-primary">
-                    {ev.targetPosition}
-                  </span>
-                  {ev.candidate.overallRating && (
-                    <span className="font-mono text-[10px] text-dark-on-surface-variant tabular-nums">
-                      OVR {ev.candidate.overallRating}
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {imgUrl && (
+                  <div className="w-11 h-11 rounded-lg overflow-hidden border border-white/20 bg-black/50 shrink-0">
+                    <img
+                      src={imgUrl}
+                      alt={ev.candidate.name}
+                      className="w-full h-full object-cover object-top scale-[1.25] origin-[50%_10%]"
+                    />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[10px] text-dark-on-surface-variant">
+                      #{idx + 1}
                     </span>
-                  )}
+                    <h4 className="font-headline text-[13px] font-bold text-white truncate">
+                      {ev.candidate.name}
+                    </h4>
+                    <span className="px-1.5 py-0.2 rounded bg-white/10 font-mono text-[9.5px] font-semibold text-dark-primary">
+                      {ev.targetPosition}
+                    </span>
+                    {ev.candidate.overallRating && (
+                      <span className="font-mono text-[10px] text-dark-on-surface-variant tabular-nums">
+                        OVR {ev.candidate.overallRating}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-mono text-[10px] text-dark-on-surface-variant block mt-0.5 truncate">
+                    {ev.candidate.attackingPlaystyle || 'Playstyle unknown'}
+                    {ev.replacesPlayerName ? ` · vs ${ev.replacesPlayerName}` : ''}
+                  </span>
                 </div>
-                <span className="font-mono text-[10px] text-dark-on-surface-variant block mt-0.5">
-                  {ev.candidate.attackingPlaystyle || 'Playstyle unknown'}
-                  {ev.replacesPlayerName ? ` · vs ${ev.replacesPlayerName}` : ''}
-                </span>
               </div>
 
               <div className="flex flex-col items-end gap-1 shrink-0">

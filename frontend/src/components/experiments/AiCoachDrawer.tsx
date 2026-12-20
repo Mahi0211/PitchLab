@@ -22,6 +22,7 @@ import type {
   MatchBlockDetail,
 } from '../../types/formation';
 import { cloneSearchParams } from '../../utils/routing';
+import { UserMessageBubble } from '../chat/UserMessageBubble';
 import { MarkdownReportRenderer } from './MarkdownReportRenderer';
 
 interface AiCoachDrawerProps {
@@ -1039,76 +1040,47 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
               const isUser = msg.role === 'user';
               if (isUser) {
                 return (
-                  <div key={msg.id} className="flex flex-col items-end gap-1">
-                    <span className="font-mono text-[10px] text-dark-on-surface-variant px-1">
-                      You
-                    </span>
-                    <div className="max-w-[88%] liquid-glass-emerald rounded-lg rounded-tr-sm px-3.5 py-2.5 flex flex-col gap-2">
-                      {msg.attachments && msg.attachments.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {msg.attachments.map((att, idx) =>
-                            att.isImage && att.previewDataUrl ? (
-                              <div
-                                key={`${att.name}-${idx}`}
-                                className="rounded-lg overflow-hidden border border-dark-primary/40 bg-black/30 flex flex-col"
-                              >
-                                <img
-                                  src={att.previewDataUrl}
-                                  alt={att.name}
-                                  className="max-w-[140px] max-h-[140px] object-contain"
-                                />
-                                <span className="px-1.5 py-0.5 font-mono text-[9px] text-dark-on-surface-variant truncate max-w-[140px] bg-[#0A140F]">
-                                  {att.name}
-                                </span>
-                              </div>
-                            ) : (
-                              <span
-                                key={`${att.name}-${idx}`}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0B1711] border border-dark-outline-variant font-mono text-[10px] text-dark-primary"
-                              >
-                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                                  {att.isImage ? 'image' : 'description'}
-                                </span>
-                                <span className="truncate max-w-[160px]">{att.name}</span>
-                                <span className="text-dark-on-surface-variant">
-                                  {formatFileSize(att.sizeBytes)}
-                                </span>
-                              </span>
-                            )
-                          )}
-                        </div>
-                      )}
-                      <div className="font-body text-body-sm text-white leading-relaxed whitespace-pre-wrap">
-                        {msg.content}
-                      </div>
-                    </div>
-                  </div>
+                  <UserMessageBubble
+                    key={msg.id}
+                    content={msg.content}
+                    attachments={msg.attachments}
+                  />
                 );
               }
 
               return (
-                <div key={msg.id} className="flex flex-col items-start gap-1">
-                  <div className="flex items-center gap-2 px-1">
-                    <span className="font-mono text-[10px] text-dark-primary font-semibold">
-                      AI Coach
-                    </span>
+                <article
+                  key={msg.id}
+                  className="w-full flex flex-col gap-2.5 py-2 border-b border-white/[0.06] last:border-b-0"
+                >
+                  <header className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full liquid-orb border border-dark-primary/50 inline-flex items-center justify-center text-dark-primary shrink-0">
+                        <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                          sports
+                        </span>
+                      </span>
+                      <span className="font-headline text-[12px] font-bold text-white">
+                        AI Coach
+                      </span>
+                    </div>
                     {msg.provider && (
-                      <span className="font-mono text-[9px] text-dark-on-surface-variant">
+                      <span className="font-mono text-[9px] text-slate-400">
                         {msg.provider === 'gemini'
                           ? msg.modelUsed || 'Gemini'
                           : 'Report-Grounded Summary'}
                       </span>
                     )}
-                  </div>
-                  <div className="w-full liquid-glass rounded-lg rounded-tl-sm px-3.5 py-3">
+                  </header>
+                  <div className="flex flex-col gap-2.5">
                     <MarkdownReportRenderer content={msg.content} />
                     {msg.provider === 'heuristic' && msg.providerReason && (
-                      <p className="mt-2 pt-2 border-t border-white/10 font-mono text-[10px] text-dark-secondary">
+                      <p className="pt-2 border-t border-white/10 font-mono text-[10px] text-dark-secondary">
                         Fallback Note: {msg.providerReason}
                       </p>
                     )}
                   </div>
-                </div>
+                </article>
               );
             })}
 
