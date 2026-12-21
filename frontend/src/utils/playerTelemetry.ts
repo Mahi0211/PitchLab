@@ -101,47 +101,43 @@ export function getCardThemeVisuals(tone: HonourTone | null): {
   switch (tone) {
     case 'gold':
       return {
-        cardClass:
-          'border-amber-400/70 bg-gradient-to-br from-amber-400/18 via-[#191303]/90 to-amber-950/20 shadow-[0_0_24px_rgba(251,191,36,0.22)]',
-        headerTextClass: 'text-amber-300 font-bold',
-        metaTextClass: 'text-amber-200/80',
-        numberTextClass: 'text-amber-300',
-        statSubLabelClass: 'text-amber-300/75',
-        dividerClass: 'border-amber-400/25',
-        starTextClass: 'text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]',
+        cardClass: 'liquid-glass-tint-gold',
+        headerTextClass: 'text-amber-200/95 font-bold',
+        metaTextClass: 'text-amber-100/70',
+        numberTextClass: 'text-amber-200',
+        statSubLabelClass: 'text-amber-200/65',
+        dividerClass: 'border-amber-200/15',
+        starTextClass: 'text-amber-300',
       };
     case 'emerald':
       return {
-        cardClass:
-          'border-dark-primary/65 bg-gradient-to-br from-emerald-500/16 via-[#071A10]/90 to-emerald-950/20 shadow-[0_0_22px_rgba(26,232,133,0.20)]',
-        headerTextClass: 'text-dark-primary font-bold',
-        metaTextClass: 'text-emerald-200/80',
-        numberTextClass: 'text-dark-primary',
-        statSubLabelClass: 'text-dark-primary/75',
-        dividerClass: 'border-dark-primary/25',
-        starTextClass: 'text-dark-primary drop-shadow-[0_0_8px_rgba(26,232,133,0.7)]',
+        cardClass: 'liquid-glass-tint-emerald',
+        headerTextClass: 'text-emerald-200/95 font-bold',
+        metaTextClass: 'text-emerald-100/70',
+        numberTextClass: 'text-emerald-200',
+        statSubLabelClass: 'text-emerald-200/65',
+        dividerClass: 'border-emerald-200/15',
+        starTextClass: 'text-emerald-300',
       };
     case 'sky':
       return {
-        cardClass:
-          'border-sky-400/65 bg-gradient-to-br from-sky-400/16 via-[#05141E]/90 to-sky-950/20 shadow-[0_0_22px_rgba(56,189,248,0.20)]',
-        headerTextClass: 'text-sky-300 font-bold',
-        metaTextClass: 'text-sky-200/80',
-        numberTextClass: 'text-sky-300',
-        statSubLabelClass: 'text-sky-300/75',
-        dividerClass: 'border-sky-400/25',
-        starTextClass: 'text-sky-400 drop-shadow-[0_0_8px_rgba(56,189,248,0.7)]',
+        cardClass: 'liquid-glass-tint-sky',
+        headerTextClass: 'text-sky-200/95 font-bold',
+        metaTextClass: 'text-sky-100/70',
+        numberTextClass: 'text-sky-200',
+        statSubLabelClass: 'text-sky-200/65',
+        dividerClass: 'border-sky-200/15',
+        starTextClass: 'text-sky-300',
       };
     case 'violet':
       return {
-        cardClass:
-          'border-violet-400/65 bg-gradient-to-br from-violet-400/16 via-[#12091E]/90 to-violet-950/20 shadow-[0_0_22px_rgba(167,139,250,0.20)]',
-        headerTextClass: 'text-violet-300 font-bold',
-        metaTextClass: 'text-violet-200/80',
-        numberTextClass: 'text-violet-300',
-        statSubLabelClass: 'text-violet-300/75',
-        dividerClass: 'border-violet-400/25',
-        starTextClass: 'text-violet-400 drop-shadow-[0_0_8px_rgba(167,139,250,0.7)]',
+        cardClass: 'liquid-glass-tint-violet',
+        headerTextClass: 'text-violet-200/95 font-bold',
+        metaTextClass: 'text-violet-100/70',
+        numberTextClass: 'text-violet-200',
+        statSubLabelClass: 'text-violet-200/65',
+        dividerClass: 'border-violet-200/15',
+        starTextClass: 'text-violet-300',
       };
     default:
       return {
@@ -159,13 +155,13 @@ export function getCardThemeVisuals(tone: HonourTone | null): {
 export function getHonourBadgeClasses(tone: HonourTone): string {
   switch (tone) {
     case 'gold':
-      return 'bg-amber-400/15 border-amber-400/60 text-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.18)]';
+      return 'liquid-glass-tint-gold text-amber-200/95';
     case 'emerald':
-      return 'bg-dark-primary/15 border-dark-primary/55 text-dark-primary shadow-[0_0_14px_rgba(26,232,133,0.16)]';
+      return 'liquid-glass-tint-emerald text-emerald-200/95';
     case 'sky':
-      return 'bg-sky-400/15 border-sky-400/55 text-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.16)]';
+      return 'liquid-glass-tint-sky text-sky-200/95';
     case 'violet':
-      return 'bg-violet-400/15 border-violet-400/55 text-violet-300 shadow-[0_0_12px_rgba(167,139,250,0.16)]';
+      return 'liquid-glass-tint-violet text-violet-200/95';
   }
 }
 

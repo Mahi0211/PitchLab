@@ -157,6 +157,71 @@
       inset 0 -1.5px 2px rgba(2, 42, 22, 0.35);
   }
 
+  /* Subtle, non-glowing iOS Liquid Glass tinted pills & stat surfaces */
+  .liquid-glass-tint-gold {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 248, 224, 0.085) 0%,
+      rgba(251, 191, 36, 0.065) 48%,
+      rgba(16, 14, 10, 0.42) 100%
+    );
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border-color: rgba(251, 206, 98, 0.24) !important;
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 252, 238, 0.26),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .liquid-glass-tint-emerald {
+    background: linear-gradient(
+      180deg,
+      rgba(232, 255, 244, 0.08) 0%,
+      rgba(26, 232, 133, 0.06) 48%,
+      rgba(10, 18, 14, 0.44) 100%
+    );
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border-color: rgba(94, 234, 168, 0.22) !important;
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(238, 255, 246, 0.24),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .liquid-glass-tint-sky {
+    background: linear-gradient(
+      180deg,
+      rgba(232, 246, 255, 0.08) 0%,
+      rgba(56, 189, 248, 0.065) 48%,
+      rgba(10, 16, 22, 0.44) 100%
+    );
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border-color: rgba(125, 211, 252, 0.24) !important;
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(238, 249, 255, 0.24),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .liquid-glass-tint-violet {
+    background: linear-gradient(
+      180deg,
+      rgba(244, 238, 255, 0.08) 0%,
+      rgba(167, 139, 250, 0.065) 48%,
+      rgba(15, 11, 22, 0.44) 100%
+    );
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border-color: rgba(196, 181, 253, 0.24) !important;
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(247, 242, 255, 0.24),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  }
+
   /* Circular Liquid Glass lens orb for pitch player nodes */
   .liquid-orb {
     background: radial-gradient(

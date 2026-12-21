@@ -214,7 +214,7 @@ export function SkillSidebar({
               {honourBadges.map((badge) => (
                 <div
                   key={badge.id}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-1 rounded-lg border font-label text-[10.5px] font-semibold leading-tight ${getHonourBadgeClasses(
+                  className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border font-label text-[10.5px] font-semibold leading-tight ${getHonourBadgeClasses(
                     badge.tone
                   )}`}
                 >
