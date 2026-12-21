@@ -521,7 +521,7 @@ function LeaderboardRow({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-lg border px-3 py-2.5 flex items-center gap-3 ${
+      className={`relative shrink-0 overflow-hidden rounded-lg border px-3 py-2.5 flex items-center gap-3 ${
         dimmed
           ? 'bg-white/[0.02] border-white/[0.06] opacity-70'
           : isTopRank
@@ -855,7 +855,7 @@ export function ExperimentLeadersStrip({
               )}
 
               {belowThresholdList.length > 0 && (
-                <div className="flex flex-col gap-2 pt-3 mt-1 border-t border-white/[0.08]">
+                <div className="shrink-0 flex flex-col gap-2 pt-3 mt-1 border-t border-white/[0.08]">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant px-0.5">
                     Below Threshold (&lt; {MIN_RATING_MATCHES}M or &lt; {MIN_RATING_MINUTES}&apos;)
                   </span>
