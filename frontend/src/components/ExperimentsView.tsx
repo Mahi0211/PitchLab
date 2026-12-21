@@ -574,7 +574,7 @@ export function ExperimentsView({
                               : 'liquid-glass hover:border-dark-primary/60'
                             : match.result === 'D'
                               ? 'liquid-glass hover:border-[#F5B041]/60'
-                              : 'bg-[#1D1014]/70 backdrop-blur-md border-[#6E2B38] hover:border-[#E05368]'
+                              : 'liquid-glass-rose'
                           : isNextEmpty
                             ? 'liquid-glass border-dashed border-dark-primary/50 cursor-pointer'
                             : 'liquid-glass-well border-white/[0.06] opacity-45 cursor-default'
