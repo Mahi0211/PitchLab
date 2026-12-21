@@ -5,7 +5,7 @@ import type { MatchBlockDetail, PlayerRatingEntry } from '../../types/formation'
 import { normalizeTelemetryName } from '../../utils/playerTelemetry';
 import { cloneSearchParams } from '../../utils/routing';
 
-const MIN_RATING_MATCHES = 6;
+const MIN_RATING_MATCHES = 5;
 const MIN_RATING_MINUTES = 320;
 const LEADERBOARD_PARAM = 'leaderboard';
 
@@ -418,7 +418,7 @@ function computeExperimentLeaderboards(
     });
   }
 
-  // 3. HIGHEST RATED & 4. LOWEST RATED (must meet 6+ matches AND 320+ minutes)
+  // 3. HIGHEST RATED & 4. LOWEST RATED (must meet 5+ matches AND 320+ minutes)
   if (highestQualified.length > 0) {
     const maxRating = highestQualified[0].avgRating;
     const tiedHigh = highestQualified.filter((p) => p.avgRating === maxRating);
