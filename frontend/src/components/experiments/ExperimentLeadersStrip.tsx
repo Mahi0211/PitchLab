@@ -1,7 +1,10 @@
 import { useMemo } from 'react';
 import { resolvePlayerImageUrl } from '../../api/playersApi';
-import type { MatchBlockDetail } from '../../types/formation';
+import type { MatchBlockDetail, PlayerRatingEntry } from '../../types/formation';
 import { normalizeTelemetryName } from '../../utils/playerTelemetry';
+
+const MIN_RATING_MATCHES = 6;
+const MIN_RATING_MINUTES = 320;
 
 export interface CatalogImageLookup {
   byId: Record<string, string>;
@@ -18,7 +21,20 @@ interface PlayerAggregate {
   assists: number;
   ratingSum: number;
   ratingCount: number;
+  minutesPlayed: number;
   avgRating: number | null;
+}
+
+function estimateEntryMinutes(entry: PlayerRatingEntry): number {
+  const hasMinOn = typeof entry.minuteOn === 'number' && Number.isFinite(entry.minuteOn);
+  const hasMinOff = typeof entry.minuteOff === 'number' && Number.isFinite(entry.minuteOff);
+  const startMin = hasMinOn
+    ? Math.max(0, Math.min(120, entry.minuteOn!))
+    : entry.appearanceRole === 'sub_on'
+      ? 60
+      : 0;
+  const endMin = hasMinOff ? Math.max(startMin, Math.min(120, entry.minuteOff!)) : 90;
+  return Math.max(0, endMin - startMin);
 }
 
 type LeaderTone = 'gold' | 'sky' | 'emerald' | 'rose';
@@ -170,6 +186,7 @@ function computeExperimentLeaders(
           assists: 0,
           ratingSum: 0,
           ratingCount: 0,
+          minutesPlayed: 0,
           avgRating: null,
         };
         buckets.set(playerKey, agg);
@@ -195,6 +212,7 @@ function computeExperimentLeaders(
       if (typeof entry.rating === 'number' && Number.isFinite(entry.rating)) {
         agg.ratingSum += entry.rating;
         agg.ratingCount += 1;
+        agg.minutesPlayed += estimateEntryMinutes(entry);
       }
     }
   }
@@ -266,9 +284,12 @@ function computeExperimentLeaders(
     });
   }
 
-  // 3. HIGHEST RATED & 4. LOWEST RATED
+  // 3. HIGHEST RATED & 4. LOWEST RATED (must meet 6+ matches AND 320+ minutes)
   const ratedPlayers = players.filter(
-    (p): p is PlayerAggregate & { avgRating: number } => p.avgRating !== null
+    (p): p is PlayerAggregate & { avgRating: number } =>
+      p.avgRating !== null &&
+      p.ratingCount >= MIN_RATING_MATCHES &&
+      p.minutesPlayed >= MIN_RATING_MINUTES
   );
 
   if (ratedPlayers.length > 0) {
@@ -278,6 +299,7 @@ function computeExperimentLeaders(
       .sort(
         (a, b) =>
           b.ratingCount - a.ratingCount ||
+          b.minutesPlayed - a.minutesPlayed ||
           b.goals + b.assists - (a.goals + a.assists) ||
           a.displayName.localeCompare(b.displayName)
       );
@@ -293,8 +315,8 @@ function computeExperimentLeaders(
       tiedCount: topRated.length - 1,
       tooltip:
         topRated.length > 1
-          ? `Tied (${highStat}): ${topRated.map((s) => s.displayName).join(', ')}`
-          : `${highest.displayName} — ${highStat} (${highest.ratingCount}M)`,
+          ? `Tied (${highStat}, min ${MIN_RATING_MATCHES}M & ${MIN_RATING_MINUTES}'): ${topRated.map((s) => s.displayName).join(', ')}`
+          : `${highest.displayName} — ${highStat} (${highest.ratingCount}M · ${highest.minutesPlayed}')`,
       tone: 'emerald',
     });
 
@@ -305,7 +327,9 @@ function computeExperimentLeaders(
           .filter((p) => p.avgRating === minRating && p.playerKey !== highest.playerKey)
           .sort(
             (a, b) =>
-              b.ratingCount - a.ratingCount || a.displayName.localeCompare(b.displayName)
+              b.ratingCount - a.ratingCount ||
+              b.minutesPlayed - a.minutesPlayed ||
+              a.displayName.localeCompare(b.displayName)
           );
         if (lowRated.length > 0) {
           const lowest = lowRated[0];
@@ -320,8 +344,8 @@ function computeExperimentLeaders(
             tiedCount: lowRated.length - 1,
             tooltip:
               lowRated.length > 1
-                ? `Tied (${lowStat}): ${lowRated.map((s) => s.displayName).join(', ')}`
-                : `${lowest.displayName} — ${lowStat} (${lowest.ratingCount}M)`,
+                ? `Tied (${lowStat}, min ${MIN_RATING_MATCHES}M & ${MIN_RATING_MINUTES}'): ${lowRated.map((s) => s.displayName).join(', ')}`
+                : `${lowest.displayName} — ${lowStat} (${lowest.ratingCount}M · ${lowest.minutesPlayed}')`,
             tone: 'rose',
           });
         }
