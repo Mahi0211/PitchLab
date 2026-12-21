@@ -519,8 +519,12 @@ function LeaderboardRow({
 
   const isTopRank = !dimmed && rank === 1;
 
+  const avgMinutes =
+    player.ratingCount > 0 ? Math.round(player.minutesPlayed / player.ratingCount) : 0;
+
   return (
     <div
+      title={`${player.displayName} — ${player.ratingCount}M · ${player.minutesPlayed}' total (${avgMinutes}'/M avg)`}
       className={`relative shrink-0 overflow-hidden rounded-lg border px-3 py-2.5 flex items-center gap-3 ${
         dimmed
           ? 'bg-white/[0.02] border-white/[0.06] opacity-70'
@@ -574,7 +578,7 @@ function LeaderboardRow({
           {[
             player.positionCode || null,
             `${player.ratingCount}M`,
-            `${player.minutesPlayed}'`,
+            `${avgMinutes}'/M`,
             category === 'top-scorer' && player.assists > 0 ? `${player.assists}A` : null,
             category === 'top-assists' && player.goals > 0 ? `${player.goals}G` : null,
             (category === 'highest-rated' || category === 'lowest-rated') &&
