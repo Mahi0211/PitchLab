@@ -569,36 +569,29 @@ export function ExperimentsView({
                       }
                       className={`rounded-lg border py-2 px-1.5 flex flex-col items-center justify-center gap-0.5 transition-all ${match
                           ? match.result === 'W'
-                            ? `liquid-glass-tint-emerald hover:brightness-110 ${isDrawerFocus ? 'ring-1 ring-emerald-300/55 brightness-110' : ''}`
+                            ? `liquid-glass-result-win hover:brightness-110 ${isDrawerFocus ? 'ring-2 ring-white/85 ring-offset-1 ring-offset-[#080C0A] brightness-110' : ''}`
                             : match.result === 'D'
-                              ? `liquid-glass-tint-amber hover:brightness-110 ${isDrawerFocus ? 'ring-1 ring-amber-300/55 brightness-110' : ''}`
-                              : `liquid-glass-tint-rose hover:brightness-110 ${isDrawerFocus ? 'ring-1 ring-rose-300/55 brightness-110' : ''}`
+                              ? `liquid-glass-result-draw hover:brightness-110 ${isDrawerFocus ? 'ring-2 ring-white/85 ring-offset-1 ring-offset-[#080C0A] brightness-110' : ''}`
+                              : `liquid-glass-result-loss hover:brightness-110 ${isDrawerFocus ? 'ring-2 ring-white/85 ring-offset-1 ring-offset-[#080C0A] brightness-110' : ''}`
                           : isNextEmpty
                             ? 'liquid-glass border-dashed border-dark-primary/50 cursor-pointer'
                             : 'liquid-glass-well border-white/[0.06] opacity-45 cursor-default'
                         }`}
                     >
                       <span
-                        className={`font-mono text-[10px] font-semibold ${match
+                        className={`relative z-10 font-mono text-[10px] font-bold tracking-wide ${match
                             ? match.result === 'W'
-                              ? 'text-emerald-300/95'
+                              ? 'text-emerald-50/95'
                               : match.result === 'D'
-                                ? 'text-[#F6BA62]'
-                                : 'text-rose-300/95'
+                                ? 'text-amber-50/95'
+                                : 'text-rose-50/95'
                             : 'text-dark-on-surface-variant'
                           }`}
                       >
                         {match ? `M${matchNum} · ${match.result}` : `M${matchNum}`}
                       </span>
                       <span
-                        className={`font-headline text-[14px] font-bold tabular-nums ${match
-                            ? match.result === 'W'
-                              ? 'text-emerald-200'
-                              : match.result === 'D'
-                                ? 'text-[#FAD296]'
-                                : 'text-rose-200'
-                            : 'text-white'
-                          }`}
+                        className={`relative z-10 font-headline text-[14px] font-bold tabular-nums text-white ${match ? 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.3)]' : ''}`}
                       >
                         {match ? `${match.goalsFor}-${match.goalsAgainst}` : isNextEmpty ? '+ Log' : '—'}
                       </span>
