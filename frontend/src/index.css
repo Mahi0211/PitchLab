@@ -241,8 +241,8 @@
     border-radius: 14px 14px 100% 100% / 14px 14px 10px 10px;
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.30) 0%,
-      rgba(255, 255, 255, 0.08) 65%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.05) 65%,
       rgba(255, 255, 255, 0) 100%
     );
     pointer-events: none;
@@ -252,43 +252,43 @@
   .liquid-glass-result-win {
     background: linear-gradient(
       165deg,
-      rgba(24, 168, 98, 0.88) 0%,
-      rgba(14, 134, 76, 0.90) 55%,
-      rgba(9, 102, 56, 0.94) 100%
+      rgba(24, 168, 98, 0.62) 0%,
+      rgba(14, 134, 76, 0.56) 55%,
+      rgba(9, 102, 56, 0.64) 100%
     );
-    border-color: rgba(134, 245, 188, 0.55) !important;
+    border-color: rgba(134, 245, 188, 0.42) !important;
     box-shadow:
-      0 6px 18px -6px rgba(16, 178, 100, 0.45),
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.48),
-      inset 0 -2px 3px rgba(3, 46, 24, 0.38);
+      0 6px 16px -6px rgba(16, 178, 100, 0.32),
+      inset 0 1.5px 1px rgba(255, 255, 255, 0.38),
+      inset 0 -2px 3px rgba(3, 46, 24, 0.32);
   }
 
   .liquid-glass-result-draw {
     background: linear-gradient(
       165deg,
-      rgba(222, 134, 34, 0.88) 0%,
-      rgba(186, 102, 20, 0.90) 55%,
-      rgba(146, 76, 14, 0.94) 100%
+      rgba(222, 134, 34, 0.62) 0%,
+      rgba(186, 102, 20, 0.56) 55%,
+      rgba(146, 76, 14, 0.64) 100%
     );
-    border-color: rgba(255, 208, 138, 0.55) !important;
+    border-color: rgba(255, 208, 138, 0.42) !important;
     box-shadow:
-      0 6px 18px -6px rgba(214, 124, 28, 0.42),
-      inset 0 1.5px 1px rgba(255, 248, 232, 0.48),
-      inset 0 -2px 3px rgba(64, 30, 4, 0.38);
+      0 6px 16px -6px rgba(214, 124, 28, 0.30),
+      inset 0 1.5px 1px rgba(255, 248, 232, 0.38),
+      inset 0 -2px 3px rgba(64, 30, 4, 0.32);
   }
 
   .liquid-glass-result-loss {
     background: linear-gradient(
       165deg,
-      rgba(218, 62, 82, 0.88) 0%,
-      rgba(178, 38, 56, 0.90) 55%,
-      rgba(138, 24, 40, 0.94) 100%
+      rgba(218, 62, 82, 0.62) 0%,
+      rgba(178, 38, 56, 0.56) 55%,
+      rgba(138, 24, 40, 0.64) 100%
     );
-    border-color: rgba(255, 168, 180, 0.55) !important;
+    border-color: rgba(255, 168, 180, 0.42) !important;
     box-shadow:
-      0 6px 18px -6px rgba(210, 52, 72, 0.46),
-      inset 0 1.5px 1px rgba(255, 238, 242, 0.48),
-      inset 0 -2px 3px rgba(58, 8, 16, 0.40);
+      0 6px 16px -6px rgba(210, 52, 72, 0.34),
+      inset 0 1.5px 1px rgba(255, 238, 242, 0.38),
+      inset 0 -2px 3px rgba(58, 8, 16, 0.34);
   }
 
   /* Circular Liquid Glass lens orb for pitch player nodes */
