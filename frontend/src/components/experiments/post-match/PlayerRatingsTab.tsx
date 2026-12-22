@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type {
   MatchBlockDetail,
   PlayerPerformanceTag,
@@ -32,74 +32,132 @@ export function PlayerRatingsTab({
   setPlayerRows,
   squadPool,
 }: PlayerRatingsTabProps) {
+  const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const pendingScrollSlotRef = useRef<number | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [recentlyAddedSlotId, setRecentlyAddedSlotId] = useState<number | null>(null);
+  const [addedBanner, setAddedBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const targetSlot = pendingScrollSlotRef.current;
+    if (targetSlot === null) return;
+    pendingScrollSlotRef.current = null;
+    const raf = window.requestAnimationFrame(() => {
+      const el = rowRefs.current.get(targetSlot);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [playerRows.length]);
+
+  const handleAddBenchSub = () => {
+    const nextSlotId = Math.min(30, Math.max(11, ...playerRows.map((r) => r.slotId)) + 1);
+    const usedBenchNames = new Set(playerRows.map((r) => r.playerName).filter(Boolean));
+    const unusedBench = (block.bench ?? []).find(
+      (b) => b.assignedPlayer && !usedBenchNames.has(b.assignedPlayer.name)
+    );
+    const addedName = unusedBench?.assignedPlayer?.name?.trim() || '';
+
+    pendingScrollSlotRef.current = nextSlotId;
+    setRecentlyAddedSlotId(nextSlotId);
+    setAddedBanner(
+      addedName
+        ? `Added ${addedName} (SUB #${nextSlotId}) below`
+        : `Added SUB #${nextSlotId} below`
+    );
+
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setRecentlyAddedSlotId(null);
+      setAddedBanner(null);
+      highlightTimerRef.current = null;
+    }, 2600);
+
+    setPlayerRows((prev) => [
+      ...prev,
+      {
+        slotId: nextSlotId,
+        playerId: unusedBench?.assignedPlayer?.playerId,
+        playerName: addedName,
+        playerPlaystyle:
+          unusedBench?.assignedPlayer?.attackingPlaystyle ??
+          unusedBench?.assignedPlayer?.playerPlaystyle,
+        code: unusedBench?.assignedPlayer?.naturalPosition ?? unusedBench?.code ?? 'CF',
+        appearanceRole: 'sub_on',
+        minuteOn: 60,
+        minuteOff: 90,
+        rating: 6.5,
+        goals: 0,
+        assists: 0,
+        keyPasses: 0,
+        isMom: false,
+        performanceTag: 'neutral',
+        observation: '',
+      },
+    ]);
+  };
+
   return (
     <div className="flex flex-col gap-gutter-md">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-dark-surface-dim border border-dark-outline-variant rounded p-3">
-        <label className="inline-flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={includePlayerRatings}
-            onChange={(e) => setIncludePlayerRatings(e.target.checked)}
-            className="accent-[#1AE885]"
-          />
-          <span className="font-label text-label-lg text-dark-on-surface">
-            Save match appearances, subs &amp; position switches ({playerRows.length}/23 max)
-          </span>
-        </label>
-        {includePlayerRatings && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setPlayerRows((prev) => prev.map((r) => ({ ...r, rating: 7.0 })))}
-              className="px-2.5 py-1 rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface"
-            >
-              Preset All 7.0
-            </button>
-            {playerRows.length < 23 && (
+      <div className="flex flex-col gap-2 bg-dark-surface-dim border border-dark-outline-variant rounded-lg p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includePlayerRatings}
+              onChange={(e) => setIncludePlayerRatings(e.target.checked)}
+              className="accent-[#1AE885]"
+            />
+            <span className="font-label text-label-lg text-dark-on-surface">
+              Save match appearances, subs &amp; position switches ({playerRows.length}/23 max)
+            </span>
+          </label>
+          {includePlayerRatings && (
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  const nextSlotId = Math.max(11, ...playerRows.map((r) => r.slotId)) + 1;
-                  const usedBenchNames = new Set(
-                    playerRows.map((r) => r.playerName).filter(Boolean)
-                  );
-                  const unusedBench = (block.bench ?? []).find(
-                    (b) => b.assignedPlayer && !usedBenchNames.has(b.assignedPlayer.name)
-                  );
-                  setPlayerRows((prev) => [
-                    ...prev,
-                    {
-                      slotId: Math.min(30, nextSlotId),
-                      playerId: unusedBench?.assignedPlayer?.playerId,
-                      playerName: unusedBench?.assignedPlayer?.name ?? '',
-                      playerPlaystyle:
-                        unusedBench?.assignedPlayer?.attackingPlaystyle ??
-                        unusedBench?.assignedPlayer?.playerPlaystyle,
-                      code:
-                        unusedBench?.assignedPlayer?.naturalPosition ??
-                        unusedBench?.code ??
-                        'CF',
-                      appearanceRole: 'sub_on',
-                      minuteOn: 60,
-                      minuteOff: 90,
-                      rating: 6.5,
-                      goals: 0,
-                      assists: 0,
-                      keyPasses: 0,
-                      isMom: false,
-                      performanceTag: 'neutral',
-                      observation: '',
-                    },
-                  ]);
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold"
+                onClick={() => setPlayerRows((prev) => prev.map((r) => ({ ...r, rating: 7.0 })))}
+                className="px-2.5 py-1.5 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg sm:rounded bg-dark-surface-container-high border border-dark-outline-variant font-label text-label-sm text-dark-on-surface"
               >
-                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                  person_add
-                </span>
-                <span>+ Add Bench Sub ({playerRows.length}/23)</span>
+                Preset All 7.0
               </button>
-            )}
+              {playerRows.length < 23 && (
+                <button
+                  type="button"
+                  onClick={handleAddBenchSub}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg sm:rounded bg-dark-primary text-dark-on-primary font-label text-label-sm font-semibold active:scale-[0.98] transition-transform"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    person_add
+                  </span>
+                  <span>Add Bench Sub ({playerRows.length}/23)</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {addedBanner && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="panel-fade-enter inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-dark-primary/15 border border-dark-primary/45 font-mono text-[11px] font-semibold text-dark-primary"
+          >
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              check_circle
+            </span>
+            <span>{addedBanner}</span>
           </div>
         )}
       </div>
@@ -108,6 +166,7 @@ export function PlayerRatingsTab({
         <div className="flex flex-col gap-2">
           {playerRows.map((row, idx) => {
             const isSub = row.appearanceRole === 'sub_on';
+            const isNewlyAdded = recentlyAddedSlotId === row.slotId;
             const hasSwitch = Boolean(row.switchedPositions && row.switchedPositions.length > 1);
             const secondPos = hasSwitch ? row.switchedPositions![1].position : '';
             const switchMin = hasSwitch ? row.switchedPositions![1].fromMinute ?? 46 : 46;
@@ -115,10 +174,16 @@ export function PlayerRatingsTab({
             return (
               <div
                 key={row.slotId}
-                className={`border rounded-lg p-2.5 flex flex-col gap-2 ${
-                  isSub
-                    ? 'bg-[#0F1E17] border-dark-primary/40'
-                    : 'bg-dark-surface-dim border-dark-outline-variant'
+                ref={(el) => {
+                  if (el) rowRefs.current.set(row.slotId, el);
+                  else rowRefs.current.delete(row.slotId);
+                }}
+                className={`border rounded-lg p-2.5 flex flex-col gap-2 transition-all duration-300 ${
+                  isNewlyAdded
+                    ? 'panel-fade-enter bg-[#112A1E] border-dark-primary ring-2 ring-dark-primary/70'
+                    : isSub
+                      ? 'bg-[#0F1E17] border-dark-primary/40'
+                      : 'bg-dark-surface-dim border-dark-outline-variant'
                 }`}
               >
                 {/* Row 1: Slot + Player From 23 + Position Played + Sub/Minutes + Rating */}
@@ -133,6 +198,11 @@ export function PlayerRatingsTab({
                     >
                       {isSub ? `SUB #${row.slotId}` : `XI #${row.slotId}`}
                     </span>
+                    {isNewlyAdded && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-dark-primary/20 border border-dark-primary/50 font-mono text-[9.5px] font-bold text-dark-primary">
+                        Added
+                      </span>
+                    )}
                   </div>
 
                   {/* Player from 23-man Squad or free name */}
