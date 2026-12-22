@@ -10,6 +10,7 @@
     "build": "npm run build:frontend && npm run build:backend",
     "build:frontend": "npm --prefix frontend run build",
     "build:backend": "npm --prefix backend run build",
+    "test:frontend": "npm --prefix frontend test",
     "test:backend": "npm --prefix backend test"
   },
   "devDependencies": {

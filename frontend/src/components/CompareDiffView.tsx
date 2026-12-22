@@ -529,3 +529,5 @@ export function CompareDiffView({
     </main>
   );
 }
+
+export default CompareDiffView;

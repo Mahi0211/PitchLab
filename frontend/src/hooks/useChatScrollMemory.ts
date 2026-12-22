@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-
-const NEAR_BOTTOM_THRESHOLD_PX = 120;
+import {
+  clampScrollOffset,
+  getMaxScrollTop,
+  isOffsetNearBottom,
+  parseSavedScroll,
+} from '../utils/scrollMemory';
 
 function readSavedScroll(key: string): number | null {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (raw === null) return null;
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+    return parseSavedScroll(window.localStorage.getItem(key));
   } catch {
     return null;
   }
@@ -65,8 +66,7 @@ export function useChatScrollMemory({
     const el = containerRef.current;
     if (!el || isRestoringRef.current || el.clientHeight === 0) return;
 
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const nearBottom = distanceFromBottom <= NEAR_BOTTOM_THRESHOLD_PX;
+    const nearBottom = isOffsetNearBottom(el.scrollTop, el.scrollHeight, el.clientHeight);
     isNearBottomRef.current = nearBottom;
     setShowJumpToBottom(!nearBottom && hasMessages);
 
@@ -84,7 +84,7 @@ export function useChatScrollMemory({
       isNearBottomRef.current = true;
       setShowJumpToBottom(false);
       if (hasMessages) {
-        const targetTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        const targetTop = getMaxScrollTop(el.scrollHeight, el.clientHeight);
         positionsRef.current.set(storageKey, targetTop);
         writeSavedScroll(storageKey, targetTop);
       }
@@ -133,7 +133,7 @@ export function useChatScrollMemory({
     const saved = positionsRef.current.get(storageKey) ?? readSavedScroll(storageKey);
 
     isRestoringRef.current = true;
-    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    const maxTop = getMaxScrollTop(el.scrollHeight, el.clientHeight);
 
     if (saved === null && !initializedKeysRef.current.has(storageKey)) {
       initializedKeysRef.current.add(storageKey);
@@ -148,9 +148,9 @@ export function useChatScrollMemory({
 
     if (saved !== null) {
       initializedKeysRef.current.add(storageKey);
-      const clamped = Math.min(saved, maxTop);
+      const clamped = clampScrollOffset(saved, el.scrollHeight, el.clientHeight);
       el.scrollTop = clamped;
-      const nearBottom = maxTop - clamped <= NEAR_BOTTOM_THRESHOLD_PX;
+      const nearBottom = isOffsetNearBottom(clamped, el.scrollHeight, el.clientHeight);
       isNearBottomRef.current = nearBottom;
       setShowJumpToBottom(!nearBottom);
       scheduleEndRestore();
@@ -170,8 +170,7 @@ export function useChatScrollMemory({
     }
     const el = containerRef.current;
     if (!el || !hasMessages || el.clientHeight === 0) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const nearBottom = distanceFromBottom <= NEAR_BOTTOM_THRESHOLD_PX;
+    const nearBottom = isOffsetNearBottom(el.scrollTop, el.scrollHeight, el.clientHeight);
     isNearBottomRef.current = nearBottom;
     setShowJumpToBottom(!nearBottom);
   }, [isVisible, messageCount, sending, hasMessages, scrollToBottom]);

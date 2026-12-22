@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchPlayers } from '../api/playersApi';
+import { usePlayerCatalog } from '../context/PlayerCatalogContext';
+import { useDialogA11y } from '../hooks/useDialogA11y';
+import { usePresence } from '../hooks/usePresence';
 import type {
   FormationMap,
   MatchBlockListItem,
-  PlayerCatalogRecord,
   WorkspaceTab,
 } from '../types/formation';
 
@@ -29,27 +30,25 @@ export function CommandPaletteModal({
   onSelectExperiment,
 }: CommandPaletteModalProps) {
   const [query, setQuery] = useState('');
-  const [catalogPlayers, setCatalogPlayers] = useState<PlayerCatalogRecord[]>([]);
+  const { players: catalogPlayers, refreshCatalog } = usePlayerCatalog();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const { mounted, closing } = usePresence(isOpen, 160);
+
+  useDialogA11y({
+    isOpen,
+    containerRef: dialogRef,
+    onClose,
+    autoFocusFallback: false,
+  });
 
   useEffect(() => {
     if (!isOpen) return;
     setQuery('');
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
-    fetchPlayers({ limit: 50 })
-      .then((list) => setCatalogPlayers(list))
-      .catch(() => setCatalogPlayers([]));
+    const timer = window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 30);
+    void refreshCatalog(false);
     return () => window.clearTimeout(timer);
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, refreshCatalog]);
 
   const q = query.trim().toLowerCase();
 
@@ -108,19 +107,25 @@ export function CommandPaletteModal({
       .slice(0, 5);
   }, [catalogPlayers, q]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+      className={`${
+        closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+      } fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Global Tactical Search"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="palette-enter w-full max-w-xl liquid-glass border rounded-lg overflow-hidden flex flex-col"
+        className={`${
+          closing ? 'palette-exit' : 'palette-enter'
+        } w-full max-w-xl liquid-glass border rounded-lg overflow-hidden flex flex-col focus:outline-none`}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-dark-outline-variant">
           <span className="material-symbols-outlined text-[18px] text-dark-primary" aria-hidden="true">

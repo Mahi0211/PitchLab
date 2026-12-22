@@ -1,0 +1,252 @@
+import { TEAM_PLAYSTYLES } from '../../../data/tacticsCatalog';
+import type { MatchResult } from '../../../types/formation';
+
+export interface MatchStatsTabProps {
+  opponent: string;
+  setOpponent: (v: string) => void;
+  opponentFormation: string;
+  setOpponentFormation: (v: string) => void;
+  opponentApproach: string;
+  setOpponentApproach: (v: string) => void;
+  opponentApproachCustomMode: boolean;
+  setOpponentApproachCustomMode: (updater: (prev: boolean) => boolean) => void;
+  goalsFor: string;
+  goalsAgainst: string;
+  result: MatchResult;
+  setResult: (r: MatchResult) => void;
+  onUpdateScoreline: (nextGf: string, nextGa: string) => void;
+  possessionPct: string;
+  setPossessionPct: (v: string) => void;
+  shots: string;
+  setShots: (v: string) => void;
+  shotsOnTarget: string;
+  setShotsOnTarget: (v: string) => void;
+  fouls: string;
+  setFouls: (v: string) => void;
+  offsides: string;
+  setOffsides: (v: string) => void;
+  corners: string;
+  setCorners: (v: string) => void;
+  freeKicks: string;
+  setFreeKicks: (v: string) => void;
+  totalPasses: string;
+  setTotalPasses: (v: string) => void;
+  successfulPasses: string;
+  setSuccessfulPasses: (v: string) => void;
+  crosses: string;
+  setCrosses: (v: string) => void;
+  interceptions: string;
+  setInterceptions: (v: string) => void;
+  tackles: string;
+  setTackles: (v: string) => void;
+  saves: string;
+  setSaves: (v: string) => void;
+  livePassAccuracy: number | undefined;
+}
+
+export function MatchStatsTab({
+  opponent,
+  setOpponent,
+  opponentFormation,
+  setOpponentFormation,
+  opponentApproach,
+  setOpponentApproach,
+  opponentApproachCustomMode,
+  setOpponentApproachCustomMode,
+  goalsFor,
+  goalsAgainst,
+  result,
+  setResult,
+  onUpdateScoreline,
+  possessionPct,
+  setPossessionPct,
+  shots,
+  setShots,
+  shotsOnTarget,
+  setShotsOnTarget,
+  fouls,
+  setFouls,
+  offsides,
+  setOffsides,
+  corners,
+  setCorners,
+  freeKicks,
+  setFreeKicks,
+  totalPasses,
+  setTotalPasses,
+  successfulPasses,
+  setSuccessfulPasses,
+  crosses,
+  setCrosses,
+  interceptions,
+  setInterceptions,
+  tackles,
+  setTackles,
+  saves,
+  setSaves,
+  livePassAccuracy,
+}: MatchStatsTabProps) {
+  const statFields: Array<[string, string, (val: string) => void, string, string, number]> = [
+    ['Possession %', possessionPct, setPossessionPct, '58', '0.1', 100],
+    ['Shots', shots, setShots, '11', '1', 200],
+    ['Shots on Target', shotsOnTarget, setShotsOnTarget, '8', '1', 200],
+    ['Fouls', fouls, setFouls, '1', '1', 100],
+    ['Offsides', offsides, setOffsides, '1', '1', 100],
+    ['Corner Kicks', corners, setCorners, '1', '1', 100],
+    ['Free Kicks', freeKicks, setFreeKicks, '0', '1', 100],
+    ['Passes', totalPasses, setTotalPasses, '94', '1', 2000],
+    ['Successful Passes', successfulPasses, setSuccessfulPasses, '81', '1', 2000],
+    ['Crosses', crosses, setCrosses, '1', '1', 200],
+    ['Interceptions', interceptions, setInterceptions, '17', '1', 300],
+    ['Tackles', tackles, setTackles, '4', '1', 300],
+    ['Saves', saves, setSaves, '1', '1', 100],
+  ];
+
+  return (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+        <label className="flex flex-col gap-1 sm:col-span-2">
+          <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+            Opponent / Division Context *
+          </span>
+          <input
+            type="text"
+            required
+            maxLength={120}
+            value={opponent}
+            onChange={(e) => setOpponent(e.target.value)}
+            placeholder="e.g. Div 2 Rank #412 / Real Madrid"
+            className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-2 font-body text-body-md text-dark-on-surface"
+          />
+        </label>
+
+        <div className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+            Result &amp; Score *
+          </span>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min={0}
+              max={30}
+              value={goalsFor}
+              onChange={(e) => onUpdateScoreline(e.target.value, goalsAgainst)}
+              aria-label="Goals for"
+              className="w-14 text-center bg-dark-surface-container-high border border-dark-outline-variant rounded py-2 font-mono text-title-sm text-dark-primary"
+            />
+            <span className="font-mono text-dark-on-surface-variant">-</span>
+            <input
+              type="number"
+              min={0}
+              max={30}
+              value={goalsAgainst}
+              onChange={(e) => onUpdateScoreline(goalsFor, e.target.value)}
+              aria-label="Goals against"
+              className="w-14 text-center bg-dark-surface-container-high border border-dark-outline-variant rounded py-2 font-mono text-title-sm text-dark-tertiary"
+            />
+            <div className="flex rounded overflow-hidden border border-dark-outline-variant ml-auto">
+              {(['W', 'D', 'L'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setResult(r)}
+                  className={`px-2.5 py-2 font-mono text-label-sm ${
+                    result === r
+                      ? 'bg-dark-primary text-dark-on-primary font-bold'
+                      : 'bg-dark-surface-container text-dark-on-surface-variant'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <label className="flex flex-col gap-1">
+          <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+            Opponent Formation (Optional)
+          </span>
+          <input
+            type="text"
+            maxLength={120}
+            value={opponentFormation}
+            onChange={(e) => setOpponentFormation(e.target.value)}
+            placeholder="e.g. 4-2-1-3 or 3-5-2"
+            className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+          />
+        </label>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+              Opponent Playstyle / Approach (Optional)
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpponentApproachCustomMode((prev) => !prev)}
+              className="font-label text-[10px] text-dark-primary hover:underline"
+            >
+              {opponentApproachCustomMode ? 'Use Playstyle List' : 'Custom Note'}
+            </button>
+          </div>
+          {opponentApproachCustomMode ? (
+            <input
+              type="text"
+              maxLength={120}
+              value={opponentApproach}
+              onChange={(e) => setOpponentApproach(e.target.value)}
+              placeholder="Custom approach note"
+              className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+            />
+          ) : (
+            <select
+              value={opponentApproach}
+              onChange={(e) => setOpponentApproach(e.target.value)}
+              aria-label="Opponent Playstyle / Approach"
+              className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+            >
+              <option value="">Not specified</option>
+              {TEAM_PLAYSTYLES.map((style) => (
+                <option key={style} value={style}>
+                  {style}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      <div className="border-t border-dark-outline-variant pt-gutter-md flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-label text-label-sm text-dark-on-primary-container uppercase">
+            eFootball Full Time Match Stats (Leave Blank If Unrecorded)
+          </span>
+          {livePassAccuracy !== undefined && (
+            <span className="px-2 py-0.5 rounded bg-dark-primary-container border border-dark-primary/35 font-mono text-[11px] font-semibold text-dark-on-primary-container">
+              Pass Accuracy: {livePassAccuracy}%
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+          {statFields.map(([label, value, setter, placeholder, step, max]) => (
+            <label key={label} className="flex flex-col gap-1">
+              <span className="font-label text-[11px] text-dark-on-surface-variant">{label}</span>
+              <input
+                type="number"
+                step={step}
+                min={0}
+                max={max}
+                value={value}
+                onChange={(e) => setter(e.target.value)}
+                placeholder={placeholder}
+                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-dark-on-surface"
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}

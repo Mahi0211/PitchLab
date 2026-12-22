@@ -1,94 +1,23 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { resolvePlayerImageUrl } from '../../api/playersApi';
-import type { MatchBlockDetail, PlayerRatingEntry } from '../../types/formation';
-import { normalizeTelemetryName } from '../../utils/playerTelemetry';
+import type { CatalogImageLookup } from '../../context/PlayerCatalogContext';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { usePresence } from '../../hooks/usePresence';
+import type { MatchBlockDetail } from '../../types/formation';
+import {
+  CATEGORY_META,
+  MIN_RATING_MATCHES,
+  MIN_RATING_MINUTES,
+  computeExperimentLeaderboards,
+  type LeaderCategory,
+  type LeaderTone,
+  type PlayerAggregate,
+} from '../../utils/experimentLeaders';
 import { cloneSearchParams } from '../../utils/routing';
 
-const MIN_RATING_MATCHES = 5;
-const MIN_RATING_MINUTES = 320;
+export type { CatalogImageLookup };
+
 const LEADERBOARD_PARAM = 'leaderboard';
-
-export interface CatalogImageLookup {
-  byId: Record<string, string>;
-  byName: Record<string, string>;
-}
-
-type LeaderCategory = 'top-scorer' | 'top-assists' | 'highest-rated' | 'lowest-rated';
-type LeaderTone = 'gold' | 'sky' | 'emerald' | 'rose';
-
-interface PlayerAggregate {
-  playerKey: string;
-  playerId?: string;
-  displayName: string;
-  positionCode: string;
-  imageUrl?: string;
-  goals: number;
-  assists: number;
-  ratingSum: number;
-  ratingCount: number;
-  minutesPlayed: number;
-  avgRating: number | null;
-}
-
-interface LeaderCard {
-  id: LeaderCategory;
-  label: string;
-  drawerTitle: string;
-  tabLabel: string;
-  playerName: string;
-  positionCode: string;
-  imageUrl?: string;
-  statText: string;
-  tiedCount: number;
-  tooltip: string;
-  tone: LeaderTone;
-}
-
-interface ComputedLeaderboards {
-  cards: LeaderCard[];
-  scorers: PlayerAggregate[];
-  assisters: PlayerAggregate[];
-  highestQualified: Array<PlayerAggregate & { avgRating: number }>;
-  lowestQualified: Array<PlayerAggregate & { avgRating: number }>;
-  unqualifiedHighest: Array<PlayerAggregate & { avgRating: number }>;
-  unqualifiedLowest: Array<PlayerAggregate & { avgRating: number }>;
-}
-
-const CATEGORY_META: Record<
-  LeaderCategory,
-  {
-    tone: LeaderTone;
-    drawerTitle: string;
-    tabLabel: string;
-    emptyText: string;
-  }
-> = {
-  'top-scorer': {
-    tone: 'gold',
-    drawerTitle: 'Top Goal Scorers',
-    tabLabel: 'Scorers',
-    emptyText: 'No individual goal scorers recorded in this experiment yet.',
-  },
-  'top-assists': {
-    tone: 'sky',
-    drawerTitle: 'Top Assists',
-    tabLabel: 'Assists',
-    emptyText: 'No individual assists recorded in this experiment yet.',
-  },
-  'highest-rated': {
-    tone: 'emerald',
-    drawerTitle: 'Highest Rated Players',
-    tabLabel: 'Highest',
-    emptyText: `No players meet the minimum ${MIN_RATING_MATCHES} matches and ${MIN_RATING_MINUTES} minutes threshold yet.`,
-  },
-  'lowest-rated': {
-    tone: 'rose',
-    drawerTitle: 'Lowest Rated Players',
-    tabLabel: 'Lowest',
-    emptyText: `No players meet the minimum ${MIN_RATING_MATCHES} matches and ${MIN_RATING_MINUTES} minutes threshold yet.`,
-  },
-};
 
 const TONE_STYLES: Record<
   LeaderTone,
@@ -149,18 +78,6 @@ function isLeaderCategory(val: string | null): val is LeaderCategory {
   );
 }
 
-function estimateEntryMinutes(entry: PlayerRatingEntry): number {
-  const hasMinOn = typeof entry.minuteOn === 'number' && Number.isFinite(entry.minuteOn);
-  const hasMinOff = typeof entry.minuteOff === 'number' && Number.isFinite(entry.minuteOff);
-  const startMin = hasMinOn
-    ? Math.max(0, Math.min(120, entry.minuteOn!))
-    : entry.appearanceRole === 'sub_on'
-      ? 60
-      : 0;
-  const endMin = hasMinOff ? Math.max(startMin, Math.min(120, entry.minuteOff!)) : 90;
-  return Math.max(0, endMin - startMin);
-}
-
 function getInitials(name: string, fallback: string): string {
   const parts = name
     .trim()
@@ -173,313 +90,6 @@ function getInitials(name: string, fallback: string): string {
     return parts[0].slice(0, 2).toUpperCase();
   }
   return fallback.slice(0, 3).toUpperCase() || '?';
-}
-
-function resolveSnapshotImage(
-  playerId: string | undefined,
-  normalizedName: string,
-  squadById: Map<string, string>,
-  squadByName: Map<string, string>,
-  catalogImages?: CatalogImageLookup
-): string | undefined {
-  const raw =
-    (playerId && squadById.get(playerId)) ||
-    (playerId && catalogImages?.byId[playerId]) ||
-    (normalizedName && squadByName.get(normalizedName)) ||
-    (normalizedName && catalogImages?.byName[normalizedName]) ||
-    undefined;
-  return resolvePlayerImageUrl(raw);
-}
-
-function computeExperimentLeaderboards(
-  detail: MatchBlockDetail,
-  catalogImages?: CatalogImageLookup
-): ComputedLeaderboards {
-  const slotAssignedMap = new Map<
-    number,
-    { playerId?: string; name: string; imageUrl?: string; code: string }
-  >();
-  const squadImgById = new Map<string, string>();
-  const squadImgByName = new Map<string, string>();
-  const nameToUniqueId = new Map<string, string>();
-  const nameCounts = new Map<string, number>();
-
-  const registerNameId = (name?: string, id?: string, imageUrl?: string) => {
-    const cleanName = name?.trim();
-    const norm = cleanName ? normalizeTelemetryName(cleanName) : '';
-    if (id && imageUrl) squadImgById.set(id, imageUrl);
-    if (norm && imageUrl) squadImgByName.set(norm, imageUrl);
-    if (norm && id) {
-      nameCounts.set(norm, (nameCounts.get(norm) ?? 0) + 1);
-      nameToUniqueId.set(norm, id);
-    }
-  };
-
-  for (const slot of detail.players) {
-    const a = slot.assignedPlayer;
-    if (!a) continue;
-    slotAssignedMap.set(slot.id, {
-      playerId: a.playerId,
-      name: a.name,
-      imageUrl: a.imageUrl,
-      code: slot.code,
-    });
-    registerNameId(a.name, a.playerId, a.imageUrl);
-  }
-
-  for (const benchSlot of detail.bench) {
-    const a = benchSlot.assignedPlayer;
-    if (!a) continue;
-    registerNameId(a.name, a.playerId, a.imageUrl);
-  }
-
-  const buckets = new Map<string, PlayerAggregate>();
-
-  for (const match of detail.matches) {
-    for (const entry of match.playerRatings ?? []) {
-      const slotFallback = slotAssignedMap.get(entry.slotId);
-      const rawName = entry.playerName?.trim() || slotFallback?.name?.trim() || '';
-      const normName = rawName ? normalizeTelemetryName(rawName) : '';
-      const uniqueCatalogId =
-        normName && nameCounts.get(normName) === 1 ? nameToUniqueId.get(normName) : undefined;
-      const resolvedId = entry.playerId?.trim() || uniqueCatalogId || slotFallback?.playerId;
-
-      const displayName = rawName || entry.code?.trim() || '';
-      if (!resolvedId && !displayName) continue;
-
-      const playerKey = resolvedId
-        ? `id:${resolvedId}`
-        : `name:${normalizeTelemetryName(displayName)}`;
-      let agg = buckets.get(playerKey);
-      if (!agg) {
-        agg = {
-          playerKey,
-          playerId: resolvedId,
-          displayName: displayName || resolvedId || 'Player',
-          positionCode: entry.code?.trim() || slotFallback?.code || '',
-          imageUrl: resolveSnapshotImage(
-            resolvedId,
-            normName,
-            squadImgById,
-            squadImgByName,
-            catalogImages
-          ),
-          goals: 0,
-          assists: 0,
-          ratingSum: 0,
-          ratingCount: 0,
-          minutesPlayed: 0,
-          avgRating: null,
-        };
-        buckets.set(playerKey, agg);
-      } else {
-        if (!agg.imageUrl) {
-          agg.imageUrl = resolveSnapshotImage(
-            resolvedId ?? agg.playerId,
-            normName,
-            squadImgById,
-            squadImgByName,
-            catalogImages
-          );
-        }
-        if (rawName && agg.displayName === agg.playerId) {
-          agg.displayName = rawName;
-        }
-      }
-
-      agg.goals +=
-        typeof entry.goals === 'number' && Number.isFinite(entry.goals) ? entry.goals : 0;
-      agg.assists +=
-        typeof entry.assists === 'number' && Number.isFinite(entry.assists) ? entry.assists : 0;
-
-      if (typeof entry.rating === 'number' && Number.isFinite(entry.rating)) {
-        agg.ratingSum += entry.rating;
-        agg.ratingCount += 1;
-        agg.minutesPlayed += estimateEntryMinutes(entry);
-      }
-    }
-  }
-
-  const players = Array.from(buckets.values()).map((p) => ({
-    ...p,
-    avgRating: p.ratingCount > 0 ? Math.round((p.ratingSum / p.ratingCount) * 100) / 100 : null,
-  }));
-
-  const scorers = players
-    .filter((p) => p.goals > 0)
-    .sort(
-      (a, b) =>
-        b.goals - a.goals ||
-        b.assists - a.assists ||
-        (b.avgRating ?? 0) - (a.avgRating ?? 0) ||
-        a.displayName.localeCompare(b.displayName)
-    );
-
-  const assisters = players
-    .filter((p) => p.assists > 0)
-    .sort(
-      (a, b) =>
-        b.assists - a.assists ||
-        b.goals - a.goals ||
-        (b.avgRating ?? 0) - (a.avgRating ?? 0) ||
-        a.displayName.localeCompare(b.displayName)
-    );
-
-  const allRated = players.filter(
-    (p): p is PlayerAggregate & { avgRating: number } => p.avgRating !== null
-  );
-  const qualified = allRated.filter(
-    (p) => p.ratingCount >= MIN_RATING_MATCHES && p.minutesPlayed >= MIN_RATING_MINUTES
-  );
-  const unqualified = allRated.filter(
-    (p) => p.ratingCount < MIN_RATING_MATCHES || p.minutesPlayed < MIN_RATING_MINUTES
-  );
-
-  const highestQualified = [...qualified].sort(
-    (a, b) =>
-      b.avgRating - a.avgRating ||
-      b.ratingCount - a.ratingCount ||
-      b.minutesPlayed - a.minutesPlayed ||
-      b.goals + b.assists - (a.goals + a.assists) ||
-      a.displayName.localeCompare(b.displayName)
-  );
-
-  const lowestQualified = [...qualified].sort(
-    (a, b) =>
-      a.avgRating - b.avgRating ||
-      b.ratingCount - a.ratingCount ||
-      b.minutesPlayed - a.minutesPlayed ||
-      a.displayName.localeCompare(b.displayName)
-  );
-
-  const unqualifiedHighest = [...unqualified].sort(
-    (a, b) =>
-      b.avgRating - a.avgRating ||
-      b.ratingCount - a.ratingCount ||
-      b.minutesPlayed - a.minutesPlayed ||
-      a.displayName.localeCompare(b.displayName)
-  );
-
-  const unqualifiedLowest = [...unqualified].sort(
-    (a, b) =>
-      a.avgRating - b.avgRating ||
-      b.ratingCount - a.ratingCount ||
-      b.minutesPlayed - a.minutesPlayed ||
-      a.displayName.localeCompare(b.displayName)
-  );
-
-  const cards: LeaderCard[] = [];
-
-  // 1. TOP SCORER
-  if (scorers.length > 0) {
-    const maxGoals = scorers[0].goals;
-    const tied = scorers.filter((p) => p.goals === maxGoals);
-    const leader = scorers[0];
-    const statLabel = `${leader.goals} ${leader.goals === 1 ? 'Goal' : 'Goals'}`;
-    cards.push({
-      id: 'top-scorer',
-      label: 'Top Scorer',
-      drawerTitle: CATEGORY_META['top-scorer'].drawerTitle,
-      tabLabel: CATEGORY_META['top-scorer'].tabLabel,
-      playerName: leader.displayName,
-      positionCode: leader.positionCode,
-      imageUrl: leader.imageUrl,
-      statText: statLabel,
-      tiedCount: tied.length - 1,
-      tooltip:
-        tied.length > 1
-          ? `Tied (${statLabel}): ${tied.map((s) => s.displayName).join(', ')} — click for full list`
-          : `${leader.displayName} — ${statLabel} — click for full list`,
-      tone: 'gold',
-    });
-  }
-
-  // 2. TOP ASSISTS
-  if (assisters.length > 0) {
-    const maxAssists = assisters[0].assists;
-    const tied = assisters.filter((p) => p.assists === maxAssists);
-    const leader = assisters[0];
-    const statLabel = `${leader.assists} ${leader.assists === 1 ? 'Assist' : 'Assists'}`;
-    cards.push({
-      id: 'top-assists',
-      label: 'Top Assists',
-      drawerTitle: CATEGORY_META['top-assists'].drawerTitle,
-      tabLabel: CATEGORY_META['top-assists'].tabLabel,
-      playerName: leader.displayName,
-      positionCode: leader.positionCode,
-      imageUrl: leader.imageUrl,
-      statText: statLabel,
-      tiedCount: tied.length - 1,
-      tooltip:
-        tied.length > 1
-          ? `Tied (${statLabel}): ${tied.map((s) => s.displayName).join(', ')} — click for full list`
-          : `${leader.displayName} — ${statLabel} — click for full list`,
-      tone: 'sky',
-    });
-  }
-
-  // 3. HIGHEST RATED & 4. LOWEST RATED (must meet 5+ matches AND 320+ minutes)
-  if (highestQualified.length > 0) {
-    const maxRating = highestQualified[0].avgRating;
-    const tiedHigh = highestQualified.filter((p) => p.avgRating === maxRating);
-    const highest = highestQualified[0];
-    const highStat = `${highest.avgRating.toFixed(2)} Avg`;
-    cards.push({
-      id: 'highest-rated',
-      label: 'Highest Rated',
-      drawerTitle: CATEGORY_META['highest-rated'].drawerTitle,
-      tabLabel: CATEGORY_META['highest-rated'].tabLabel,
-      playerName: highest.displayName,
-      positionCode: highest.positionCode,
-      imageUrl: highest.imageUrl,
-      statText: highStat,
-      tiedCount: tiedHigh.length - 1,
-      tooltip:
-        tiedHigh.length > 1
-          ? `Tied (${highStat}, min ${MIN_RATING_MATCHES}M & ${MIN_RATING_MINUTES}'): ${tiedHigh.map((s) => s.displayName).join(', ')} — click for full list`
-          : `${highest.displayName} — ${highStat} (${highest.ratingCount}M · ${highest.minutesPlayed}') — click for full list`,
-      tone: 'emerald',
-    });
-
-    if (lowestQualified.length >= 2) {
-      const minRating = lowestQualified[0].avgRating;
-      if (minRating < maxRating) {
-        const tiedLow = lowestQualified.filter(
-          (p) => p.avgRating === minRating && p.playerKey !== highest.playerKey
-        );
-        if (tiedLow.length > 0) {
-          const lowest = tiedLow[0];
-          const lowStat = `${lowest.avgRating.toFixed(2)} Avg`;
-          cards.push({
-            id: 'lowest-rated',
-            label: 'Lowest Rated',
-            drawerTitle: CATEGORY_META['lowest-rated'].drawerTitle,
-            tabLabel: CATEGORY_META['lowest-rated'].tabLabel,
-            playerName: lowest.displayName,
-            positionCode: lowest.positionCode,
-            imageUrl: lowest.imageUrl,
-            statText: lowStat,
-            tiedCount: tiedLow.length - 1,
-            tooltip:
-              tiedLow.length > 1
-                ? `Tied (${lowStat}, min ${MIN_RATING_MATCHES}M & ${MIN_RATING_MINUTES}'): ${tiedLow.map((s) => s.displayName).join(', ')} — click for full list`
-                : `${lowest.displayName} — ${lowStat} (${lowest.ratingCount}M · ${lowest.minutesPlayed}') — click for full list`,
-            tone: 'rose',
-          });
-        }
-      }
-    }
-  }
-
-  return {
-    cards,
-    scorers,
-    assisters,
-    highestQualified,
-    lowestQualified,
-    unqualifiedHighest,
-    unqualifiedLowest,
-  };
 }
 
 function LeaderboardRow({
@@ -518,7 +128,6 @@ function LeaderboardRow({
   }
 
   const isTopRank = !dimmed && rank === 1;
-
   const avgMinutes =
     player.ratingCount > 0 ? Math.round(player.minutesPlayed / player.ratingCount) : 0;
 
@@ -533,7 +142,6 @@ function LeaderboardRow({
             : 'liquid-glass-well border-white/[0.07]'
       }`}
     >
-      {/* Rank Badge */}
       <span
         className={`w-7 h-7 rounded-md border font-mono text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums ${
           dimmed
@@ -546,7 +154,6 @@ function LeaderboardRow({
         {dimmed || rank === undefined ? '—' : rank}
       </span>
 
-      {/* Avatar */}
       <div
         className={`w-10 h-10 rounded-md overflow-hidden border bg-[#070C0A] shrink-0 flex items-center justify-center ${
           dimmed ? 'border-white/15' : style.avatarBorderClass
@@ -569,7 +176,6 @@ function LeaderboardRow({
         )}
       </div>
 
-      {/* Player Meta */}
       <div className="flex flex-col min-w-0 flex-1 gap-0.5">
         <span className="font-headline text-[13.5px] font-bold text-white leading-tight truncate">
           {player.displayName}
@@ -591,7 +197,6 @@ function LeaderboardRow({
         </span>
       </div>
 
-      {/* Metric Value */}
       <div className="flex flex-col items-end shrink-0">
         <span
           className={`font-mono text-[17px] font-bold leading-none tabular-nums ${
@@ -605,7 +210,6 @@ function LeaderboardRow({
         </span>
       </div>
 
-      {/* Subtle Bottom Progress Bar */}
       {!dimmed && barPct > 0 && (
         <div
           aria-hidden="true"
@@ -626,6 +230,9 @@ export function ExperimentLeadersStrip({
   catalogImages?: CatalogImageLookup;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const drawerRef = useRef<HTMLElement>(null);
+  const lastCategoryRef = useRef<LeaderCategory | null>(null);
+
   const data = useMemo(
     () => computeExperimentLeaderboards(detail, catalogImages),
     [detail, catalogImages]
@@ -633,6 +240,12 @@ export function ExperimentLeadersStrip({
 
   const rawLeaderboard = searchParams.get(LEADERBOARD_PARAM);
   const activeCategory = isLeaderCategory(rawLeaderboard) ? rawLeaderboard : null;
+  if (activeCategory) {
+    lastCategoryRef.current = activeCategory;
+  }
+
+  const displayCategory = activeCategory ?? lastCategoryRef.current;
+  const { mounted, closing } = usePresence(Boolean(activeCategory), 180);
 
   const closeDrawer = () => {
     setSearchParams(cloneSearchParams(searchParams, { [LEADERBOARD_PARAM]: null }));
@@ -647,13 +260,10 @@ export function ExperimentLeadersStrip({
     );
   };
 
-  useEffect(() => {
-    if (!activeCategory) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeDrawer();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+  useDialogA11y({
+    isOpen: Boolean(activeCategory),
+    containerRef: drawerRef,
+    onClose: closeDrawer,
   });
 
   if (data.cards.length === 0) return null;
@@ -667,27 +277,27 @@ export function ExperimentLeadersStrip({
           ? 'grid-cols-1 sm:grid-cols-3'
           : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
 
-  const activeMeta = activeCategory ? CATEGORY_META[activeCategory] : null;
+  const activeMeta = displayCategory ? CATEGORY_META[displayCategory] : null;
   const activeList =
-    activeCategory === 'top-scorer'
+    displayCategory === 'top-scorer'
       ? data.scorers
-      : activeCategory === 'top-assists'
+      : displayCategory === 'top-assists'
         ? data.assisters
-        : activeCategory === 'highest-rated'
+        : displayCategory === 'highest-rated'
           ? data.highestQualified
-          : activeCategory === 'lowest-rated'
+          : displayCategory === 'lowest-rated'
             ? data.lowestQualified
             : [];
   const belowThresholdList =
-    activeCategory === 'highest-rated'
+    displayCategory === 'highest-rated'
       ? data.unqualifiedHighest
-      : activeCategory === 'lowest-rated'
+      : displayCategory === 'lowest-rated'
         ? data.unqualifiedLowest
         : [];
   const maxMetric =
-    activeCategory === 'top-scorer'
+    displayCategory === 'top-scorer'
       ? data.scorers[0]?.goals ?? 0
-      : activeCategory === 'top-assists'
+      : displayCategory === 'top-assists'
         ? data.assisters[0]?.assists ?? 0
         : 10;
 
@@ -757,18 +367,23 @@ export function ExperimentLeadersStrip({
         })}
       </div>
 
-      {/* Right Slide-Over Leaderboard Drawer */}
-      {activeCategory && activeMeta && (
+      {mounted && displayCategory && activeMeta && (
         <div
-          className="backdrop-enter fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end"
+          className={`${
+            closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+          } fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end`}
           onClick={closeDrawer}
           role="dialog"
           aria-modal="true"
           aria-label={activeMeta.drawerTitle}
         >
           <aside
+            ref={drawerRef}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="drawer-enter w-full max-w-md liquid-glass-chrome border-l border-white/10 h-full flex flex-col"
+            className={`${
+              closing ? 'drawer-exit' : 'drawer-enter'
+            } w-full max-w-md liquid-glass-chrome border-l border-white/10 h-full flex flex-col focus:outline-none`}
           >
             <header className="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
@@ -791,7 +406,6 @@ export function ExperimentLeadersStrip({
               </button>
             </header>
 
-            {/* Category Switcher Tabs */}
             <nav
               aria-label="Leaderboard categories"
               className={`grid border-b border-dark-outline-variant px-3 shrink-0 ${
@@ -805,7 +419,7 @@ export function ExperimentLeadersStrip({
               }`}
             >
               {data.cards.map((card) => {
-                const isActive = card.id === activeCategory;
+                const isActive = card.id === displayCategory;
                 const style = TONE_STYLES[card.tone];
                 return (
                   <button
@@ -824,8 +438,7 @@ export function ExperimentLeadersStrip({
               })}
             </nav>
 
-            {/* Rule Banner for Ratings */}
-            {(activeCategory === 'highest-rated' || activeCategory === 'lowest-rated') && (
+            {(displayCategory === 'highest-rated' || displayCategory === 'lowest-rated') && (
               <div className="px-5 py-2 border-b border-white/[0.06] bg-white/[0.02] flex items-center gap-2 font-mono text-[10px] text-dark-on-surface-variant shrink-0">
                 <span
                   className="material-symbols-outlined text-[14px] text-dark-primary shrink-0"
@@ -840,7 +453,6 @@ export function ExperimentLeadersStrip({
               </div>
             )}
 
-            {/* Ranked List Body */}
             <div className="flex-1 min-h-0 overflow-y-auto skills-scrollbar p-4 flex flex-col gap-2">
               {activeList.length === 0 ? (
                 <div className="rounded-lg border border-white/10 bg-white/[0.02] p-4 font-body text-[12.5px] text-dark-on-surface-variant text-center">
@@ -852,7 +464,7 @@ export function ExperimentLeadersStrip({
                     key={player.playerKey}
                     rank={idx + 1}
                     player={player}
-                    category={activeCategory}
+                    category={displayCategory}
                     maxMetric={maxMetric}
                   />
                 ))
@@ -867,7 +479,7 @@ export function ExperimentLeadersStrip({
                     <LeaderboardRow
                       key={`unq-${player.playerKey}`}
                       player={player}
-                      category={activeCategory}
+                      category={displayCategory}
                       maxMetric={maxMetric}
                       dimmed
                     />

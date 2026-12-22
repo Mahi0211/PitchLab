@@ -1,5 +1,8 @@
-import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { usePlayerCatalog } from '../context/PlayerCatalogContext';
+import { useDialogA11y } from '../hooks/useDialogA11y';
+import { usePresence } from '../hooks/usePresence';
 import {
   createCustomPlayer,
   deleteCustomPlayer,
@@ -116,6 +119,15 @@ export function PlayerPickerModal({
   const [players, setPlayers] = useState<PlayerCatalogRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const { upsertCatalogPlayer, removeCatalogPlayer } = usePlayerCatalog();
+  const { mounted, closing } = usePresence(isOpen, 180);
+
+  useDialogA11y({
+    isOpen,
+    containerRef: dialogRef,
+    onClose,
+  });
 
   // Add / Edit form state (mode backed by URL ?pickerMode=browse|form)
   const [searchParams, setSearchParams] = useSearchParams();
@@ -186,7 +198,7 @@ export function PlayerPickerModal({
     return () => window.clearTimeout(handle);
   }, [isOpen, mode, posFilter, query]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const resetFormForCreate = () => {
     const initialPos =
@@ -302,6 +314,8 @@ export function PlayerPickerModal({
         saved = await uploadPlayerCardImage(saved.id, formImageFile);
       }
 
+      upsertCatalogPlayer(saved);
+
       if (assignImmediately) {
         onSelectPlayer(saved);
       } else {
@@ -320,6 +334,7 @@ export function PlayerPickerModal({
     setError(null);
     try {
       await deleteCustomPlayer(record.id);
+      removeCatalogPlayer(record.id);
       setPlayers((prev) => prev.filter((item) => item.id !== record.id));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete player');
@@ -335,12 +350,23 @@ export function PlayerPickerModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`${
+        closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+      } fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4`}
       role="dialog"
       aria-modal="true"
       aria-label={`Assign player for ${slotTitle}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="modal-enter w-full max-w-3xl max-h-[90vh] flex flex-col liquid-glass border rounded-lg overflow-hidden">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`${
+          closing ? 'modal-exit' : 'modal-enter'
+        } w-full max-w-3xl max-h-[90vh] flex flex-col liquid-glass border rounded-lg overflow-hidden focus:outline-none`}
+      >
         {/* Modal Header */}
         <header className="px-5 py-3.5 border-b border-dark-outline-variant flex items-center justify-between gap-3 shrink-0">
           <div>

@@ -1872,42 +1872,45 @@ describe('PitchLab Node.js API', () => {
     assert.equal(b2Res.statusCode, 201);
     const block2Id = b2Res.json().block.id as string;
 
-    // Exp 1 Match: Aguero leads with 8G + MOM + 8.5 rating, Messi has 2G + 7.0
-    const m1Res = await app.inject({
-      method: 'POST',
-      url: `/api/blocks/${block1Id}/matches`,
-      payload: {
-        opponent: 'Telemetry Opponent A',
-        result: 'W',
-        goalsFor: 10,
-        goalsAgainst: 1,
-        playerRatings: [
-          {
-            slotId: 10,
-            playerId: agueroId,
-            playerName: 'Sergio Aguero',
-            code: 'CF',
-            rating: 8.5,
-            goals: 8,
-            assists: 1,
-            isMom: true,
-          },
-          {
-            slotId: 8,
-            playerId: messiId,
-            playerName: 'Lionel Messi',
-            code: 'AMF',
-            rating: 7.0,
-            goals: 2,
-            assists: 4,
-            isMom: false,
-          },
-        ],
-      },
-    });
-    assert.equal(m1Res.statusCode, 201);
+    // Exp 1: 5 full matches so Aguero qualifies (5M & 450') with avg 8.0 and Messi qualifies (5M & 450') with avg 7.0
+    for (let i = 0; i < 5; i += 1) {
+      const mRes = await app.inject({
+        method: 'POST',
+        url: `/api/blocks/${block1Id}/matches`,
+        payload: {
+          opponent: `Telemetry Opponent A${i + 1}`,
+          result: 'W',
+          goalsFor: 2,
+          goalsAgainst: 0,
+          playerRatings: [
+            {
+              slotId: 10,
+              playerId: agueroId,
+              playerName: 'Sergio Aguero',
+              code: 'CF',
+              rating: 8.0,
+              goals: i === 0 ? 4 : 1,
+              assists: i === 0 ? 1 : 0,
+              isMom: i === 0,
+            },
+            {
+              slotId: 8,
+              playerId: messiId,
+              playerName: 'Lionel Messi',
+              code: 'AMF',
+              rating: 7.0,
+              goals: i === 0 ? 2 : 0,
+              assists: i === 0 ? 4 : 0,
+              isMom: false,
+            },
+          ],
+        },
+      });
+      assert.equal(mRes.statusCode, 201);
+    }
 
-    // Exp 2 Match: Messi leads Exp 2 (5G + MOM + 8.5), while Aguero has 1G + 6.5 (still leads all-time 9G > 7G!)
+    // Exp 2: 1 cameo match (sub/short sample): Messi gets 9.5 (1M, 90') which must NOT crown rating leader
+    // (below 5+ matches & 320+ minutes), while Messi still leads goals in Exp 2 & overall assists (6A)
     const m2Res = await app.inject({
       method: 'POST',
       url: `/api/blocks/${block2Id}/matches`,
@@ -1932,7 +1935,7 @@ describe('PitchLab Node.js API', () => {
             playerId: messiId,
             playerName: 'Lionel Messi',
             code: 'AMF',
-            rating: 8.5,
+            rating: 9.5,
             goals: 5,
             assists: 2,
             isMom: true,
@@ -1954,7 +1957,7 @@ describe('PitchLab Node.js API', () => {
     assert.ok(aguero);
     assert.ok(messi);
 
-    // Aguero: top scorer & highest rated in Block 1; not top in Block 2, but IS all-time top goal scorer
+    // Aguero: qualifies in Block 1 (5M & 450') -> top scorer & highest rated in Block 1; leads overall goals (9G) & rating (7.75)
     assert.equal(aguero.byBlock[block1Id].isTopGoalScorer, true);
     assert.equal(aguero.byBlock[block1Id].isTopAvgRating, true);
     assert.equal(aguero.byBlock[block2Id].goals, 1);
@@ -1963,18 +1966,18 @@ describe('PitchLab Node.js API', () => {
     assert.equal(aguero.byBlock[block2Id].isTopAvgRating, false);
     assert.equal(aguero.overall.goals, 9);
     assert.equal(aguero.overall.momCount, 1);
-    assert.equal(aguero.overall.avgRating, 7.5);
+    assert.equal(aguero.overall.avgRating, 7.75);
     assert.equal(aguero.overall.isTopGoalScorer, true);
-    assert.equal(aguero.overall.isTopAvgRating, false);
+    assert.equal(aguero.overall.isTopAvgRating, true);
 
-    // Messi: top scorer, highest rated & top MOM in Block 2, top assister & highest rated overall
+    // Messi: top scorer & MOM in Block 2, NOT crowned highest rated in Block 2 (only 1M / 90' < 5M & 320')
     assert.equal(messi.byBlock[block2Id].goals, 5);
     assert.equal(messi.byBlock[block2Id].momCount, 1);
     assert.equal(messi.byBlock[block2Id].isTopGoalScorer, true);
-    assert.equal(messi.byBlock[block2Id].isTopAvgRating, true);
+    assert.equal(messi.byBlock[block2Id].isTopAvgRating, false);
     assert.equal(messi.overall.assists, 6);
     assert.equal(messi.overall.isTopAssister, true);
-    assert.equal(messi.overall.isTopAvgRating, true);
+    assert.equal(messi.overall.isTopAvgRating, false);
     assert.equal(messi.overall.isTopGoalScorer, false);
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${block1Id}` });

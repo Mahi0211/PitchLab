@@ -1258,6 +1258,21 @@ export class BlockRepository {
   }
 
   async getPlayerTelemetrySummary(): Promise<PlayerTelemetryResponse> {
+    const MIN_RATING_MATCHES = 5;
+    const MIN_RATING_MINUTES = 320;
+
+    const estimateEntryMinutes = (entry: PlayerRatingEntry): number => {
+      const hasMinOn = typeof entry.minuteOn === 'number' && Number.isFinite(entry.minuteOn);
+      const hasMinOff = typeof entry.minuteOff === 'number' && Number.isFinite(entry.minuteOff);
+      const startMin = hasMinOn
+        ? Math.max(0, Math.min(120, entry.minuteOn!))
+        : entry.appearanceRole === 'sub_on'
+          ? 60
+          : 0;
+      const endMin = hasMinOff ? Math.max(startMin, Math.min(120, entry.minuteOff!)) : 90;
+      return Math.max(0, endMin - startMin);
+    };
+
     interface Accumulator {
       appearances: number;
       starts: number;
@@ -1267,6 +1282,7 @@ export class BlockRepository {
       momCount: number;
       ratingSum: number;
       ratingCount: number;
+      minutesPlayed: number;
       bestRating: number | null;
     }
 
@@ -1279,8 +1295,12 @@ export class BlockRepository {
       momCount: 0,
       ratingSum: 0,
       ratingCount: 0,
+      minutesPlayed: 0,
       bestRating: null,
     });
+
+    const isRatingQualified = (acc: Accumulator): boolean =>
+      acc.ratingCount >= MIN_RATING_MATCHES && acc.minutesPlayed >= MIN_RATING_MINUTES;
 
     const finalizeSlice = (acc: Accumulator): PlayerStatSlice => ({
       appearances: acc.appearances,
@@ -1392,6 +1412,7 @@ export class BlockRepository {
           if (typeof entry.rating === 'number' && Number.isFinite(entry.rating)) {
             acc.ratingSum += entry.rating;
             acc.ratingCount += 1;
+            acc.minutesPlayed += estimateEntryMinutes(entry);
             acc.bestRating =
               acc.bestRating === null ? entry.rating : Math.max(acc.bestRating, entry.rating);
           }
@@ -1416,7 +1437,7 @@ export class BlockRepository {
         maxGoals = Math.max(maxGoals, slice.goals);
         maxAssists = Math.max(maxAssists, slice.assists);
         maxMom = Math.max(maxMom, slice.momCount);
-        if (slice.avgRating !== null) {
+        if (slice.avgRating !== null && isRatingQualified(acc)) {
           maxAvgRating =
             maxAvgRating === null ? slice.avgRating : Math.max(maxAvgRating, slice.avgRating);
         }
@@ -1434,7 +1455,7 @@ export class BlockRepository {
       maxGoalsAll = Math.max(maxGoalsAll, slice.goals);
       maxAssistsAll = Math.max(maxAssistsAll, slice.assists);
       maxMomAll = Math.max(maxMomAll, slice.momCount);
-      if (slice.avgRating !== null) {
+      if (slice.avgRating !== null && isRatingQualified(bucket.overallAcc)) {
         maxAvgRatingAll =
           maxAvgRatingAll === null ? slice.avgRating : Math.max(maxAvgRatingAll, slice.avgRating);
       }
@@ -1478,6 +1499,7 @@ export class BlockRepository {
           isTopAvgRating:
             leaders.maxAvgRating !== null &&
             slice.avgRating !== null &&
+            isRatingQualified(acc) &&
             slice.avgRating === leaders.maxAvgRating,
         };
       }
@@ -1495,6 +1517,7 @@ export class BlockRepository {
           isTopAvgRating:
             maxAvgRatingAll !== null &&
             overallSlice.avgRating !== null &&
+            isRatingQualified(bucket.overallAcc) &&
             overallSlice.avgRating === maxAvgRatingAll,
         },
         byBlock,

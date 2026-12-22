@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Navigate,
   Route,
@@ -20,9 +20,6 @@ import {
 } from './api/formationsApi';
 import { updateCustomPlayer } from './api/playersApi';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { CompareDiffView } from './components/CompareDiffView';
-import { ExperimentsView } from './components/ExperimentsView';
-import { FormationCoachDrawer } from './components/formation-coach/FormationCoachDrawer';
 import { HeaderBar } from './components/HeaderBar';
 import type { CompareMode } from './components/HeaderBar';
 import { LiquidBackdrop } from './components/LiquidBackdrop';
@@ -33,9 +30,26 @@ import { SaveFormationModal } from './components/SaveFormationModal';
 import { SkillSidebar } from './components/SkillSidebar';
 import { SquadDrawer } from './components/SquadDrawer';
 import { StartExperimentModal } from './components/StartExperimentModal';
-import { TacticalMemoryView } from './components/TacticalMemoryView';
 import { TacticalStatusBar } from './components/TacticalStatusBar';
 import { Toast } from './components/Toast';
+
+const ExperimentsView = lazy(() => import('./components/ExperimentsView'));
+const CompareDiffView = lazy(() => import('./components/CompareDiffView'));
+const TacticalMemoryView = lazy(() => import('./components/TacticalMemoryView'));
+const FormationCoachDrawer = lazy(
+  () => import('./components/formation-coach/FormationCoachDrawer')
+);
+
+function RouteLoadingFallback() {
+  return (
+    <main className="flex-1 w-full px-page-margin py-gutter-lg max-w-[1600px] mx-auto flex items-center justify-center">
+      <div className="liquid-glass rounded-lg px-5 py-3 flex items-center gap-2.5 font-mono text-[12px] text-dark-primary">
+        <span className="w-2 h-2 rounded-full bg-dark-primary animate-pulse" aria-hidden="true" />
+        <span>Loading view...</span>
+      </div>
+    </main>
+  );
+}
 import {
   DEFAULT_FORMATION_KEY,
   DEFAULT_SELECTED_PLAYER_ID,
@@ -1207,17 +1221,19 @@ export function App() {
         onClearBenchSlot={handleClearBenchSlot}
       />
 
-      <FormationCoachDrawer
-        formationContext={{
-          formationKey: currentFormationKey,
-          formationName: activeFormationName,
-          players,
-          bench,
-          fluidFormationEnabled: fluidEnabled,
-          teamTactics,
-        }}
-        onNotify={showToast}
-      />
+      <Suspense fallback={null}>
+        <FormationCoachDrawer
+          formationContext={{
+            formationKey: currentFormationKey,
+            formationName: activeFormationName,
+            players,
+            bench,
+            fluidFormationEnabled: fluidEnabled,
+            teamTactics,
+          }}
+          onNotify={showToast}
+        />
+      </Suspense>
     </main>
   );
 
@@ -1291,37 +1307,39 @@ export function App() {
           onOpenCommandSearch={() => openQueryOverlay({ search: '1' }, 'search')}
         />
 
-        <Routes>
-          <Route
-            path="/"
-            element={<Navigate to={buildLabUrl(DEFAULT_FORMATION_KEY)} replace />}
-          />
-          <Route
-            path="/lab"
-            element={<Navigate to={buildLabUrl(currentFormationKey)} replace />}
-          />
-          <Route path="/lab/:formationKey" element={labView} />
-          <Route path="/experiments" element={experimentsView} />
-          <Route path="/experiments/:blockId" element={experimentsView} />
-          <Route path="/experiments/:blockId/:subTab" element={experimentsView} />
-          <Route
-            path="/compare"
-            element={
-              <Navigate
-                to={buildCompareUrl(
-                  (compareMatch?.params.compareMode as CompareRouteMode | undefined) ?? compareMode
-                )}
-                replace
-              />
-            }
-          />
-          <Route path="/compare/:compareMode" element={compareView} />
-          <Route path="/memory" element={memoryView} />
-          <Route
-            path="*"
-            element={<Navigate to={buildLabUrl(DEFAULT_FORMATION_KEY)} replace />}
-          />
-        </Routes>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route
+              path="/"
+              element={<Navigate to={buildLabUrl(DEFAULT_FORMATION_KEY)} replace />}
+            />
+            <Route
+              path="/lab"
+              element={<Navigate to={buildLabUrl(currentFormationKey)} replace />}
+            />
+            <Route path="/lab/:formationKey" element={labView} />
+            <Route path="/experiments" element={experimentsView} />
+            <Route path="/experiments/:blockId" element={experimentsView} />
+            <Route path="/experiments/:blockId/:subTab" element={experimentsView} />
+            <Route
+              path="/compare"
+              element={
+                <Navigate
+                  to={buildCompareUrl(
+                    (compareMatch?.params.compareMode as CompareRouteMode | undefined) ?? compareMode
+                  )}
+                  replace
+                />
+              }
+            />
+            <Route path="/compare/:compareMode" element={compareView} />
+            <Route path="/memory" element={memoryView} />
+            <Route
+              path="*"
+              element={<Navigate to={buildLabUrl(DEFAULT_FORMATION_KEY)} replace />}
+            />
+          </Routes>
+        </Suspense>
 
       <SaveFormationModal
         isOpen={isSaveModalOpen}

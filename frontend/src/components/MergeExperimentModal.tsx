@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { fetchBlockDetail } from '../api/blocksApi';
 import { getZoneAtCoords } from '../data/zones';
+import { useDialogA11y } from '../hooks/useDialogA11y';
+import { usePresence } from '../hooks/usePresence';
 import type {
   MatchBlockDetail,
   MatchBlockListItem,
@@ -92,6 +94,15 @@ export function MergeExperimentModal({
   const [targetDetail, setTargetDetail] = useState<MatchBlockDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [alsoSaveFormation, setAlsoSaveFormation] = useState(true);
+  const dialogRef = useRef<HTMLFormElement>(null);
+  const { mounted, closing } = usePresence(isOpen, 180);
+
+  useDialogA11y({
+    isOpen,
+    containerRef: dialogRef,
+    onClose,
+    disabled: merging,
+  });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -106,13 +117,7 @@ export function MergeExperimentModal({
       blocks[0];
     setSelectedBlockId(preferred?.id ?? '');
     setAlsoSaveFormation(isCustomSelected && isDirty);
-
-    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && !merging) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [blocks, currentFormationKey, formationName, isCustomSelected, isDirty, isOpen, merging, onClose]);
+  }, [blocks, currentFormationKey, formationName, isCustomSelected, isDirty, isOpen]);
 
   useEffect(() => {
     if (!isOpen || !selectedBlockId) {
@@ -143,7 +148,7 @@ export function MergeExperimentModal({
     return summarizeChanges(targetDetail.players, targetDetail.teamTactics, players, teamTactics);
   }, [players, targetDetail, teamTactics]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -156,7 +161,9 @@ export function MergeExperimentModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
+      className={`${
+        closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+      } fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="merge-experiment-title"
@@ -165,8 +172,12 @@ export function MergeExperimentModal({
       }}
     >
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={handleSubmit}
-        className="modal-enter liquid-glass border rounded-lg p-gutter-xl max-w-lg w-full flex flex-col gap-gutter-md"
+        className={`${
+          closing ? 'modal-exit' : 'modal-enter'
+        } liquid-glass border rounded-lg p-gutter-xl max-w-lg w-full flex flex-col gap-gutter-md focus:outline-none`}
       >
         <header className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

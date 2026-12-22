@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useRef } from 'react';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { usePresence } from '../../hooks/usePresence';
 import type { MatchLogRecord } from '../../types/formation';
 
 interface MatchInspectorDrawerProps {
@@ -33,28 +35,34 @@ export function MatchInspectorDrawer({
   onEditMatch,
   onDeleteMatch,
 }: MatchInspectorDrawerProps) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  const drawerRef = useRef<HTMLElement>(null);
+  const { mounted, closing } = usePresence(isOpen, 180);
 
-  if (!isOpen) return null;
+  useDialogA11y({
+    isOpen,
+    containerRef: drawerRef,
+    onClose,
+  });
+
+  if (!mounted) return null;
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end"
+      className={`${
+        closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+      } fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end`}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Match Telemetry Drawer"
     >
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="drawer-enter w-full max-w-lg liquid-glass-chrome border-l border-white/10 h-full flex flex-col"
+        className={`${
+          closing ? 'drawer-exit' : 'drawer-enter'
+        } w-full max-w-lg liquid-glass-chrome border-l border-white/10 h-full flex flex-col focus:outline-none`}
       >
         <header className="px-5 py-4 border-b border-dark-outline-variant flex items-center justify-between gap-3">
           <div className="min-w-0">

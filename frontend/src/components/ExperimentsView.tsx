@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   deleteMatchBlock,
@@ -7,27 +7,26 @@ import {
   logMatchInBlock,
   updateMatchInBlock,
 } from '../api/blocksApi';
-import { fetchPlayers } from '../api/playersApi';
+import { usePlayerCatalog } from '../context/PlayerCatalogContext';
 import type {
   MatchBlockDetail,
   MatchBlockListItem,
   MatchLogInput,
   MatchLogRecord,
 } from '../types/formation';
-import { normalizeTelemetryName } from '../utils/playerTelemetry';
 import {
   buildExperimentsUrl,
   cloneSearchParams,
   type ExperimentSubTab,
 } from '../utils/routing';
 import { ClubReportPanel } from './experiments/ClubReportPanel';
-import {
-  ExperimentLeadersStrip,
-  type CatalogImageLookup,
-} from './experiments/ExperimentLeadersStrip';
+import { ExperimentLeadersStrip } from './experiments/ExperimentLeadersStrip';
 import { MatchInspectorDrawer } from './experiments/MatchInspectorDrawer';
-import { PostMatchModal } from './experiments/PostMatchModal';
 import { ScreenshotWorkbench } from './experiments/ScreenshotWorkbench';
+
+const PostMatchModal = lazy(() =>
+  import('./experiments/PostMatchModal').then((m) => ({ default: m.PostMatchModal }))
+);
 import { SquadSummaryStrip } from './SquadSummaryStrip';
 
 interface ExperimentsViewProps {
@@ -75,33 +74,7 @@ export function ExperimentsView({
   const [expandedMatchIds, setExpandedMatchIds] = useState<Set<string>>(new Set());
   const [submittingMatch, setSubmittingMatch] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
-  const [catalogImages, setCatalogImages] = useState<CatalogImageLookup>({
-    byId: {},
-    byName: {},
-  });
-
-  useEffect(() => {
-    let active = true;
-    fetchPlayers({ limit: 200 })
-      .then((players) => {
-        if (!active) return;
-        const byId: Record<string, string> = {};
-        const byName: Record<string, string> = {};
-        for (const p of players) {
-          if (!p.imageUrl) continue;
-          byId[p.id] = p.imageUrl;
-          const norm = normalizeTelemetryName(p.name);
-          if (norm && !byName[norm]) byName[norm] = p.imageUrl;
-        }
-        setCatalogImages({ byId, byName });
-      })
-      .catch(() => {
-        // Fallback smoothly to snapshot portraits stored inside the experiment
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { catalogImages } = usePlayerCatalog();
 
   // Sync /experiments -> /experiments/:firstId/:subTab cleanly when blocks load
   useEffect(() => {
@@ -1081,19 +1054,23 @@ export function ExperimentsView({
               onDeleteMatch={(matchId, num) => void handleDeleteMatch(matchId, num)}
             />
 
-            <PostMatchModal
-              isOpen={isLogModalOpen}
-              block={detail}
-              initialMatch={editingMatch}
-              initialTab={modalInitialTab}
-              submitting={submittingMatch}
-              errorMessage={matchError}
-              onClose={closeMatchModal}
-              onSubmitMatch={handleSaveMatch}
-            />
+            <Suspense fallback={null}>
+              <PostMatchModal
+                isOpen={isLogModalOpen}
+                block={detail}
+                initialMatch={editingMatch}
+                initialTab={modalInitialTab}
+                submitting={submittingMatch}
+                errorMessage={matchError}
+                onClose={closeMatchModal}
+                onSubmitMatch={handleSaveMatch}
+              />
+            </Suspense>
           </>
         )}
       </section>
     </main>
   );
 }
+
+export default ExperimentsView;

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
+import { usePresence } from '../hooks/usePresence';
 import type { TeamTacticsConfig } from '../types/formation';
 
 interface StartExperimentModalProps {
@@ -20,26 +22,28 @@ export function StartExperimentModal({
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLFormElement>(null);
+  const { mounted, closing } = usePresence(isOpen, 180);
+
+  useDialogA11y({
+    isOpen,
+    containerRef: dialogRef,
+    onClose,
+    autoFocusFallback: false,
+  });
 
   useEffect(() => {
     if (!isOpen) return;
     setName(`${formationName} — 10-Match Test`);
     setNotes('');
     const frameId = requestAnimationFrame(() => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.select();
     });
-    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      cancelAnimationFrame(frameId);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [formationName, isOpen, onClose]);
+    return () => cancelAnimationFrame(frameId);
+  }, [formationName, isOpen]);
 
-  if (!isOpen) return null;
+  if (!mounted) return null;
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -51,7 +55,9 @@ export function StartExperimentModal({
 
   return (
     <div
-      className="backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
+      className={`${
+        closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+      } fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="start-experiment-title"
@@ -60,8 +66,12 @@ export function StartExperimentModal({
       }}
     >
       <form
+        ref={dialogRef}
+        tabIndex={-1}
         onSubmit={handleSubmit}
-        className="modal-enter liquid-glass border rounded-lg p-gutter-xl max-w-md w-full flex flex-col gap-gutter-md"
+        className={`${
+          closing ? 'modal-exit' : 'modal-enter'
+        } liquid-glass border rounded-lg p-gutter-xl max-w-md w-full flex flex-col gap-gutter-md focus:outline-none`}
       >
         <header className="flex items-center justify-between">
           <h2

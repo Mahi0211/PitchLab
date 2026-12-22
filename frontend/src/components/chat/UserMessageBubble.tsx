@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
+import { usePresence } from '../../hooks/usePresence';
 
 export interface ChatBubbleAttachment {
   name: string;
@@ -25,6 +27,20 @@ export function UserMessageBubble({
   const isLong = content.length > 280 || lineCount > 5;
   const [expanded, setExpanded] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<{ src: string; name: string } | null>(null);
+  const lastLightboxRef = useRef<{ src: string; name: string } | null>(null);
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  if (lightboxSrc) lastLightboxRef.current = lightboxSrc;
+  const displayLightbox = lightboxSrc ?? lastLightboxRef.current;
+  const { mounted: lightboxMounted, closing: lightboxClosing } = usePresence(
+    Boolean(lightboxSrc),
+    180
+  );
+
+  useDialogA11y({
+    isOpen: Boolean(lightboxSrc),
+    containerRef: lightboxRef,
+    onClose: () => setLightboxSrc(null),
+  });
 
   return (
     <div className="flex flex-col items-end gap-1.5 w-full">
@@ -98,24 +114,30 @@ export function UserMessageBubble({
         </div>
       </div>
 
-      {lightboxSrc && (
+      {lightboxMounted && displayLightbox && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={() => setLightboxSrc(null)}
-          className="backdrop-enter fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className={`${
+            lightboxClosing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
+          } fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4`}
         >
           <div
+            ref={lightboxRef}
+            tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            className="modal-enter max-w-2xl max-h-[85vh] rounded-xl overflow-hidden border border-white/20 bg-[#0B1218] flex flex-col"
+            className={`${
+              lightboxClosing ? 'modal-exit' : 'modal-enter'
+            } max-w-2xl max-h-[85vh] rounded-xl overflow-hidden border border-white/20 bg-[#0B1218] flex flex-col focus:outline-none`}
           >
             <img
-              src={lightboxSrc.src}
-              alt={lightboxSrc.name}
+              src={displayLightbox.src}
+              alt={displayLightbox.name}
               className="max-h-[75vh] object-contain"
             />
             <div className="px-3 py-2 border-t border-white/10 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-200">
-              <span className="truncate">{lightboxSrc.name}</span>
+              <span className="truncate">{displayLightbox.name}</span>
               <button
                 type="button"
                 onClick={() => setLightboxSrc(null)}

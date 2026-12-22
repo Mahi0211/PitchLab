@@ -168,3 +168,5 @@ export function TacticalMemoryView({
     </main>
   );
 }
+
+export default TacticalMemoryView;

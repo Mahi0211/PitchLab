@@ -68,6 +68,7 @@ export function clearOverlayKeys(current: URLSearchParams): URLSearchParams {
     labCoach: null,
     labCoachView: null,
     labCoachSession: null,
+    leaderboard: null,
     zone: null,
   });
 }

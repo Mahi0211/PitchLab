@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { fetchPlayers, resolvePlayerImageUrl } from '../../api/playersApi';
+import { usePlayerCatalog } from '../../context/PlayerCatalogContext';
 import { useChatScrollMemory } from '../../hooks/useChatScrollMemory';
 import {
   deleteFormationCoachSession,
@@ -79,7 +79,8 @@ export function FormationCoachDrawer({
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
-  const [playerImagesMap, setPlayerImagesMap] = useState<Record<string, string>>({});
+  const { catalogImages } = usePlayerCatalog();
+  const playerImagesMap = catalogImages.byLowerName;
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -140,18 +141,6 @@ export function FormationCoachDrawer({
       .catch(() => undefined);
 
     if (isOpen) {
-      fetchPlayers({ limit: 200 })
-        .then((list) => {
-          if (!active) return;
-          const map: Record<string, string> = {};
-          for (const p of list) {
-            const url = resolvePlayerImageUrl(p.imageUrl);
-            if (url) map[p.name.trim().toLowerCase()] = url;
-          }
-          setPlayerImagesMap(map);
-        })
-        .catch(() => undefined);
-
       setLoadingSessions(true);
       fetchFormationCoachSessions()
         .then((res) => {
@@ -992,3 +981,5 @@ export function FormationCoachDrawer({
     </>
   );
 }
+
+export default FormationCoachDrawer;
