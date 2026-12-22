@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { fetchPlayers, resolvePlayerImageUrl } from '../../api/playersApi';
+import { useChatScrollMemory } from '../../hooks/useChatScrollMemory';
 import {
   deleteFormationCoachSession,
   fetchFormationCoachKnowledge,
@@ -81,9 +82,24 @@ export function FormationCoachDrawer({
   const [playerImagesMap, setPlayerImagesMap] = useState<Record<string, string>>({});
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
-  const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const scrollStorageKey = `pitchlab:lab-coach-scroll:${activeSessionId ?? 'new'}`;
+  const {
+    containerRef: chatScrollRef,
+    handleScroll: handleChatScroll,
+    scrollToBottom,
+    requestScrollOnSend,
+    carryPositionToKey,
+    resetForNewChat,
+    showJumpToBottom,
+  } = useChatScrollMemory({
+    storageKey: scrollStorageKey,
+    isVisible: isOpen && activeView === 'chat',
+    messageCount: messages.length,
+    sending,
+  });
 
   const setView = (nextView: CoachViewTab) => {
     setSearchParams(
@@ -182,11 +198,6 @@ export function FormationCoachDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeSessionId]);
 
-  useEffect(() => {
-    if (!isOpen || activeView !== 'chat') return;
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [isOpen, activeView, messages, sending]);
-
   const starterQuestions = useMemo(() => {
     const weakPos = knowledge?.priorityUpgradePositions[0];
     return [
@@ -277,6 +288,7 @@ export function FormationCoachDrawer({
       attachments: filesToSend.map((a) => a.meta),
       createdAt: new Date().toISOString(),
     };
+    requestScrollOnSend();
     setMessages((prev) => [...prev, tempUser]);
     if (!explicitText) {
       setDraft('');
@@ -296,6 +308,9 @@ export function FormationCoachDrawer({
         files: filesToSend.map((a) => a.file),
         attachmentPreviews: previewMap,
       });
+      if (response.session.id !== activeSessionId) {
+        carryPositionToKey(`pitchlab:lab-coach-scroll:${response.session.id}`);
+      }
       setActiveSessionId(response.session.id);
       setMessages(response.session.messages);
       const { messages: _m, ...summary } = response.session;
@@ -321,6 +336,7 @@ export function FormationCoachDrawer({
   };
 
   const handleNewChat = () => {
+    resetForNewChat('pitchlab:lab-coach-scroll:new');
     setActiveSessionId(null);
     setMessages([]);
     setPendingAttachments([]);
@@ -332,7 +348,7 @@ export function FormationCoachDrawer({
         labCoachSession: 'new',
       })
     );
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const handleSelectSession = async (summary: FormationCoachSessionSummary) => {
@@ -519,7 +535,12 @@ export function FormationCoachDrawer({
         {/* VIEW 1: CHAT */}
         {activeView === 'chat' && (
           <>
-            <div className="flex-1 overflow-y-auto skills-scrollbar p-4 flex flex-col gap-3">
+            <div className="relative flex-1 min-h-0 flex flex-col">
+            <div
+              ref={chatScrollRef}
+              onScroll={handleChatScroll}
+              className="flex-1 min-h-0 overflow-y-auto skills-scrollbar p-4 flex flex-col gap-3"
+            >
               {/* Focus Mode Chips */}
               <div className="flex flex-wrap gap-1">
                 {(
@@ -691,7 +712,21 @@ export function FormationCoachDrawer({
                   {errorMsg}
                 </div>
               )}
-              <div ref={bottomRef} />
+            </div>
+
+            {showJumpToBottom && (
+              <button
+                type="button"
+                onClick={() => scrollToBottom('smooth')}
+                aria-label="Jump to latest message"
+                className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 px-3 py-1.5 rounded-full liquid-glass-chrome border border-white/20 text-[11px] font-mono text-white shadow-lg hover:border-dark-primary/60 transition-colors"
+              >
+                <span className="material-symbols-outlined text-[14px] text-dark-primary" aria-hidden="true">
+                  arrow_downward
+                </span>
+                <span>Latest</span>
+              </button>
+            )}
             </div>
 
             {/* Composer */}

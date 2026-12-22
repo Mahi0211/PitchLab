@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useChatScrollMemory } from '../../hooks/useChatScrollMemory';
 import {
   askBlockAiCoach,
   deleteCoachSession,
@@ -215,9 +216,24 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     buildClientStarterPrompts(block)
   );
 
-  const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const scrollStorageKey = `pitchlab:coach-scroll:${block.id}:${activeSessionId ?? 'new'}`;
+  const {
+    containerRef: chatScrollRef,
+    handleScroll: handleChatScroll,
+    scrollToBottom,
+    requestScrollOnSend,
+    carryPositionToKey,
+    resetForNewChat,
+    showJumpToBottom,
+  } = useChatScrollMemory({
+    storageKey: scrollStorageKey,
+    isVisible: isOpen && !showHistory,
+    messageCount: messages.length,
+    sending,
+  });
 
   // Sync sessions from DB (and hydrate from localStorage fallback on block switch)
   useEffect(() => {
@@ -350,13 +366,8 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
 
   useEffect(() => {
     if (!isOpen || showHistory) return;
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [isOpen, showHistory, messages, sending]);
-
-  useEffect(() => {
-    if (!isOpen || showHistory) return;
     const timer = window.setTimeout(() => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     }, 180);
     return () => window.clearTimeout(timer);
   }, [isOpen, showHistory]);
@@ -495,6 +506,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
       }
     }
 
+    requestScrollOnSend();
     setMessages((prev) => [...prev, userMsg]);
     setSearchParams(
       cloneSearchParams(searchParams, {
@@ -521,6 +533,9 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
       });
 
       if (response.session) {
+        if (response.session.id !== activeSessionId) {
+          carryPositionToKey(`pitchlab:coach-scroll:${block.id}:${response.session.id}`);
+        }
         setActiveSessionId(response.session.id);
         setMessages(response.session.messages);
         const { messages: _msgs, ...summaryOnly } = response.session;
@@ -590,6 +605,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
   };
 
   const handleNewConversation = () => {
+    resetForNewChat(`pitchlab:coach-scroll:${block.id}:new`);
     setActiveSessionId(null);
     setMessages([]);
     setPendingAttachments([]);
@@ -604,7 +620,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
         coachSession: 'new',
       })
     );
-    inputRef.current?.focus();
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const handleSelectSession = async (summary: CoachChatSessionSummary) => {
@@ -962,7 +978,12 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
           </div>
         ) : (
           /* View 2: Active Conversation Body */
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3.5 skills-scrollbar">
+          <div className="relative flex-1 min-h-0 flex flex-col">
+          <div
+            ref={chatScrollRef}
+            onScroll={handleChatScroll}
+            className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3.5 skills-scrollbar"
+          >
             {/* Active Resumed Thread Banner */}
             {activeSessionSummary && messages.length > 0 && (
               <div className="liquid-glass-well border border-white/10 rounded-full px-3 py-1.5 flex items-center justify-between gap-2">
@@ -1108,8 +1129,21 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
                 {errorMsg}
               </div>
             )}
+          </div>
 
-            <div ref={bottomRef} />
+          {showJumpToBottom && (
+            <button
+              type="button"
+              onClick={() => scrollToBottom('smooth')}
+              aria-label="Jump to latest message"
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 px-3 py-1.5 rounded-full liquid-glass-chrome border border-white/20 text-[11px] font-mono text-white shadow-lg hover:border-dark-primary/60 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[14px] text-dark-primary" aria-hidden="true">
+                arrow_downward
+              </span>
+              <span>Latest</span>
+            </button>
+          )}
           </div>
         )}
 
