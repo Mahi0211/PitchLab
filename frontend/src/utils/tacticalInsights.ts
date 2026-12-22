@@ -177,6 +177,199 @@ export function buildMatchupMatrix(blocks: readonly MatchBlockDetail[]): {
   };
 }
 
+export interface MatchupMatchEntry {
+  blockId: string;
+  blockName: string;
+  formationName: string;
+  teamPlaystyle: string;
+  matchId: string;
+  matchNumber: number;
+  opponent: string;
+  opponentFormation: string;
+  opponentApproach: string;
+  result: MatchResult;
+  goalsFor: number;
+  goalsAgainst: number;
+  possessionPct?: number;
+  shots?: number;
+  shotsOnTarget?: number;
+  passAccuracyPct?: number;
+  notes: string;
+}
+
+export interface MatchupUserFormationRow {
+  key: string;
+  formationName: string;
+  playstyle: string;
+  wins: number;
+  draws: number;
+  losses: number;
+  winRatePct: number;
+  goalsFor: number;
+  goalsAgainst: number;
+}
+
+export interface MatchupDetailBreakdown {
+  matches: MatchupMatchEntry[];
+  avgGoalsFor: number;
+  avgGoalsAgainst: number;
+  avgPossessionPct: number | null;
+  avgShots: number | null;
+  avgPassAccuracyPct: number | null;
+  scoredZones: Array<{ zoneId: number; count: number }>;
+  concededZones: Array<{ zoneId: number; count: number }>;
+  buildUpPatterns: Array<{ label: string; count: number }>;
+  concedeCauses: Array<{ label: string; count: number }>;
+  byUserFormation: MatchupUserFormationRow[];
+}
+
+function countMap<T>(items: T[]): Array<{ key: T; count: number }> {
+  const m = new Map<T, number>();
+  for (const item of items) {
+    m.set(item, (m.get(item) ?? 0) + 1);
+  }
+  return Array.from(m.entries())
+    .map(([key, count]) => ({ key, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function getMatchupDetail(
+  blocks: readonly MatchBlockDetail[],
+  row: MatchupRow
+): MatchupDetailBreakdown {
+  const matches: MatchupMatchEntry[] = [];
+  const scoredZoneList: number[] = [];
+  const concededZoneList: number[] = [];
+  const buildUpList: string[] = [];
+  const concedeList: string[] = [];
+  const formMap = new Map<
+    string,
+    { formationName: string; playstyle: string; w: number; d: number; l: number; gf: number; ga: number }
+  >();
+
+  let possSum = 0;
+  let possCount = 0;
+  let shotSum = 0;
+  let shotCount = 0;
+  let passSum = 0;
+  let passCount = 0;
+  let gfSum = 0;
+  let gaSum = 0;
+
+  for (const block of blocks) {
+    for (const m of block.matches) {
+      const rawVal = row.kind === 'formation' ? m.opponentFormation : m.opponentApproach;
+      const normKey = (rawVal ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (normKey !== row.key) continue;
+
+      gfSum += m.goalsFor;
+      gaSum += m.goalsAgainst;
+      if (typeof m.possessionPct === 'number') {
+        possSum += m.possessionPct;
+        possCount += 1;
+      }
+      if (typeof m.shots === 'number') {
+        shotSum += m.shots;
+        shotCount += 1;
+      }
+      if (typeof m.passAccuracyPct === 'number') {
+        passSum += m.passAccuracyPct;
+        passCount += 1;
+      }
+
+      for (const g of m.scoredGoals ?? []) {
+        scoredZoneList.push(g.zoneId);
+        if (g.buildUpPattern && g.buildUpPattern !== 'unknown') {
+          buildUpList.push(g.buildUpPattern.replace(/_/g, ' '));
+        }
+      }
+      for (const g of m.concededGoals ?? []) {
+        concededZoneList.push(g.zoneId);
+        if (g.concedeCause && g.concedeCause !== 'unknown') {
+          concedeList.push(g.concedeCause.replace(/_/g, ' '));
+        }
+      }
+
+      const fKey = `${block.formationName}|${block.teamTactics.teamPlaystyle}`;
+      const fCur = formMap.get(fKey) ?? {
+        formationName: block.formationName,
+        playstyle: block.teamTactics.teamPlaystyle,
+        w: 0,
+        d: 0,
+        l: 0,
+        gf: 0,
+        ga: 0,
+      };
+      if (m.result === 'W') fCur.w += 1;
+      else if (m.result === 'D') fCur.d += 1;
+      else fCur.l += 1;
+      fCur.gf += m.goalsFor;
+      fCur.ga += m.goalsAgainst;
+      formMap.set(fKey, fCur);
+
+      matches.push({
+        blockId: block.id,
+        blockName: block.name,
+        formationName: block.formationName,
+        teamPlaystyle: block.teamTactics.teamPlaystyle,
+        matchId: m.id,
+        matchNumber: m.matchNumber,
+        opponent: m.opponent,
+        opponentFormation: m.opponentFormation || '',
+        opponentApproach: m.opponentApproach || '',
+        result: m.result,
+        goalsFor: m.goalsFor,
+        goalsAgainst: m.goalsAgainst,
+        possessionPct: m.possessionPct,
+        shots: m.shots,
+        shotsOnTarget: m.shotsOnTarget,
+        passAccuracyPct: m.passAccuracyPct,
+        notes: m.notes ?? '',
+      });
+    }
+  }
+
+  const total = Math.max(1, matches.length);
+  const byUserFormation: MatchupUserFormationRow[] = Array.from(formMap.entries())
+    .map(([key, f]) => {
+      const n = f.w + f.d + f.l;
+      return {
+        key,
+        formationName: f.formationName,
+        playstyle: f.playstyle,
+        wins: f.w,
+        draws: f.d,
+        losses: f.l,
+        winRatePct: Math.round((f.w / Math.max(1, n)) * 100),
+        goalsFor: f.gf,
+        goalsAgainst: f.ga,
+      };
+    })
+    .sort((a, b) => b.winRatePct - a.winRatePct || b.wins + b.draws + b.losses - (a.wins + a.draws + a.losses));
+
+  return {
+    matches,
+    avgGoalsFor: round(gfSum / total, 2),
+    avgGoalsAgainst: round(gaSum / total, 2),
+    avgPossessionPct: possCount > 0 ? round(possSum / possCount, 1) : null,
+    avgShots: shotCount > 0 ? round(shotSum / shotCount, 1) : null,
+    avgPassAccuracyPct: passCount > 0 ? round(passSum / passCount, 1) : null,
+    scoredZones: countMap(scoredZoneList)
+      .slice(0, 4)
+      .map((z) => ({ zoneId: z.key, count: z.count })),
+    concededZones: countMap(concededZoneList)
+      .slice(0, 4)
+      .map((z) => ({ zoneId: z.key, count: z.count })),
+    buildUpPatterns: countMap(buildUpList)
+      .slice(0, 4)
+      .map((p) => ({ label: p.key, count: p.count })),
+    concedeCauses: countMap(concedeList)
+      .slice(0, 4)
+      .map((c) => ({ label: c.key, count: c.count })),
+    byUserFormation,
+  };
+}
+
 export function buildSubImpactReport(blocks: readonly MatchBlockDetail[]): {
   players: SubImpactRow[];
   switches: PositionSwitchImpactRow[];

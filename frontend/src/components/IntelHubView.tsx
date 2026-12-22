@@ -12,6 +12,7 @@ import {
   buildSubImpactReport,
   type MatchupRow,
 } from '../utils/tacticalInsights';
+import { MatchupDetailModal } from './MatchupDetailModal';
 
 type IntelTab = 'matchups' | 'subs' | 'evolution' | 'scout';
 
@@ -48,10 +49,25 @@ function Sparkline({ results }: { results: readonly MatchResult[] }) {
   );
 }
 
-function MatchupTable({ title, rows }: { title: string; rows: MatchupRow[] }) {
+function MatchupTable({
+  title,
+  rows,
+  onSelectRow,
+}: {
+  title: string;
+  rows: MatchupRow[];
+  onSelectRow: (row: MatchupRow) => void;
+}) {
   return (
     <div className="liquid-glass rounded-lg p-4 flex flex-col gap-3">
-      <h3 className="font-headline text-[14.5px] font-bold text-white">{title}</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-headline text-[14.5px] font-bold text-white">{title}</h3>
+        {rows.length > 0 && (
+          <span className="font-mono text-[10px] text-dark-on-surface-variant">
+            Click any row for details
+          </span>
+        )}
+      </div>
       {rows.length === 0 ? (
         <p className="font-body text-[12px] text-dark-on-surface-variant">
           No logged opponent data for this category yet.
@@ -71,8 +87,20 @@ function MatchupTable({ title, rows }: { title: string; rows: MatchupRow[] }) {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.key} className="border-b border-white/[0.05] last:border-b-0">
-                  <td className="py-2.5 pr-3 font-headline font-semibold text-white whitespace-nowrap">
+                <tr
+                  key={r.key}
+                  onClick={() => onSelectRow(r)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectRow(r);
+                    }
+                  }}
+                  className="group border-b border-white/[0.05] last:border-b-0 hover:bg-white/[0.045] focus:bg-white/[0.06] focus:outline-none cursor-pointer transition-colors"
+                >
+                  <td className="py-2.5 pr-3 font-headline font-semibold text-white group-hover:text-dark-primary whitespace-nowrap transition-colors">
                     {r.label}
                   </td>
                   <td className="py-2.5 px-2 font-mono text-[11.5px] text-slate-200 tabular-nums whitespace-nowrap">
@@ -87,20 +115,28 @@ function MatchupTable({ title, rows }: { title: string; rows: MatchupRow[] }) {
                   <td className="py-2.5 px-2">
                     <Sparkline results={r.resultsTimeline} />
                   </td>
-                  <td className="py-2.5 pl-2 text-right">
-                    {r.status === 'best' ? (
-                      <span className="px-2 py-0.5 rounded-full bg-dark-primary/15 border border-dark-primary/45 font-mono text-[9.5px] font-bold text-dark-primary">
-                        BEST VS
+                  <td className="py-2.5 pl-2 text-right whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 justify-end">
+                      {r.status === 'best' ? (
+                        <span className="px-2 py-0.5 rounded-full bg-dark-primary/15 border border-dark-primary/45 font-mono text-[9.5px] font-bold text-dark-primary">
+                          BEST VS
+                        </span>
+                      ) : r.status === 'struggle' ? (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/45 font-mono text-[9.5px] font-bold text-rose-300">
+                          STRUGGLES
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 font-mono text-[9.5px] text-dark-on-surface-variant">
+                          EVEN
+                        </span>
+                      )}
+                      <span
+                        className="material-symbols-outlined text-[15px] text-dark-on-surface-variant/50 group-hover:text-white group-hover:translate-x-0.5 transition-all"
+                        aria-hidden="true"
+                      >
+                        chevron_right
                       </span>
-                    ) : r.status === 'struggle' ? (
-                      <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/45 font-mono text-[9.5px] font-bold text-rose-300">
-                        STRUGGLES
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 font-mono text-[9.5px] text-dark-on-surface-variant">
-                        EVEN
-                      </span>
-                    )}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -121,6 +157,7 @@ export function IntelHubView({
   const [blocks, setBlocks] = useState<MatchBlockDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedMatchup, setSelectedMatchup] = useState<MatchupRow | null>(null);
 
   // Opponent scout state
   const [scoutForm, setScoutForm] = useState('');
@@ -230,7 +267,11 @@ export function IntelHubView({
               {(matchup.bestMatchup || matchup.worstMatchup) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {matchup.bestMatchup && (
-                    <div className="liquid-glass-tint-emerald rounded-lg border p-4 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMatchup(matchup.bestMatchup)}
+                      className="group liquid-glass-tint-emerald rounded-lg border p-4 flex items-center justify-between gap-3 text-left w-full hover:brightness-110 transition-all cursor-pointer"
+                    >
                       <div>
                         <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300 font-bold">
                           Best Matchup
@@ -239,16 +280,28 @@ export function IntelHubView({
                           vs {matchup.bestMatchup.label}
                         </h4>
                         <span className="font-mono text-[11px] text-emerald-100/80">
-                          {matchup.bestMatchup.wins}W-{matchup.bestMatchup.draws}D-{matchup.bestMatchup.losses}L · {matchup.bestMatchup.matches} matches
+                          {matchup.bestMatchup.wins}W-{matchup.bestMatchup.draws}D-{matchup.bestMatchup.losses}L · {matchup.bestMatchup.matches} matches · Click for details
                         </span>
                       </div>
-                      <span className="font-mono text-[26px] font-bold text-emerald-200 tabular-nums">
-                        {matchup.bestMatchup.winRatePct}%
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-[26px] font-bold text-emerald-200 tabular-nums">
+                          {matchup.bestMatchup.winRatePct}%
+                        </span>
+                        <span
+                          className="material-symbols-outlined text-[18px] text-emerald-200/70 group-hover:translate-x-0.5 transition-transform"
+                          aria-hidden="true"
+                        >
+                          chevron_right
+                        </span>
                       </span>
-                    </div>
+                    </button>
                   )}
                   {matchup.worstMatchup && (
-                    <div className="liquid-glass-tint-gold rounded-lg border p-4 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMatchup(matchup.worstMatchup)}
+                      className="group liquid-glass-tint-gold rounded-lg border p-4 flex items-center justify-between gap-3 text-left w-full hover:brightness-110 transition-all cursor-pointer"
+                    >
                       <div>
                         <span className="font-mono text-[10px] uppercase tracking-wider text-amber-300 font-bold">
                           Struggles Most Against
@@ -257,19 +310,35 @@ export function IntelHubView({
                           vs {matchup.worstMatchup.label}
                         </h4>
                         <span className="font-mono text-[11px] text-amber-100/80">
-                          {matchup.worstMatchup.wins}W-{matchup.worstMatchup.draws}D-{matchup.worstMatchup.losses}L · {matchup.worstMatchup.matches} matches
+                          {matchup.worstMatchup.wins}W-{matchup.worstMatchup.draws}D-{matchup.worstMatchup.losses}L · {matchup.worstMatchup.matches} matches · Click for details
                         </span>
                       </div>
-                      <span className="font-mono text-[26px] font-bold text-amber-200 tabular-nums">
-                        {matchup.worstMatchup.winRatePct}%
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-[26px] font-bold text-amber-200 tabular-nums">
+                          {matchup.worstMatchup.winRatePct}%
+                        </span>
+                        <span
+                          className="material-symbols-outlined text-[18px] text-amber-200/70 group-hover:translate-x-0.5 transition-transform"
+                          aria-hidden="true"
+                        >
+                          chevron_right
+                        </span>
                       </span>
-                    </div>
+                    </button>
                   )}
                 </div>
               )}
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <MatchupTable title="By Opponent Formation" rows={matchup.byFormation} />
-                <MatchupTable title="By Opponent Playstyle" rows={matchup.byPlaystyle} />
+                <MatchupTable
+                  title="By Opponent Formation"
+                  rows={matchup.byFormation}
+                  onSelectRow={setSelectedMatchup}
+                />
+                <MatchupTable
+                  title="By Opponent Playstyle"
+                  rows={matchup.byPlaystyle}
+                  onSelectRow={setSelectedMatchup}
+                />
               </div>
             </>
           )}
@@ -610,6 +679,31 @@ export function IntelHubView({
           )}
         </div>
       )}
+
+      <MatchupDetailModal
+        row={selectedMatchup}
+        blocks={blocks}
+        onClose={() => setSelectedMatchup(null)}
+        onOpenExperiment={onSelectExperiment}
+        onScoutOpponent={(r) => {
+          const nextForm = r.kind === 'formation' ? r.label : '';
+          const nextStyle = r.kind === 'playstyle' ? r.label : '';
+          setScoutForm(nextForm);
+          setScoutStyle(nextStyle);
+          setTab('scout');
+          setScouting(true);
+          setScoutError(null);
+          scoutOpponentApi({
+            opponentFormation: nextForm || undefined,
+            opponentPlaystyle: nextStyle || undefined,
+          })
+            .then(setBrief)
+            .catch((err) =>
+              setScoutError(err instanceof Error ? err.message : 'Failed to generate scout brief')
+            )
+            .finally(() => setScouting(false));
+        }}
+      />
     </main>
   );
 }

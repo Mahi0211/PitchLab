@@ -3,6 +3,7 @@ import {
   buildEvolutionTree,
   buildMatchupMatrix,
   buildSubImpactReport,
+  getMatchupDetail,
 } from '../src/utils/tacticalInsights';
 import type { MatchBlockDetail } from '../src/types/formation';
 
@@ -162,6 +163,13 @@ describe('tacticalInsights', () => {
     expect(matrix.bestMatchup?.status).toBe('best');
     expect(matrix.worstMatchup?.label).toBe('4-2-2-2');
     expect(matrix.worstMatchup?.status).toBe('struggle');
+
+    const detail = getMatchupDetail([b], matrix.bestMatchup!);
+    expect(detail.matches.length).toBe(2);
+    expect(detail.avgGoalsFor).toBe(2.5);
+    expect(detail.avgGoalsAgainst).toBe(0.5);
+    expect(detail.byUserFormation[0].formationName).toBe('4-2-1-2-1');
+    expect(detail.byUserFormation[0].winRatePct).toBe(100);
   });
 
   it('scores Super-Sub ROI and tracks mid-match position switches', () => {
