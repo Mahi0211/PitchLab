@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { TEAM_PLAYSTYLES } from '../../../data/tacticsCatalog';
 import type { MatchResult } from '../../../types/formation';
 
@@ -42,6 +43,9 @@ export interface MatchStatsTabProps {
   saves: string;
   setSaves: (v: string) => void;
   livePassAccuracy: number | undefined;
+  autofilling?: boolean;
+  autofillStatus?: string | null;
+  onAutofillScreenshot?: (file: File) => void;
 }
 
 export function MatchStatsTab({
@@ -85,7 +89,11 @@ export function MatchStatsTab({
   saves,
   setSaves,
   livePassAccuracy,
+  autofilling = false,
+  autofillStatus = null,
+  onAutofillScreenshot,
 }: MatchStatsTabProps) {
+  const shotInputRef = useRef<HTMLInputElement>(null);
   const statFields: Array<[string, string, (val: string) => void, string, string, number]> = [
     ['Possession %', possessionPct, setPossessionPct, '58', '0.1', 100],
     ['Shots', shots, setShots, '11', '1', 200],
@@ -104,6 +112,41 @@ export function MatchStatsTab({
 
   return (
     <>
+      {onAutofillScreenshot && (
+        <div className="liquid-glass-well border border-dashed border-dark-primary/40 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col min-w-0">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-dark-primary font-bold">
+              One-Click Screenshot Autofill (AI Vision)
+            </span>
+            <span className="font-body text-[11.5px] text-dark-on-surface-variant truncate">
+              {autofillStatus || 'Upload an eFootball full-time stats screenshot to pre-fill fields automatically.'}
+            </span>
+          </div>
+          <input
+            ref={shotInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onAutofillScreenshot(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            disabled={autofilling}
+            onClick={() => shotInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-pill-active font-label text-[11.5px] font-bold disabled:opacity-60 shrink-0"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              document_scanner
+            </span>
+            <span>{autofilling ? 'Scanning...' : 'Scan Screenshot'}</span>
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
         <label className="flex flex-col gap-1 sm:col-span-2">
           <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">

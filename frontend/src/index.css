@@ -590,12 +590,26 @@
   will-change: transform, opacity;
 }
 
+@keyframes flow-lane-dash {
+  from {
+    stroke-dashoffset: 8;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.flow-lane-animated {
+  animation: flow-lane-dash 1.2s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .liquid-silk-a,
   .liquid-silk-b,
   .liquid-silk-wave,
   .ai-coach-ring,
   .ai-coach-halo,
+  .flow-lane-animated,
   .drawer-enter,
   .drawer-exit,
   .backdrop-enter,

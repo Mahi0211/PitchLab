@@ -13,6 +13,7 @@ import type { BlockRepository } from '../repositories/blockRepo.js';
 import type { FormationRepository } from '../repositories/formationRepo.js';
 import type { PromptRepository } from '../repositories/promptRepo.js';
 import { queryTacticalMemory } from '../services/tacticalMemoryService.js';
+import { buildOpponentScoutBrief } from '../services/opponentScoutService.js';
 
 function roundTo(val: number, decimals: number): number {
   const factor = 10 ** decimals;
@@ -213,6 +214,43 @@ export function registerAnalyticsRoutes(
   app.get('/api/analytics/player-telemetry', async () => {
     const telemetry = await blockRepo.getPlayerTelemetrySummary();
     return { telemetry };
+  });
+
+  app.get('/api/analytics/blocks-full', async () => {
+    const blockList = await blockRepo.listBlocks();
+    const detailed = (
+      await Promise.all(blockList.slice(0, 30).map((b) => blockRepo.getBlockDetail(b.id)))
+    ).filter((item): item is MatchBlockDetail => item !== null);
+    return { blocks: detailed };
+  });
+
+  app.post('/api/analytics/scout-opponent', async (request, reply) => {
+    const body = (request.body ?? {}) as {
+      opponentFormation?: unknown;
+      opponentPlaystyle?: unknown;
+    };
+    const opponentFormation =
+      typeof body.opponentFormation === 'string' ? body.opponentFormation.slice(0, 60) : '';
+    const opponentPlaystyle =
+      typeof body.opponentPlaystyle === 'string' ? body.opponentPlaystyle.slice(0, 60) : '';
+    if (!opponentFormation.trim() && !opponentPlaystyle.trim()) {
+      return reply.code(400).send({
+        error: 'Provide at least an opponent formation or playstyle to scout.',
+      });
+    }
+
+    const blockList = await blockRepo.listBlocks();
+    const detailedBlocks = (
+      await Promise.all(blockList.slice(0, 20).map((b) => blockRepo.getBlockDetail(b.id)))
+    ).filter((item): item is MatchBlockDetail => item !== null);
+
+    const brief = await buildOpponentScoutBrief({
+      opponentFormation,
+      opponentPlaystyle,
+      blocks: detailedBlocks,
+      config,
+    });
+    return { brief };
   });
 
   app.post('/api/memory/query', async (request, reply) => {

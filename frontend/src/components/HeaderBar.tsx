@@ -27,6 +27,7 @@ const PRIMARY_TABS: readonly { id: WorkspaceTab; label: string; icon: string }[]
   { id: 'lab', label: 'Formation Lab', icon: 'tune' },
   { id: 'experiments', label: 'Experiments', icon: 'science' },
   { id: 'analytics', label: 'Compare & Diff', icon: 'compare_arrows' },
+  { id: 'intel', label: 'Intel Hub', icon: 'radar' },
 ];
 
 export function HeaderBar({
@@ -53,6 +54,7 @@ export function HeaderBar({
     if (tabId === 'lab') return buildLabUrl(currentFormationKey);
     if (tabId === 'experiments') return '/experiments';
     if (tabId === 'analytics') return buildCompareUrl(compareMode);
+    if (tabId === 'intel') return '/intel';
     return '/memory';
   };
 

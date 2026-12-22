@@ -35,6 +35,7 @@ import { Toast } from './components/Toast';
 
 const ExperimentsView = lazy(() => import('./components/ExperimentsView'));
 const CompareDiffView = lazy(() => import('./components/CompareDiffView'));
+const IntelHubView = lazy(() => import('./components/IntelHubView'));
 const TacticalMemoryView = lazy(() => import('./components/TacticalMemoryView'));
 const FormationCoachDrawer = lazy(
   () => import('./components/formation-coach/FormationCoachDrawer')
@@ -1152,7 +1153,7 @@ export function App() {
   );
 
   const validExpSubTab = (raw?: string): ExperimentSubTab => {
-    if (raw === 'screenshots' || raw === 'report' || raw === 'tactics') return raw;
+    if (raw === 'flow' || raw === 'screenshots' || raw === 'report' || raw === 'tactics') return raw;
     return 'matches';
   };
 
@@ -1180,6 +1181,7 @@ export function App() {
 
       <section className="order-1 lg:order-2 flex flex-col gap-gutter-sm min-w-0 lg:h-[calc(100dvh-134px)] lg:min-h-[540px]">
         <PitchCanvas
+          formationName={activeFormationName}
           players={players}
           selectedPlayerId={selectedPlayer.id}
           draggingPlayerId={draggingPlayerId}
@@ -1279,6 +1281,12 @@ export function App() {
     />
   );
 
+  const intelView = (
+    <IntelHubView
+      onSelectExperiment={(blockId) => navigate(buildExperimentsUrl(blockId, 'matches'))}
+    />
+  );
+
   return (
     <div className="min-h-screen flex flex-col bg-[#040705] text-dark-on-surface relative">
       <LiquidBackdrop />
@@ -1333,6 +1341,7 @@ export function App() {
               }
             />
             <Route path="/compare/:compareMode" element={compareView} />
+            <Route path="/intel" element={intelView} />
             <Route path="/memory" element={memoryView} />
             <Route
               path="*"
@@ -1427,6 +1436,7 @@ export function App() {
           if (tab === 'lab') navigate(buildLabUrl(currentFormationKey, clean));
           else if (tab === 'experiments') navigate('/experiments');
           else if (tab === 'analytics') navigate(buildCompareUrl(compareMode));
+          else if (tab === 'intel') navigate('/intel');
           else navigate('/memory');
         }}
         onSelectFormation={(key) => {

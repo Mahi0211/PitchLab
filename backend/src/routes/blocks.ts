@@ -25,6 +25,7 @@ import {
 } from '../services/screenshotExtractionService.js';
 import type { ScreenshotStorageService } from '../services/screenshotStorageService.js';
 import { generateTacticalAnalysis } from '../services/tacticalAnalysisService.js';
+import { extractMatchStatsFromScreenshot } from '../services/matchAutofillService.js';
 
 const ALLOWED_IMAGE_MIMES = new Map<string, string>([
   ['image/png', 'png'],
@@ -59,6 +60,33 @@ export function registerBlockRoutes(
   app.get('/api/blocks', async () => {
     const blocks = await blockRepo.listBlocks();
     return { blocks };
+  });
+
+  app.post('/api/matches/autofill-from-screenshot', async (request, reply) => {
+    if (!request.isMultipart()) {
+      return reply.code(400).send({ error: 'Upload a match stats screenshot using multipart/form-data.' });
+    }
+    const file = await request.file();
+    if (!file) {
+      return reply.code(400).send({ error: 'No screenshot image received.' });
+    }
+    const mime = file.mimetype === 'image/jpg' ? 'image/jpeg' : file.mimetype;
+    if (!ALLOWED_IMAGE_MIMES.has(mime)) {
+      return reply.code(400).send({ error: 'Unsupported image type. Upload a PNG, JPEG, or WebP screenshot.' });
+    }
+    const buffer = await file.toBuffer();
+    if (buffer.length === 0) {
+      return reply.code(400).send({ error: 'Uploaded image file is empty.' });
+    }
+    const result = await extractMatchStatsFromScreenshot({
+      buffer,
+      mimeType: mime,
+      config,
+    });
+    if (!result.ok) {
+      return reply.code(result.statusCode).send({ error: result.error });
+    }
+    return { stats: result.stats };
   });
 
   app.post('/api/blocks', async (request, reply) => {

@@ -57,6 +57,7 @@ export function CommandPaletteModal({
       { id: 'lab', label: 'Formation Lab', desc: 'Interactive 20-zone pitch & 23-man squad builder', icon: 'tune' },
       { id: 'experiments', label: 'Experiments', desc: '10-match test blocks, screenshots & AI report', icon: 'science' },
       { id: 'analytics', label: 'Compare & Diff', desc: 'Cross-block telemetry charts, radar & 20-zone diff', icon: 'compare_arrows' },
+      { id: 'intel', label: 'Intel Hub', desc: 'Matchup matrix, Super-Sub ROI, evolution tree & AI scout', icon: 'radar' },
       { id: 'memory', label: 'Tactical Memory', desc: 'Query stored experiments with AI evidence', icon: 'psychology' },
     ];
     if (!q) return tabs;

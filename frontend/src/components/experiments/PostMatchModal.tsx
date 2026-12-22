@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { autofillMatchFromScreenshot } from '../../api/analyticsApi';
 import { TEAM_PLAYSTYLES } from '../../data/tacticsCatalog';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { usePresence } from '../../hooks/usePresence';
@@ -104,6 +105,8 @@ export function PostMatchModal({
   const [interceptions, setInterceptions] = useState('');
   const [tackles, setTackles] = useState('');
   const [saves, setSaves] = useState('');
+  const [autofilling, setAutofilling] = useState(false);
+  const [autofillStatus, setAutofillStatus] = useState<string | null>(null);
 
   // Tab 2: Player ratings
   const [includePlayerRatings, setIncludePlayerRatings] = useState(false);
@@ -224,6 +227,7 @@ export function PostMatchModal({
       setInterceptions('');
       setTackles('');
       setSaves('');
+      setAutofillStatus(null);
       setIncludePlayerRatings(false);
       setPlayerRows(
         block.players.map((p) => ({
@@ -437,6 +441,52 @@ export function PostMatchModal({
     });
   };
 
+  const handleAutofillScreenshot = async (file: File) => {
+    setAutofilling(true);
+    setAutofillStatus('Scanning full-time stats screenshot with Gemini Vision...');
+    try {
+      const s = await autofillMatchFromScreenshot(file);
+      let count = 0;
+      const apply = (val: string | number | null, setter: (v: string) => void) => {
+        if (val !== null && val !== undefined && String(val).trim() !== '') {
+          setter(String(val));
+          count += 1;
+        }
+      };
+      apply(s.opponent, setOpponent);
+      apply(s.opponentFormation, setOpponentFormation);
+      if (s.goalsFor !== null || s.goalsAgainst !== null) {
+        const nextGf = s.goalsFor !== null ? String(s.goalsFor) : goalsFor;
+        const nextGa = s.goalsAgainst !== null ? String(s.goalsAgainst) : goalsAgainst;
+        updateScoreline(nextGf, nextGa);
+        count += 1;
+      }
+      apply(s.possessionPct, setPossessionPct);
+      apply(s.shots, setShots);
+      apply(s.shotsOnTarget, setShotsOnTarget);
+      apply(s.fouls, setFouls);
+      apply(s.offsides, setOffsides);
+      apply(s.corners, setCorners);
+      apply(s.freeKicks, setFreeKicks);
+      apply(s.totalPasses, setTotalPasses);
+      apply(s.successfulPasses, setSuccessfulPasses);
+      apply(s.crosses, setCrosses);
+      apply(s.interceptions, setInterceptions);
+      apply(s.tackles, setTackles);
+      apply(s.saves, setSaves);
+      const warnSuffix = s.warnings.length > 0 ? ` · Note: ${s.warnings[0]}` : '';
+      setAutofillStatus(
+        `Autofilled ${count} field(s) (${s.confidence} confidence via ${s.modelUsed})${warnSuffix}`
+      );
+    } catch (err) {
+      setAutofillStatus(
+        err instanceof Error ? err.message : 'Unable to scan screenshot. Enter values manually.'
+      );
+    } finally {
+      setAutofilling(false);
+    }
+  };
+
   return (
     <div
       className={`${closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
@@ -563,6 +613,9 @@ export function PostMatchModal({
                 saves={saves}
                 setSaves={setSaves}
                 livePassAccuracy={livePassAccuracy}
+                autofilling={autofilling}
+                autofillStatus={autofillStatus}
+                onAutofillScreenshot={(f) => void handleAutofillScreenshot(f)}
               />
             )}
 

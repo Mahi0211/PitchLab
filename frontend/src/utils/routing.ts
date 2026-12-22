@@ -1,6 +1,6 @@
 import type { WorkspaceTab } from '../types/formation';
 
-export type ExperimentSubTab = 'matches' | 'screenshots' | 'report' | 'tactics';
+export type ExperimentSubTab = 'matches' | 'flow' | 'screenshots' | 'report' | 'tactics';
 export type CompareRouteMode = 'experiments' | 'formations';
 
 export function buildLabUrl(formationKey?: string, search?: URLSearchParams): string {
@@ -33,6 +33,7 @@ export function buildCompareUrl(
 export function getWorkspaceTabFromPath(pathname: string): WorkspaceTab {
   if (pathname.startsWith('/experiments')) return 'experiments';
   if (pathname.startsWith('/compare')) return 'analytics';
+  if (pathname.startsWith('/intel')) return 'intel';
   if (pathname.startsWith('/memory')) return 'memory';
   return 'lab';
 }

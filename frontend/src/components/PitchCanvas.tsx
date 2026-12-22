@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getZoneAtCoords } from '../data/zones';
 import { cloneSearchParams } from '../utils/routing';
@@ -7,7 +7,10 @@ import { PitchZonesOverlay } from './PitchZonesOverlay';
 import { PlayerNode } from './PlayerNode';
 import type { FluidPhase, PitchInteractionMode, PitchNodeStyle } from './PlayerNode';
 
+const FluidSimulationModal = lazy(() => import('./FluidSimulationModal'));
+
 interface PitchCanvasProps {
+  formationName?: string;
   players: PlayerSlot[];
   selectedPlayerId: number;
   draggingPlayerId: number | null;
@@ -48,6 +51,7 @@ export function getDisplaySlotState(
 }
 
 export function PitchCanvas({
+  formationName = 'Formation',
   players,
   selectedPlayerId,
   draggingPlayerId,
@@ -64,6 +68,7 @@ export function PitchCanvas({
   onRequestAssignPlayer,
 }: PitchCanvasProps) {
   const pitchRef = useRef<HTMLDivElement>(null);
+  const [simOpen, setSimOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const nodeStyle: PitchNodeStyle =
     searchParams.get('nodes') === 'photos' ? 'photos' : 'rings';
@@ -286,6 +291,18 @@ export function PitchCanvas({
             </button>
           </div>
 
+          <button
+            type="button"
+            onClick={() => setSimOpen(true)}
+            title="Live Match Fluid Transition Simulation (Attacking → Mid-Block → Defending)"
+            className="liquid-glass rounded-full px-3 py-1 font-label text-[11px] font-semibold text-dark-primary hover:brightness-110 inline-flex items-center gap-1 transition-all"
+          >
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              play_circle
+            </span>
+            <span>Simulate</span>
+          </button>
+
           {fluidEnabled && (
             <div className="liquid-glass rounded-full p-1 flex items-center gap-1">
               <button
@@ -353,6 +370,16 @@ export function PitchCanvas({
           })}
         </div>
       </div>
+
+      <Suspense fallback={null}>
+        <FluidSimulationModal
+          isOpen={simOpen}
+          formationName={formationName}
+          players={players}
+          fluidEnabled={fluidEnabled}
+          onClose={() => setSimOpen(false)}
+        />
+      </Suspense>
     </div>
   );
 }

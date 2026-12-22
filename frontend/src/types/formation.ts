@@ -2,7 +2,7 @@ export type PositionCategory = 'GK' | 'DF' | 'MF' | 'FW';
 
 export type SkillFilter = 'ALL' | PositionCategory;
 
-export type WorkspaceTab = 'lab' | 'experiments' | 'analytics' | 'memory';
+export type WorkspaceTab = 'lab' | 'experiments' | 'analytics' | 'intel' | 'memory';
 
 export type TeamPlaystyle =
   | 'Possession Game'

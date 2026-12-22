@@ -21,12 +21,14 @@ import {
 } from '../utils/routing';
 import { ClubReportPanel } from './experiments/ClubReportPanel';
 import { ExperimentLeadersStrip } from './experiments/ExperimentLeadersStrip';
+import { GoalFlowPlayback } from './experiments/GoalFlowPlayback';
 import { MatchInspectorDrawer } from './experiments/MatchInspectorDrawer';
 import { ScreenshotWorkbench } from './experiments/ScreenshotWorkbench';
 
 const PostMatchModal = lazy(() =>
   import('./experiments/PostMatchModal').then((m) => ({ default: m.PostMatchModal }))
 );
+const ShareExportModal = lazy(() => import('./experiments/ShareExportModal'));
 import { SquadSummaryStrip } from './SquadSummaryStrip';
 
 interface ExperimentsViewProps {
@@ -74,6 +76,7 @@ export function ExperimentsView({
   const [expandedMatchIds, setExpandedMatchIds] = useState<Set<string>>(new Set());
   const [submittingMatch, setSubmittingMatch] = useState(false);
   const [matchError, setMatchError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const { catalogImages } = usePlayerCatalog();
 
   // Sync /experiments -> /experiments/:firstId/:subTab cleanly when blocks load
@@ -445,6 +448,21 @@ export function ExperimentsView({
 
                 <button
                   type="button"
+                  onClick={() => setShareOpen(true)}
+                  title="Share PNG tactical card, PDF print view, or JSON backup"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
+                >
+                  <span
+                    className="material-symbols-outlined text-[15px] text-dark-primary"
+                    aria-hidden="true"
+                  >
+                    ios_share
+                  </span>
+                  <span>Share Card</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => openMatchDrawer(drawerMatchId)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
                 >
@@ -617,6 +635,7 @@ export function ExperimentsView({
               {(
                 [
                   { id: 'matches', label: `Matches (${detail.matches.length}/${detail.targetMatches})` },
+                  { id: 'flow', label: 'Goal Flow & Map' },
                   {
                     id: 'screenshots',
                     label:
@@ -898,6 +917,8 @@ export function ExperimentsView({
               </div>
             )}
 
+            {subTab === 'flow' && <GoalFlowPlayback block={detail} />}
+
             {subTab === 'screenshots' && (
               <ScreenshotWorkbench
                 block={detail}
@@ -1064,6 +1085,15 @@ export function ExperimentsView({
                 errorMessage={matchError}
                 onClose={closeMatchModal}
                 onSubmitMatch={handleSaveMatch}
+              />
+            </Suspense>
+
+            <Suspense fallback={null}>
+              <ShareExportModal
+                isOpen={shareOpen}
+                block={detail}
+                onClose={() => setShareOpen(false)}
+                onNotify={onNotify}
               />
             </Suspense>
           </>
