@@ -764,7 +764,7 @@ export function ExperimentsView({
                           if (window.getSelection()?.toString()) return;
                           toggleMatchExpand(m.id);
                         }}
-                        className="liquid-glass rounded-lg px-4 py-3.5 flex flex-col gap-3 cursor-pointer hover:brightness-[1.04] transition-all"
+                        className="liquid-glass rounded-lg px-4 py-3.5 flex flex-col cursor-pointer hover:brightness-[1.04] transition-all"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2.5">
@@ -809,15 +809,31 @@ export function ExperimentsView({
                                 e.stopPropagation();
                                 toggleMatchExpand(m.id);
                               }}
-                              className="text-white hover:text-dark-primary font-semibold transition-colors"
+                              className="inline-flex items-center gap-0.5 text-white hover:text-dark-primary font-semibold transition-colors"
                             >
-                              {isExpanded ? 'Collapse' : 'Expand'}
+                              <span>{isExpanded ? 'Collapse' : 'Expand'}</span>
+                              <span
+                                className={`material-symbols-outlined text-[15px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                  isExpanded ? 'rotate-180' : 'rotate-0'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                expand_more
+                              </span>
                             </button>
                           </div>
                         </div>
 
-                        {isExpanded && (
-                          <>
+                        <div
+                          aria-hidden={!isExpanded}
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isExpanded
+                              ? 'grid-rows-[1fr] opacity-100'
+                              : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="pt-3 flex flex-col gap-3">
                             {statCells.length > 0 && (
                               <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-row lg:items-start gap-4 pt-2.5 border-t border-dark-outline-variant/60">
                                 {statCells.map((cell) => {
@@ -859,6 +875,7 @@ export function ExperimentsView({
                                 <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                                   <button
                                     type="button"
+                                    tabIndex={isExpanded ? undefined : -1}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       openMatchDrawer(m.id);
@@ -897,8 +914,9 @@ export function ExperimentsView({
                                 &ldquo;{m.notes}&rdquo;
                               </blockquote>
                             )}
-                          </>
-                        )}
+                            </div>
+                          </div>
+                        </div>
                       </article>
                     );
                   })
