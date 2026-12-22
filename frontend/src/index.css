@@ -660,6 +660,20 @@ body {
   animation: flow-lane-dash 1.2s linear infinite;
 }
 
+@keyframes scroll-top-jump {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.scroll-top-jump {
+  animation: scroll-top-jump 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .liquid-silk-a,
   .liquid-silk-b,
@@ -667,6 +681,7 @@ body {
   .ai-coach-ring,
   .ai-coach-halo,
   .flow-lane-animated,
+  .scroll-top-jump,
   .drawer-enter,
   .drawer-exit,
   .backdrop-enter,

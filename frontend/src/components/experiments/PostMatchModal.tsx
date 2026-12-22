@@ -54,6 +54,8 @@ export function PostMatchModal({
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTabState] = useState<PostMatchModalTab>('stats');
   const dialogRef = useRef<HTMLFormElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const { mounted, closing } = usePresence(isOpen, 180);
 
@@ -83,6 +85,13 @@ export function PostMatchModal({
       setSearchParams(cloneSearchParams(searchParams, { matchTab: nextTab }));
     }
   };
+
+  useEffect(() => {
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0;
+    }
+    setShowScrollTop(false);
+  }, [isOpen, tab]);
 
   // Tab 1: Match & eFootball Full-Time Stats
   const [opponent, setOpponent] = useState('');
@@ -573,104 +582,134 @@ export function PostMatchModal({
         </div>
 
         {/* Scrollable Tab Body */}
-        <div className="p-4 sm:p-gutter-xl overflow-y-auto skills-scrollbar flex-1 min-h-0">
-          <div key={tab} className="panel-fade-enter flex flex-col gap-gutter-md">
-            {tab === 'stats' && (
-              <MatchStatsTab
-                opponent={opponent}
-                setOpponent={setOpponent}
-                opponentFormation={opponentFormation}
-                setOpponentFormation={setOpponentFormation}
-                opponentApproach={opponentApproach}
-                setOpponentApproach={setOpponentApproach}
-                opponentApproachCustomMode={opponentApproachCustomMode}
-                setOpponentApproachCustomMode={setOpponentApproachCustomMode}
-                goalsFor={goalsFor}
-                goalsAgainst={goalsAgainst}
-                result={result}
-                setResult={setResult}
-                onUpdateScoreline={updateScoreline}
-                possessionPct={possessionPct}
-                setPossessionPct={setPossessionPct}
-                shots={shots}
-                setShots={setShots}
-                shotsOnTarget={shotsOnTarget}
-                setShotsOnTarget={setShotsOnTarget}
-                fouls={fouls}
-                setFouls={setFouls}
-                offsides={offsides}
-                setOffsides={setOffsides}
-                corners={corners}
-                setCorners={setCorners}
-                freeKicks={freeKicks}
-                setFreeKicks={setFreeKicks}
-                totalPasses={totalPasses}
-                setTotalPasses={setTotalPasses}
-                successfulPasses={successfulPasses}
-                setSuccessfulPasses={setSuccessfulPasses}
-                crosses={crosses}
-                setCrosses={setCrosses}
-                interceptions={interceptions}
-                setInterceptions={setInterceptions}
-                tackles={tackles}
-                setTackles={setTackles}
-                saves={saves}
-                setSaves={setSaves}
-                livePassAccuracy={livePassAccuracy}
-                autofilling={autofilling}
-                autofillStatus={autofillStatus}
-                onAutofillScreenshot={(f) => void handleAutofillScreenshot(f)}
-              />
-            )}
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <div
+            ref={scrollBodyRef}
+            onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 180)}
+            className="p-4 sm:p-gutter-xl pb-16 sm:pb-16 overflow-y-auto skills-scrollbar flex-1 min-h-0"
+          >
+            <div key={tab} className="panel-fade-enter flex flex-col gap-gutter-md">
+              {tab === 'stats' && (
+                <MatchStatsTab
+                  opponent={opponent}
+                  setOpponent={setOpponent}
+                  opponentFormation={opponentFormation}
+                  setOpponentFormation={setOpponentFormation}
+                  opponentApproach={opponentApproach}
+                  setOpponentApproach={setOpponentApproach}
+                  opponentApproachCustomMode={opponentApproachCustomMode}
+                  setOpponentApproachCustomMode={setOpponentApproachCustomMode}
+                  goalsFor={goalsFor}
+                  goalsAgainst={goalsAgainst}
+                  result={result}
+                  setResult={setResult}
+                  onUpdateScoreline={updateScoreline}
+                  possessionPct={possessionPct}
+                  setPossessionPct={setPossessionPct}
+                  shots={shots}
+                  setShots={setShots}
+                  shotsOnTarget={shotsOnTarget}
+                  setShotsOnTarget={setShotsOnTarget}
+                  fouls={fouls}
+                  setFouls={setFouls}
+                  offsides={offsides}
+                  setOffsides={setOffsides}
+                  corners={corners}
+                  setCorners={setCorners}
+                  freeKicks={freeKicks}
+                  setFreeKicks={setFreeKicks}
+                  totalPasses={totalPasses}
+                  setTotalPasses={setTotalPasses}
+                  successfulPasses={successfulPasses}
+                  setSuccessfulPasses={setSuccessfulPasses}
+                  crosses={crosses}
+                  setCrosses={setCrosses}
+                  interceptions={interceptions}
+                  setInterceptions={setInterceptions}
+                  tackles={tackles}
+                  setTackles={setTackles}
+                  saves={saves}
+                  setSaves={setSaves}
+                  livePassAccuracy={livePassAccuracy}
+                  autofilling={autofilling}
+                  autofillStatus={autofillStatus}
+                  onAutofillScreenshot={(f) => void handleAutofillScreenshot(f)}
+                />
+              )}
 
-            {tab === 'players' && (
-              <PlayerRatingsTab
-                block={block}
-                includePlayerRatings={includePlayerRatings}
-                setIncludePlayerRatings={setIncludePlayerRatings}
-                playerRows={playerRows}
-                setPlayerRows={setPlayerRows}
-                squadPool={squadPool}
-              />
-            )}
+              {tab === 'players' && (
+                <PlayerRatingsTab
+                  block={block}
+                  includePlayerRatings={includePlayerRatings}
+                  setIncludePlayerRatings={setIncludePlayerRatings}
+                  playerRows={playerRows}
+                  setPlayerRows={setPlayerRows}
+                  squadPool={squadPool}
+                />
+              )}
 
-            {tab === 'goals' && (
-              <GoalZonesTab
-                block={block}
-                goalDraftKind={goalDraftKind}
-                setGoalDraftKind={setGoalDraftKind}
-                goalZoneId={goalZoneId}
-                setGoalZoneId={setGoalZoneId}
-                goalOriginZoneId={goalOriginZoneId}
-                setGoalOriginZoneId={setGoalOriginZoneId}
-                goalBuildUp={goalBuildUp}
-                setGoalBuildUp={setGoalBuildUp}
-                goalConcedeCause={goalConcedeCause}
-                setGoalConcedeCause={setGoalConcedeCause}
-                goalScorerCode={goalScorerCode}
-                setGoalScorerCode={setGoalScorerCode}
-                goalAssistCode={goalAssistCode}
-                setGoalAssistCode={setGoalAssistCode}
-                goalMinute={goalMinute}
-                setGoalMinute={setGoalMinute}
-                goalMethod={goalMethod}
-                setGoalMethod={setGoalMethod}
-                goalNotes={goalNotes}
-                setGoalNotes={setGoalNotes}
-                scoredGoals={scoredGoals}
-                concededGoals={concededGoals}
-                onAddGoalEvent={handleAddGoalEvent}
-                onRemoveScored={(idx) =>
-                  setScoredGoals((prev) => prev.filter((_, i) => i !== idx))
-                }
-                onRemoveConceded={(idx) =>
-                  setConcededGoals((prev) => prev.filter((_, i) => i !== idx))
-                }
-              />
-            )}
+              {tab === 'goals' && (
+                <GoalZonesTab
+                  block={block}
+                  goalDraftKind={goalDraftKind}
+                  setGoalDraftKind={setGoalDraftKind}
+                  goalZoneId={goalZoneId}
+                  setGoalZoneId={setGoalZoneId}
+                  goalOriginZoneId={goalOriginZoneId}
+                  setGoalOriginZoneId={setGoalOriginZoneId}
+                  goalBuildUp={goalBuildUp}
+                  setGoalBuildUp={setGoalBuildUp}
+                  goalConcedeCause={goalConcedeCause}
+                  setGoalConcedeCause={setGoalConcedeCause}
+                  goalScorerCode={goalScorerCode}
+                  setGoalScorerCode={setGoalScorerCode}
+                  goalAssistCode={goalAssistCode}
+                  setGoalAssistCode={setGoalAssistCode}
+                  goalMinute={goalMinute}
+                  setGoalMinute={setGoalMinute}
+                  goalMethod={goalMethod}
+                  setGoalMethod={setGoalMethod}
+                  goalNotes={goalNotes}
+                  setGoalNotes={setGoalNotes}
+                  scoredGoals={scoredGoals}
+                  concededGoals={concededGoals}
+                  onAddGoalEvent={handleAddGoalEvent}
+                  onRemoveScored={(idx) =>
+                    setScoredGoals((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                  onRemoveConceded={(idx) =>
+                    setConcededGoals((prev) => prev.filter((_, i) => i !== idx))
+                  }
+                />
+              )}
 
-            {tab === 'notes' && <NotesTab notes={notes} setNotes={setNotes} />}
+              {tab === 'notes' && <NotesTab notes={notes} setNotes={setNotes} />}
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => scrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Scroll to top"
+            title="Scroll to top"
+            aria-hidden={!showScrollTop}
+            disabled={!showScrollTop}
+            tabIndex={showScrollTop ? 0 : -1}
+            className={`absolute bottom-3.5 right-3.5 sm:bottom-4 sm:right-5 z-20 w-10 h-10 rounded-full liquid-orb border border-dark-primary/45 text-dark-primary inline-flex items-center justify-center hover:border-dark-primary hover:brightness-110 active:scale-95 transition-all duration-200 ${
+              showScrollTop
+                ? 'opacity-100 translate-y-0 scale-100'
+                : 'opacity-0 translate-y-2 scale-90 pointer-events-none'
+            }`}
+          >
+            <span
+              className={`material-symbols-outlined text-[20px] ${
+                showScrollTop ? 'scroll-top-jump' : ''
+              }`}
+              aria-hidden="true"
+            >
+              arrow_upward
+            </span>
+          </button>
         </div>
 
         {errorMessage && (
