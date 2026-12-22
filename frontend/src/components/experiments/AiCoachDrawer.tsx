@@ -1136,7 +1136,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
               type="button"
               onClick={() => scrollToBottom('smooth')}
               aria-label="Jump to latest message"
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 px-3 py-1.5 rounded-full liquid-glass-chrome border border-white/20 text-[11px] font-mono text-white shadow-lg hover:border-dark-primary/60 transition-colors"
+              className="popover-center-enter absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1 px-3 py-1.5 rounded-full liquid-glass-chrome border border-white/20 text-[11px] font-mono text-white shadow-lg hover:border-dark-primary/60 transition-colors"
             >
               <span className="material-symbols-outlined text-[14px] text-dark-primary" aria-hidden="true">
                 arrow_downward

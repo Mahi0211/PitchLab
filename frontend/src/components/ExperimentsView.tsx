@@ -672,6 +672,7 @@ export function ExperimentsView({
               })}
             </nav>
 
+            <div key={subTab} className="panel-fade-enter flex flex-col gap-3">
             {subTab === 'matches' && (
               <div className="flex flex-col gap-3">
                 {detail.matches.length === 0 ? (
@@ -1063,6 +1064,7 @@ export function ExperimentsView({
                 </div>
               </div>
             )}
+            </div>
 
             <MatchInspectorDrawer
               isOpen={isDrawerOpen}

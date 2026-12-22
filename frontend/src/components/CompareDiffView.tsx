@@ -193,7 +193,7 @@ export function CompareDiffView({
   };
 
   return (
-    <main className="flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-5 max-w-[1600px] mx-auto">
+    <main className="panel-fade-enter flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-5 max-w-[1600px] mx-auto">
       {/* Page Title & Action Row */}
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>

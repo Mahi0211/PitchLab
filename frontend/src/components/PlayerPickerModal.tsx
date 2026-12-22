@@ -335,12 +335,12 @@ export function PlayerPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Assign player for ${slotTitle}`}
     >
-      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col liquid-glass border rounded-lg overflow-hidden">
+      <div className="modal-enter w-full max-w-3xl max-h-[90vh] flex flex-col liquid-glass border rounded-lg overflow-hidden">
         {/* Modal Header */}
         <header className="px-5 py-3.5 border-b border-dark-outline-variant flex items-center justify-between gap-3 shrink-0">
           <div>

@@ -51,7 +51,7 @@ export function StartExperimentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
       role="dialog"
       aria-modal="true"
       aria-labelledby="start-experiment-title"
@@ -61,7 +61,7 @@ export function StartExperimentModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="liquid-glass border rounded-lg p-gutter-xl max-w-md w-full flex flex-col gap-gutter-md"
+        className="modal-enter liquid-glass border rounded-lg p-gutter-xl max-w-md w-full flex flex-col gap-gutter-md"
       >
         <header className="flex items-center justify-between">
           <h2

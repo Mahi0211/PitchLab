@@ -62,7 +62,7 @@ export function TacticalMemoryView({
   };
 
   return (
-    <main className="flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-gutter-md max-w-5xl mx-auto">
+    <main className="panel-fade-enter flex-1 w-full px-page-margin py-gutter-md flex flex-col gap-gutter-md max-w-5xl mx-auto">
       <section className="liquid-glass rounded-lg p-6 flex flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div>

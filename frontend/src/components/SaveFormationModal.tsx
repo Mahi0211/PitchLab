@@ -58,7 +58,7 @@ export function SaveFormationModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin"
       role="dialog"
       aria-modal="true"
       aria-labelledby="save-modal-title"
@@ -68,7 +68,7 @@ export function SaveFormationModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="liquid-glass border rounded-lg p-gutter-xl max-w-md w-full flex flex-col gap-gutter-md"
+        className="modal-enter liquid-glass border rounded-lg p-gutter-xl max-w-md w-full flex flex-col gap-gutter-md"
       >
         <header className="flex items-center justify-between">
           <h2 id="save-modal-title" className="font-headline text-headline-md text-dark-on-surface">

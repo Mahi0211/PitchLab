@@ -112,7 +112,7 @@ export function CommandPaletteModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
+      className="backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center pt-[10vh] px-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -120,7 +120,7 @@ export function CommandPaletteModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl liquid-glass border rounded-lg overflow-hidden flex flex-col"
+        className="palette-enter w-full max-w-xl liquid-glass border rounded-lg overflow-hidden flex flex-col"
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b border-dark-outline-variant">
           <span className="material-symbols-outlined text-[18px] text-dark-primary" aria-hidden="true">

@@ -760,7 +760,7 @@ export function ExperimentLeadersStrip({
       {/* Right Slide-Over Leaderboard Drawer */}
       {activeCategory && activeMeta && (
         <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end"
+          className="backdrop-enter fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex justify-end"
           onClick={closeDrawer}
           role="dialog"
           aria-modal="true"

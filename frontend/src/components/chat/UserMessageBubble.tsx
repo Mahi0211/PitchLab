@@ -103,11 +103,11 @@ export function UserMessageBubble({
           role="dialog"
           aria-modal="true"
           onClick={() => setLightboxSrc(null)}
-          className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="backdrop-enter fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-2xl max-h-[85vh] rounded-xl overflow-hidden border border-white/20 bg-[#0B1218] flex flex-col"
+            className="modal-enter max-w-2xl max-h-[85vh] rounded-xl overflow-hidden border border-white/20 bg-[#0B1218] flex flex-col"
           >
             <img
               src={lightboxSrc.src}

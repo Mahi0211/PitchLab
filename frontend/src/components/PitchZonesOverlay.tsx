@@ -67,7 +67,7 @@ export function PitchZonesOverlay({
 
       {/* Prominent Zone Selection Preview HUD (positioned away from cursor half) */}
       <div
-        className={`absolute left-1/2 -translate-x-1/2 z-30 pointer-events-none w-[calc(100%-32px)] max-w-[440px] ${
+        className={`popover-center-enter absolute left-1/2 -translate-x-1/2 z-30 pointer-events-none w-[calc(100%-32px)] max-w-[440px] ${
           isTopHalf ? 'bottom-3.5' : 'top-3.5'
         }`}
         role="status"
