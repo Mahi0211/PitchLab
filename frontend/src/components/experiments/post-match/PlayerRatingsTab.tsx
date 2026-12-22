@@ -297,21 +297,22 @@ export function PlayerRatingsTab({
                   </div>
 
                   {/* Rating */}
-                  <input
-                    type="number"
-                    min={0}
-                    max={10}
-                    step={0.5}
-                    value={row.rating}
-                    onChange={(e) => {
-                      const rating = Math.max(0, Math.min(10, Number(e.target.value) || 6.5));
-                      setPlayerRows((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, rating } : item))
-                      );
-                    }}
-                    aria-label={`${row.code} rating`}
-                    className="bg-dark-surface-container border border-dark-outline-variant rounded px-2 py-1 font-mono text-body-sm text-dark-primary font-bold"
-                  />
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            max={10}
+                            step={0.5}
+                            value={row.rating}
+                            onChange={(e) => {
+                              const rating = Math.max(0, Math.min(10, Number(e.target.value) || 6.5));
+                              setPlayerRows((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, rating } : item))
+                              );
+                            }}
+                            aria-label={`${row.code} rating`}
+                            className="bg-dark-surface-container border border-dark-outline-variant rounded-lg sm:rounded px-2.5 sm:px-2 py-2 sm:py-1 min-h-[40px] sm:min-h-0 font-mono text-[16px] sm:text-body-sm text-dark-primary font-bold"
+                          />
 
                   {/* Switch Position / Remove Sub */}
                   <div className="flex items-center justify-end gap-1">
@@ -443,6 +444,7 @@ export function PlayerRatingsTab({
                         <span className={`font-bold ${toneClass}`}>{abbr}</span>
                         <input
                           type="number"
+                          inputMode="numeric"
                           min={0}
                           max={50}
                           value={row[field] ?? 0}
@@ -452,7 +454,7 @@ export function PlayerRatingsTab({
                               prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item))
                             );
                           }}
-                          className="w-11 bg-dark-surface-container border border-dark-outline-variant rounded px-1 py-0.5 text-dark-on-surface"
+                          className="w-12 sm:w-11 bg-dark-surface-container border border-dark-outline-variant rounded-lg sm:rounded px-1.5 sm:px-1 py-1.5 sm:py-0.5 min-h-[38px] sm:min-h-0 font-mono text-[15px] sm:text-[11px] text-dark-on-surface text-center"
                         />
                       </label>
                     ))}
@@ -506,7 +508,7 @@ export function PlayerRatingsTab({
                       );
                     }}
                     placeholder="Note (e.g. Subbed in 60' & transformed midfield control)"
-                    className="bg-dark-surface-container border border-dark-outline-variant rounded px-2.5 py-1 font-body text-body-sm text-dark-on-surface"
+                    className="bg-dark-surface-container border border-dark-outline-variant rounded-lg sm:rounded px-2.5 py-2 sm:py-1 min-h-[40px] sm:min-h-0 font-body text-[15px] sm:text-body-sm text-dark-on-surface"
                   />
                 </div>
               </div>

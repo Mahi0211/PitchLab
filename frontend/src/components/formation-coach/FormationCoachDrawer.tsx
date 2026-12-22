@@ -379,7 +379,7 @@ export function FormationCoachDrawer({
     <>
       {/* Floating AI Formation Coach Orb Button inside Formation Lab */}
       {!isOpen && (
-        <div className="fixed bottom-5 right-5 z-40 group flex items-center gap-2.5">
+        <div className="fixed bottom-[calc(78px+env(safe-area-inset-bottom))] md:bottom-5 right-3.5 md:right-5 z-40 group flex items-center gap-2.5">
           <div
             role="tooltip"
             className="pointer-events-none opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 px-3 py-1.5 rounded-lg bg-[#0A130E]/95 border border-dark-primary/45 shadow-xl backdrop-blur-md whitespace-nowrap"

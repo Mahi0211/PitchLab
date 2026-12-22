@@ -223,7 +223,7 @@ export function IntelHubView({
 
       <nav
         aria-label="Tactical Intel sections"
-        className="flex flex-wrap items-center gap-6 border-b border-dark-outline-variant"
+        className="flex flex-nowrap items-center gap-5 sm:gap-6 border-b border-dark-outline-variant overflow-x-auto no-scrollbar -mx-1 px-1"
       >
         {(
           [
@@ -239,7 +239,7 @@ export function IntelHubView({
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`pb-2.5 font-headline text-[13px] font-semibold border-b-2 transition-colors ${
+              className={`pb-2.5 shrink-0 whitespace-nowrap font-headline text-[13px] font-semibold border-b-2 transition-colors ${
                 active
                   ? 'border-dark-primary text-white'
                   : 'border-transparent text-dark-on-surface-variant hover:text-white'

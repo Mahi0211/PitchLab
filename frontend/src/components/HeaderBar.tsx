@@ -59,13 +59,14 @@ export function HeaderBar({
   };
 
   return (
+    <>
     <div className="z-20 sticky top-0">
       {/* Primary Liquid Glass Navigation Row */}
-      <header className="liquid-glass-chrome border-b border-white/10 px-page-margin py-2">
-        <div className="w-full flex flex-wrap items-center justify-between gap-gutter-md">
-          {/* Left: Brand + Primary Pill Track */}
-          <div className="flex flex-wrap items-center gap-4">
-            <Link to={buildLabUrl(currentFormationKey)} className="flex items-center gap-2.5 group">
+      <header className="liquid-glass-chrome border-b border-white/10 px-3 sm:px-page-margin py-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+        <div className="w-full flex items-center justify-between gap-2 md:gap-gutter-md">
+          {/* Left: Brand + Desktop Primary Pill Track */}
+          <div className="flex items-center gap-3 md:gap-4 min-w-0">
+            <Link to={buildLabUrl(currentFormationKey)} className="flex items-center gap-2 group shrink-0">
               <div className="w-8 h-8 rounded-lg liquid-glass-emerald flex items-center justify-center shrink-0 group-hover:brightness-110 transition-all">
                 <span
                   className="material-symbols-outlined text-dark-primary text-[19px]"
@@ -76,9 +77,10 @@ export function HeaderBar({
               </div>
               <div className="flex flex-col leading-none">
                 <h1 className="font-headline text-[14px] font-bold text-white tracking-tight">
-                  eFootball Formation Maker
+                  <span className="hidden sm:inline">eFootball Formation Maker</span>
+                  <span className="sm:hidden">PitchLab</span>
                 </h1>
-                <span className="font-mono text-[10px] font-semibold text-dark-primary tracking-wide mt-0.5">
+                <span className="font-mono text-[9.5px] sm:text-[10px] font-semibold text-dark-primary tracking-wide mt-0.5">
                   Tactical Intel 2.0
                 </span>
               </div>
@@ -86,7 +88,7 @@ export function HeaderBar({
 
             <nav
               aria-label="PitchLab workspace sections"
-              className="liquid-glass-well border border-white/10 rounded-full p-1 flex flex-wrap items-center gap-1"
+              className="hidden md:flex liquid-glass-well border border-white/10 rounded-full p-1 flex-wrap items-center gap-1"
             >
               {PRIMARY_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -128,20 +130,21 @@ export function HeaderBar({
           </div>
 
           {/* Right: Global Search, Tactical Memory & Contextual Primary Action */}
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto shrink-0">
             <button
               type="button"
               onClick={onOpenCommandSearch}
               title="Search formations, experiments & players (Ctrl+K)"
-              className="inline-flex items-center justify-between gap-3 px-3 py-1.5 rounded-full liquid-glass-well border border-white/10 text-dark-on-surface-variant hover:border-dark-primary/50 hover:text-white transition-colors min-w-[148px]"
+              aria-label="Search formations, experiments & players"
+              className="inline-flex items-center justify-center sm:justify-between gap-2 sm:gap-3 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full liquid-glass-well border border-white/10 text-dark-on-surface-variant hover:border-dark-primary/50 hover:text-white transition-colors sm:min-w-[148px]"
             >
               <span className="inline-flex items-center gap-1.5 font-body text-[12px]">
-                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[17px] sm:text-[15px]" aria-hidden="true">
                   search
                 </span>
-                <span>Search...</span>
+                <span className="hidden sm:inline">Search...</span>
               </span>
-              <kbd className="font-mono text-[10px] text-dark-on-surface-variant bg-white/[0.06] border border-white/10 rounded px-1.5 py-0.2">
+              <kbd className="hidden sm:inline font-mono text-[10px] text-dark-on-surface-variant bg-white/[0.06] border border-white/10 rounded px-1.5 py-0.2">
                 ⌘K
               </kbd>
             </button>
@@ -151,7 +154,7 @@ export function HeaderBar({
               aria-label="Tactical Memory"
               aria-current={activeTab === 'memory' ? 'page' : undefined}
               title="AI Tactical Memory"
-              className={`w-8 h-8 rounded-full border inline-flex items-center justify-center transition-all ${
+              className={`hidden md:inline-flex w-8 h-8 rounded-full border items-center justify-center transition-all ${
                 activeTab === 'memory'
                   ? 'liquid-pill-active border-dark-primary/60'
                   : 'liquid-glass-well border-white/10 text-dark-on-surface-variant hover:text-white hover:border-dark-primary/45'
@@ -168,23 +171,25 @@ export function HeaderBar({
                   type="button"
                   onClick={onResetPitch}
                   title="Reset pitch positions"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full liquid-glass-well text-white border border-white/10 font-label text-[12px] font-medium hover:border-white/25 hover:bg-white/[0.07] transition-all"
+                  aria-label="Reset pitch positions"
+                  className="inline-flex items-center justify-center gap-1.5 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full liquid-glass-well text-white border border-white/10 font-label text-[12px] font-medium hover:border-white/25 hover:bg-white/[0.07] transition-all"
                 >
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[16px] sm:text-[15px]" aria-hidden="true">
                     restart_alt
                   </span>
-                  <span>Reset</span>
+                  <span className="hidden sm:inline">Reset</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onOpenSaveModal}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full liquid-pill-active font-label text-[12px] font-bold hover:brightness-105 active:scale-[0.98] transition-all"
+                  className="inline-flex items-center justify-center gap-1 px-3 sm:px-3.5 py-1.5 min-h-[36px] rounded-full liquid-pill-active font-label text-[12px] font-bold hover:brightness-105 active:scale-[0.98] transition-all"
                 >
                   <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                     bookmark_add
                   </span>
-                  <span>Save Formation</span>
+                  <span className="hidden sm:inline">Save Formation</span>
+                  <span className="sm:hidden">Save</span>
                 </button>
               </>
             )}
@@ -193,17 +198,18 @@ export function HeaderBar({
               <button
                 type="button"
                 onClick={onOpenStartExperiment}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full liquid-pill-active font-label text-[12px] font-bold hover:brightness-105 active:scale-[0.98] transition-all"
+                className="inline-flex items-center justify-center gap-1 px-3 sm:px-3.5 py-1.5 min-h-[36px] rounded-full liquid-pill-active font-label text-[12px] font-bold hover:brightness-105 active:scale-[0.98] transition-all"
               >
                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                   add
                 </span>
-                <span>New Experiment</span>
+                <span className="hidden sm:inline">New Experiment</span>
+                <span className="sm:hidden">New</span>
               </button>
             )}
 
             {activeTab === 'analytics' && (
-              <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 flex items-center gap-0.5">
+              <div className="hidden sm:flex liquid-glass-well border border-white/10 rounded-full p-0.5 items-center gap-0.5">
                 <Link
                   to={buildCompareUrl('experiments')}
                   className={`px-3 py-1 rounded-full font-label text-[12px] transition-all ${
@@ -229,6 +235,34 @@ export function HeaderBar({
           </div>
         </div>
       </header>
+
+      {/* Mobile Compare Mode Switcher */}
+      {activeTab === 'analytics' && (
+        <div className="sm:hidden border-b border-white/[0.08] bg-[#060A08]/75 backdrop-blur-xl px-3 py-2">
+          <div className="liquid-glass-well border border-white/10 rounded-full p-0.5 grid grid-cols-2 gap-0.5">
+            <Link
+              to={buildCompareUrl('experiments')}
+              className={`text-center px-2 py-1.5 rounded-full font-label text-[11.5px] transition-all ${
+                compareMode === 'experiments'
+                  ? 'liquid-pill-active font-bold'
+                  : 'text-dark-on-surface-variant'
+              }`}
+            >
+              Experiments
+            </Link>
+            <Link
+              to={buildCompareUrl('formations')}
+              className={`text-center px-2 py-1.5 rounded-full font-label text-[11.5px] transition-all ${
+                compareMode === 'formations'
+                  ? 'liquid-pill-active font-bold'
+                  : 'text-dark-on-surface-variant'
+              }`}
+            >
+              Formations
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Secondary Glass Context Strip for Formation Lab */}
       {activeTab === 'lab' && (
@@ -312,5 +346,50 @@ export function HeaderBar({
         </div>
       )}
     </div>
+
+      {/* Fixed iOS Liquid Glass Mobile Bottom Navigation Bar (< md) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 liquid-glass-chrome border-t border-white/12 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))]"
+      >
+        <div className="grid grid-cols-5 gap-1">
+          {(
+            [
+              { id: 'lab' as WorkspaceTab, label: 'Lab', icon: 'tune' },
+              { id: 'experiments' as WorkspaceTab, label: 'Matches', icon: 'science' },
+              { id: 'analytics' as WorkspaceTab, label: 'Compare', icon: 'compare_arrows' },
+              { id: 'intel' as WorkspaceTab, label: 'Intel', icon: 'radar' },
+              { id: 'memory' as WorkspaceTab, label: 'Memory', icon: 'hourglass_top' },
+            ]
+          ).map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <Link
+                key={item.id}
+                to={getTabTo(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl min-h-[48px] transition-all ${
+                  isActive
+                    ? 'bg-dark-primary/15 text-dark-primary'
+                    : 'text-dark-on-surface-variant active:bg-white/[0.06]'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span className={`font-label text-[10px] leading-none ${isActive ? 'font-bold' : ''}`}>
+                  {item.label}
+                </span>
+                {item.id === 'experiments' && experimentCount > 0 && (
+                  <span className="absolute top-1 right-[calc(50%-18px)] px-1 min-w-[14px] h-[14px] rounded-full bg-dark-primary text-dark-on-primary font-mono text-[9px] font-bold flex items-center justify-center leading-none">
+                    {experimentCount}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </>
   );
 }

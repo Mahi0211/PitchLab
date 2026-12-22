@@ -198,13 +198,14 @@ export function GoalZonesTab({
             </span>
             <input
               type="number"
+              inputMode="numeric"
               min={0}
               max={130}
               step={1}
               value={goalMinute}
               onChange={(e) => setGoalMinute(e.target.value)}
               placeholder="64"
-              className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-dark-on-surface"
+              className="bg-dark-surface-dim border border-dark-outline-variant rounded-lg sm:rounded px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 font-mono text-[15px] sm:text-body-sm text-dark-on-surface"
             />
           </label>
         </div>
@@ -241,7 +242,7 @@ export function GoalZonesTab({
         <button
           type="button"
           onClick={onAddGoalEvent}
-          className="self-start px-3 py-1.5 rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-sm hover:bg-dark-surface-bright"
+          className="w-full sm:w-auto sm:self-start px-4 sm:px-3 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-full sm:rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-[13px] sm:text-label-sm font-semibold hover:bg-dark-surface-bright"
         >
           + Add {goalDraftKind === 'scored' ? 'Scored' : 'Conceded'} Event in Zone {goalZoneId}
         </button>

@@ -1290,7 +1290,7 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#040705] text-dark-on-surface relative">
       <LiquidBackdrop />
-      <div className="relative z-10 flex-1 flex flex-col">
+      <div className="relative z-10 flex-1 flex flex-col pb-[calc(76px+env(safe-area-inset-bottom))] md:pb-0">
         <HeaderBar
           activeTab={activeTab}
           experimentCount={blocks.length}

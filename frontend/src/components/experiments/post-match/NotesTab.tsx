@@ -12,12 +12,12 @@ export function NotesTab({
           Tactical Match Observations (Qualitative Notes)
         </span>
         <textarea
-          rows={5}
+          rows={6}
           maxLength={2000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="How did the formation feel? Did Zone 7 pivot get bypassed on transitions? Did Inverted LB overload help build-up?"
-          className="bg-dark-surface-container-high border border-dark-outline-variant rounded p-3 font-body text-body-md text-dark-on-surface"
+          className="bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded p-3 font-body text-[16px] sm:text-body-md text-dark-on-surface"
         />
       </label>
 

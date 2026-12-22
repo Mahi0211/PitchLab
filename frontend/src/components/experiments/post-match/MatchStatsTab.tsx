@@ -159,7 +159,7 @@ export function MatchStatsTab({
             value={opponent}
             onChange={(e) => setOpponent(e.target.value)}
             placeholder="e.g. Div 2 Rank #412 / Real Madrid"
-            className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-2 font-body text-body-md text-dark-on-surface"
+            className="bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded px-3 py-2.5 sm:py-2 font-body text-[16px] sm:text-body-md text-dark-on-surface"
           />
         </label>
 
@@ -170,30 +170,32 @@ export function MatchStatsTab({
           <div className="flex items-center gap-1.5">
             <input
               type="number"
+              inputMode="numeric"
               min={0}
               max={30}
               value={goalsFor}
               onChange={(e) => onUpdateScoreline(e.target.value, goalsAgainst)}
               aria-label="Goals for"
-              className="w-14 text-center bg-dark-surface-container-high border border-dark-outline-variant rounded py-2 font-mono text-title-sm text-dark-primary"
+              className="w-16 sm:w-14 text-center bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded py-2.5 sm:py-2 font-mono text-[17px] sm:text-title-sm text-dark-primary font-bold"
             />
             <span className="font-mono text-dark-on-surface-variant">-</span>
             <input
               type="number"
+              inputMode="numeric"
               min={0}
               max={30}
               value={goalsAgainst}
               onChange={(e) => onUpdateScoreline(goalsFor, e.target.value)}
               aria-label="Goals against"
-              className="w-14 text-center bg-dark-surface-container-high border border-dark-outline-variant rounded py-2 font-mono text-title-sm text-dark-tertiary"
+              className="w-16 sm:w-14 text-center bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded py-2.5 sm:py-2 font-mono text-[17px] sm:text-title-sm text-dark-tertiary font-bold"
             />
-            <div className="flex rounded overflow-hidden border border-dark-outline-variant ml-auto">
+            <div className="flex rounded-lg sm:rounded overflow-hidden border border-dark-outline-variant ml-auto">
               {(['W', 'D', 'L'] as const).map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setResult(r)}
-                  className={`px-2.5 py-2 font-mono text-label-sm ${
+                  className={`px-3.5 sm:px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 font-mono text-[13px] sm:text-label-sm ${
                     result === r
                       ? 'bg-dark-primary text-dark-on-primary font-bold'
                       : 'bg-dark-surface-container text-dark-on-surface-variant'
@@ -218,7 +220,7 @@ export function MatchStatsTab({
             value={opponentFormation}
             onChange={(e) => setOpponentFormation(e.target.value)}
             placeholder="e.g. 4-2-1-3 or 3-5-2"
-            className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+            className="bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded px-3 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 font-body text-[16px] sm:text-body-sm text-dark-on-surface"
           />
         </label>
         <div className="flex flex-col gap-1">
@@ -241,14 +243,14 @@ export function MatchStatsTab({
               value={opponentApproach}
               onChange={(e) => setOpponentApproach(e.target.value)}
               placeholder="Custom approach note"
-              className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+              className="bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded px-3 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 font-body text-[16px] sm:text-body-sm text-dark-on-surface"
             />
           ) : (
             <select
               value={opponentApproach}
               onChange={(e) => setOpponentApproach(e.target.value)}
               aria-label="Opponent Playstyle / Approach"
-              className="bg-dark-surface-container-high border border-dark-outline-variant rounded px-3 py-1.5 font-body text-body-sm text-dark-on-surface"
+              className="bg-dark-surface-container-high border border-dark-outline-variant rounded-lg sm:rounded px-3 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 font-body text-[16px] sm:text-body-sm text-dark-on-surface"
             >
               <option value="">Not specified</option>
               {TEAM_PLAYSTYLES.map((style) => (
@@ -272,19 +274,20 @@ export function MatchStatsTab({
             </span>
           )}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-gutter-sm">
           {statFields.map(([label, value, setter, placeholder, step, max]) => (
             <label key={label} className="flex flex-col gap-1">
               <span className="font-label text-[11px] text-dark-on-surface-variant">{label}</span>
               <input
                 type="number"
+                inputMode={step === '1' ? 'numeric' : 'decimal'}
                 step={step}
                 min={0}
                 max={max}
                 value={value}
                 onChange={(e) => setter(e.target.value)}
                 placeholder={placeholder}
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded px-2.5 py-1.5 font-mono text-body-sm text-dark-on-surface"
+                className="bg-dark-surface-dim border border-dark-outline-variant rounded-lg sm:rounded px-3 sm:px-2.5 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 font-mono text-[16px] sm:text-body-sm text-dark-on-surface"
               />
             </label>
           ))}

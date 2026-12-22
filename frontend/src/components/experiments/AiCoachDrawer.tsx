@@ -705,7 +705,7 @@ export function AiCoachDrawer({ block, onNotify }: AiCoachDrawerProps) {
     <>
       {/* Fixed Bottom-Right Floating AI Coach Button */}
       {!isOpen && (
-        <div className="fixed bottom-5 right-5 z-40 group flex items-center gap-2.5">
+        <div className="fixed bottom-[calc(78px+env(safe-area-inset-bottom))] md:bottom-5 right-3.5 md:right-5 z-40 group flex items-center gap-2.5">
           {/* Hover / Focus Tooltip */}
           <div
             role="tooltip"

@@ -322,11 +322,11 @@ export function ExperimentsView({
     detail?.matches.find((m) => m.id === drawerMatchId) ?? detail?.matches[0] ?? null;
 
   return (
-    <main className="flex-1 w-full px-page-margin py-gutter-md grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-5 items-start max-w-[1600px] mx-auto">
-      {/* Left Experiment Selector Panel */}
-      <aside className="flex flex-col gap-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="font-headline text-[15px] font-bold text-white">
+    <main className="flex-1 w-full px-3 sm:px-page-margin py-3 sm:py-gutter-md grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)] gap-3.5 sm:gap-5 items-start max-w-[1600px] mx-auto">
+      {/* Experiment Selector Panel (horizontal snap-scroll strip on mobile for instant above-the-fold stats) */}
+      <aside className="flex flex-col gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center justify-between px-0.5 sm:px-1">
+          <h2 className="font-headline text-[14px] sm:text-[15px] font-bold text-white">
             10-Match Experiments
           </h2>
           <span className="font-mono text-[11px] text-dark-on-surface-variant">
@@ -334,7 +334,7 @@ export function ExperimentsView({
           </span>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-row lg:flex-col gap-2 sm:gap-2.5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory no-scrollbar pb-0.5 -mx-1 px-1 lg:mx-0 lg:px-0">
           {blocks.map((block) => {
             const isSelected = block.id === selectedBlockId;
             const blockDone = block.status === 'completed';
@@ -345,7 +345,7 @@ export function ExperimentsView({
                 key={block.id}
                 type="button"
                 onClick={() => navigate(buildExperimentsUrl(block.id, subTab))}
-                className={`text-left rounded-lg p-3.5 border transition-all duration-150 flex flex-col gap-1.5 ${isSelected
+                className={`snap-start shrink-0 w-[210px] sm:w-[230px] lg:w-full text-left rounded-lg p-3 sm:p-3.5 border transition-all duration-150 flex flex-col gap-1.5 ${isSelected
                     ? 'liquid-glass-emerald'
                     : 'liquid-glass hover:border-white/20'
                   }`}
@@ -432,14 +432,14 @@ export function ExperimentsView({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                 {!isCompleted && (
                   <button
                     type="button"
                     onClick={openNewMatchModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full liquid-pill-active font-label text-[12px] font-bold hover:brightness-105"
+                    className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 rounded-full liquid-pill-active font-label text-[13px] sm:text-[12px] font-bold hover:brightness-105"
                   >
-                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[16px] sm:text-[15px]" aria-hidden="true">
                       add_circle
                     </span>
                     <span>Log Match {detail.summary.matchesPlayed + 1}</span>
@@ -450,36 +450,39 @@ export function ExperimentsView({
                   type="button"
                   onClick={() => setShareOpen(true)}
                   title="Share PNG tactical card, PDF print view, or JSON backup"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
+                  aria-label="Share card"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[42px] sm:min-h-0 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
                 >
                   <span
-                    className="material-symbols-outlined text-[15px] text-dark-primary"
+                    className="material-symbols-outlined text-[16px] sm:text-[15px] text-dark-primary"
                     aria-hidden="true"
                   >
                     ios_share
                   </span>
-                  <span>Share Card</span>
+                  <span className="hidden sm:inline">Share Card</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => openMatchDrawer(drawerMatchId)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
+                  aria-label="Open match drawer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[42px] sm:min-h-0 rounded-full liquid-glass-well border border-white/10 hover:border-dark-primary/60 text-white font-label text-[12px] font-medium transition-colors"
                 >
                   <span
-                    className="material-symbols-outlined text-[15px] text-dark-primary"
+                    className="material-symbols-outlined text-[16px] sm:text-[15px] text-dark-primary"
                     aria-hidden="true"
                   >
                     view_sidebar
                   </span>
-                  <span>Match Drawer</span>
+                  <span className="hidden sm:inline">Match Drawer</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleDeleteExperiment}
                   title="Delete experiment"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full liquid-glass-well border border-white/10 text-dark-on-surface-variant hover:text-[#F27988] hover:border-[#6E2634] transition-colors"
+                  aria-label="Delete experiment"
+                  className="inline-flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-full liquid-glass-well border border-white/10 text-dark-on-surface-variant hover:text-[#F27988] hover:border-[#6E2634] transition-colors"
                 >
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     delete
@@ -567,7 +570,7 @@ export function ExperimentsView({
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+              <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 sm:gap-2">
                 {Array.from({ length: detail.targetMatches }, (_, idx) => {
                   const matchNum = idx + 1;
                   const match = detail.matches[idx];
@@ -627,10 +630,10 @@ export function ExperimentsView({
               </div>
             </div>
 
-            {/* Minimal Underline Sub-Tabs */}
+            {/* Minimal Underline Sub-Tabs (horizontal swipe on mobile) */}
             <nav
               aria-label="Experiment workbench sections"
-              className="flex flex-wrap items-center gap-6 border-b border-dark-outline-variant"
+              className="flex flex-nowrap items-center gap-5 sm:gap-6 border-b border-dark-outline-variant overflow-x-auto no-scrollbar -mx-1 px-1"
             >
               {(
                 [
@@ -653,7 +656,7 @@ export function ExperimentsView({
                     key={tabItem.id}
                     type="button"
                     onClick={() => setSubTab(tabItem.id)}
-                    className={`pb-2.5 font-headline text-[13px] font-semibold border-b-2 transition-colors ${active
+                    className={`pb-2.5 shrink-0 whitespace-nowrap font-headline text-[13px] font-semibold border-b-2 transition-colors ${active
                         ? 'border-dark-primary text-white'
                         : 'border-transparent text-dark-on-surface-variant hover:text-white'
                       }`}

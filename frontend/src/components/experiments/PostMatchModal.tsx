@@ -490,7 +490,7 @@ export function PostMatchModal({
   return (
     <div
       className={`${closing ? 'backdrop-exit pointer-events-none' : 'backdrop-enter'
-        } fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-page-margin`}
+        } fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-page-margin`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="log-match-modal-title"
@@ -502,10 +502,14 @@ export function PostMatchModal({
         ref={dialogRef}
         tabIndex={-1}
         onSubmit={handleSubmit}
-        className={`${closing ? 'modal-exit' : 'modal-enter'
-          } liquid-glass border rounded-lg w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden focus:outline-none`}
+        className={`${closing ? 'mobile-sheet-exit' : 'mobile-sheet-enter'
+          } liquid-glass border-t sm:border border-white/15 rounded-t-2xl sm:rounded-lg w-full max-w-4xl h-[94dvh] sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden focus:outline-none`}
       >
-        <header className="px-gutter-xl py-gutter-md border-b border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm shrink-0">
+        {/* Subtle mobile grab handle */}
+        <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0" aria-hidden="true">
+          <span className="w-10 h-1 rounded-full bg-white/25" />
+        </div>
+        <header className="px-4 sm:px-gutter-xl py-2.5 sm:py-gutter-md border-b border-dark-outline-variant flex items-center justify-between gap-2 sm:gap-gutter-sm shrink-0">
           <div className="flex flex-col">
             <div className="flex items-center gap-gutter-sm">
               <h2
@@ -538,17 +542,17 @@ export function PostMatchModal({
           </button>
         </header>
 
-        {/* Sub-Tabs */}
-        <div className="px-gutter-xl py-gutter-sm bg-dark-surface-dim border-b border-dark-outline-variant flex flex-wrap gap-1.5 shrink-0">
+        {/* Sub-Tabs (horizontal swipe pill bar on mobile) */}
+        <div className="px-3 sm:px-gutter-xl py-2 sm:py-gutter-sm bg-dark-surface-dim border-b border-dark-outline-variant flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 shrink-0">
           {(
             [
-              { id: 'stats', label: '1. Match & eFootball Stats' },
-              { id: 'players', label: '2. Player Ratings' },
+              { id: 'stats', label: '1. Match & Stats' },
+              { id: 'players', label: '2. Players' },
               {
                 id: 'goals',
-                label: `3. Goal Zones (${scoredGoals.length + concededGoals.length})`,
+                label: `3. Goals (${scoredGoals.length + concededGoals.length})`,
               },
-              { id: 'notes', label: '4. Observations' },
+              { id: 'notes', label: '4. Notes' },
             ] as const
           ).map((item) => {
             const active = tab === item.id;
@@ -557,7 +561,7 @@ export function PostMatchModal({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3 py-1.5 rounded-full font-label text-label-sm transition-colors ${active
+                className={`shrink-0 whitespace-nowrap px-3.5 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 rounded-full font-label text-[12px] sm:text-label-sm transition-colors ${active
                     ? 'bg-dark-primary text-dark-on-primary font-semibold'
                     : 'bg-dark-surface-container text-dark-on-surface-variant hover:text-dark-on-surface'
                   }`}
@@ -569,7 +573,7 @@ export function PostMatchModal({
         </div>
 
         {/* Scrollable Tab Body */}
-        <div className="p-gutter-xl overflow-y-auto skills-scrollbar flex-1">
+        <div className="p-4 sm:p-gutter-xl overflow-y-auto skills-scrollbar flex-1 min-h-0">
           <div key={tab} className="panel-fade-enter flex flex-col gap-gutter-md">
             {tab === 'stats' && (
               <MatchStatsTab
@@ -675,23 +679,23 @@ export function PostMatchModal({
           </div>
         )}
 
-        <footer className="px-gutter-xl py-gutter-md border-t border-dark-outline-variant flex items-center justify-between gap-gutter-sm shrink-0">
-          <span className="font-mono text-[11px] text-dark-on-surface-variant">
+        <footer className="px-4 sm:px-gutter-xl py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:py-gutter-md border-t border-dark-outline-variant bg-[#060B08]/85 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-gutter-sm shrink-0">
+          <span className="hidden sm:inline font-mono text-[11px] text-dark-on-surface-variant">
             Match {activeMatchNum}/{block.targetMatches} · Only opponent &amp; scoreline are required
           </span>
-          <div className="flex items-center gap-gutter-sm">
+          <div className="grid grid-cols-[auto_1fr] sm:flex items-center gap-2 sm:gap-gutter-sm w-full sm:w-auto">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="px-gutter-lg py-gutter-xs rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-label-lg"
+              className="px-4 sm:px-gutter-lg py-2.5 sm:py-gutter-xs min-h-[44px] sm:min-h-0 rounded-full sm:rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-[13px] sm:text-label-lg"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-gutter-lg py-gutter-xs rounded bg-dark-primary text-dark-on-primary font-label text-label-lg font-semibold disabled:opacity-60"
+              className="px-4 sm:px-gutter-lg py-2.5 sm:py-gutter-xs min-h-[44px] sm:min-h-0 rounded-full sm:rounded liquid-pill-active sm:bg-dark-primary sm:text-dark-on-primary font-label text-[13.5px] sm:text-label-lg font-bold disabled:opacity-60"
             >
               {submitting
                 ? 'Saving Match...'
