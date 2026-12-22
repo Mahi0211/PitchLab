@@ -760,7 +760,11 @@ export function ExperimentsView({
                     return (
                       <article
                         key={m.id}
-                        className="liquid-glass rounded-lg px-4 py-3.5 flex flex-col gap-3"
+                        onClick={() => {
+                          if (window.getSelection()?.toString()) return;
+                          toggleMatchExpand(m.id);
+                        }}
+                        className="liquid-glass rounded-lg px-4 py-3.5 flex flex-col gap-3 cursor-pointer hover:brightness-[1.04] transition-all"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2.5">
@@ -790,14 +794,21 @@ export function ExperimentsView({
                             </span>
                             <button
                               type="button"
-                              onClick={() => openEditMatchModal(m, 'stats')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditMatchModal(m, 'stats');
+                              }}
                               className="text-dark-on-surface-variant hover:text-white transition-colors"
                             >
                               Edit
                             </button>
                             <button
                               type="button"
-                              onClick={() => toggleMatchExpand(m.id)}
+                              aria-expanded={isExpanded}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleMatchExpand(m.id);
+                              }}
                               className="text-white hover:text-dark-primary font-semibold transition-colors"
                             >
                               {isExpanded ? 'Collapse' : 'Expand'}
@@ -848,7 +859,10 @@ export function ExperimentsView({
                                 <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                                   <button
                                     type="button"
-                                    onClick={() => openMatchDrawer(m.id)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openMatchDrawer(m.id);
+                                    }}
                                     className="px-2 py-0.5 rounded bg-[#0A0E0C] border border-dark-outline-variant hover:border-dark-primary/50 text-dark-on-surface-variant hover:text-white transition-colors"
                                   >
                                     {m.playerRatings.length} players logged
