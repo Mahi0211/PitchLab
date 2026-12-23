@@ -115,6 +115,12 @@ export const goalEventSchema = z.object({
     .max(130)
     .transform((v) => Math.round(v))
     .optional(),
+  stoppageMinute: z
+    .number()
+    .min(1)
+    .max(20)
+    .transform((v) => Math.round(v))
+    .optional(),
   zoneId: z.number().int().min(1).max(20),
   originZoneId: z.number().int().min(1).max(20).optional(),
   involvedZoneIds: z.array(z.number().int().min(1).max(20)).max(8).optional(),

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { PITCH_ZONES } from '../../../data/zones';
 import type {
   BuildUpPattern,
@@ -6,7 +7,14 @@ import type {
   MatchBlockDetail,
 } from '../../../types/formation';
 import { ZoneMiniPicker } from '../ZoneMiniPicker';
-import { BUILD_UP_PATTERNS, CONCEDE_CAUSES } from './postMatchHelpers';
+import {
+  BUILD_UP_PATTERNS,
+  CONCEDE_CAUSES,
+  formatGoalMinute,
+  getGoalHalfBadge,
+  getGoalHalfLabel,
+  parseGoalMinuteInput,
+} from './postMatchHelpers';
 
 interface GoalZonesTabProps {
   block: MatchBlockDetail;
@@ -65,6 +73,30 @@ export function GoalZonesTab({
   onRemoveScored,
   onRemoveConceded,
 }: GoalZonesTabProps) {
+  const minuteInputRef = useRef<HTMLInputElement>(null);
+  const parsedMinute = parseGoalMinuteInput(goalMinute);
+  const minuteHasText = goalMinute.trim().length > 0;
+  const minuteInvalid = minuteHasText && parsedMinute === null;
+  const minuteBadge = parsedMinute
+    ? getGoalHalfBadge(parsedMinute.minute, parsedMinute.stoppageMinute)
+    : '';
+  const minuteLabel = parsedMinute
+    ? getGoalHalfLabel(parsedMinute.minute, parsedMinute.stoppageMinute)
+    : '';
+
+  const applyStoppagePrefix = (base: '45+' | '90+') => {
+    const trimmed = goalMinute.trim().replace(/'/g, '');
+    if (/^\d{1,2}$/.test(trimmed) && Number(trimmed) <= 20) {
+      setGoalMinute(`${base}${trimmed}`);
+    } else if (/^(45|90|105|120)\+(\d{0,2})$/.test(trimmed)) {
+      const added = trimmed.split('+')[1] ?? '';
+      setGoalMinute(`${base}${added}`);
+    } else {
+      setGoalMinute(base);
+    }
+    minuteInputRef.current?.focus();
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-gutter-lg">
       <div className="flex flex-col gap-gutter-sm">
@@ -156,7 +188,7 @@ export function GoalZonesTab({
           )}
         </div>
 
-        <div className="grid grid-cols-3 gap-gutter-sm">
+        <div className="grid grid-cols-3 gap-gutter-sm items-start">
           <label className="flex flex-col gap-1">
             <span className="font-label text-[11px] text-dark-on-surface-variant uppercase">
               {goalDraftKind === 'scored' ? 'Scorer Slot' : 'Exposed Role'}
@@ -192,22 +224,62 @@ export function GoalZonesTab({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
-            <span className="font-label text-[11px] text-dark-on-surface-variant uppercase">
-              Minute
-            </span>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-1">
+              <label
+                htmlFor="goal-minute-input"
+                className="font-label text-[11px] text-dark-on-surface-variant uppercase"
+              >
+                Minute
+              </label>
+              {minuteBadge && (
+                <span
+                  title={minuteLabel}
+                  className={`font-mono text-[9.5px] font-semibold px-1.5 py-px rounded ${
+                    minuteBadge.includes('+')
+                      ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                      : 'bg-white/[0.06] text-dark-primary'
+                  }`}
+                >
+                  {minuteBadge}
+                </span>
+              )}
+            </div>
             <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={130}
-              step={1}
+              id="goal-minute-input"
+              ref={minuteInputRef}
+              type="text"
+              autoComplete="off"
+              maxLength={7}
               value={goalMinute}
               onChange={(e) => setGoalMinute(e.target.value)}
-              placeholder="64"
-              className="bg-dark-surface-dim border border-dark-outline-variant rounded-lg sm:rounded px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 font-mono text-[15px] sm:text-body-sm text-dark-on-surface"
+              placeholder="64 or 45+2"
+              aria-invalid={minuteInvalid}
+              className={`bg-dark-surface-dim border rounded-lg sm:rounded px-2.5 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 font-mono text-[15px] sm:text-body-sm text-dark-on-surface ${
+                minuteInvalid ? 'border-amber-400/70' : 'border-dark-outline-variant'
+              }`}
             />
-          </label>
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1">
+                {(['45+', '90+'] as const).map((prefix) => (
+                  <button
+                    key={prefix}
+                    type="button"
+                    onClick={() => applyStoppagePrefix(prefix)}
+                    title={`Insert ${prefix} stoppage time`}
+                    className="px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/10 hover:border-dark-primary/50 hover:text-dark-primary font-mono text-[10px] text-dark-on-surface-variant transition-colors"
+                  >
+                    {prefix}
+                  </button>
+                ))}
+              </div>
+              {minuteInvalid && (
+                <span className="font-mono text-[9.5px] text-amber-300 truncate">
+                  e.g. 45+2
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
@@ -241,8 +313,9 @@ export function GoalZonesTab({
 
         <button
           type="button"
+          disabled={minuteInvalid}
           onClick={onAddGoalEvent}
-          className="w-full sm:w-auto sm:self-start px-4 sm:px-3 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-full sm:rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-[13px] sm:text-label-sm font-semibold hover:bg-dark-surface-bright"
+          className="w-full sm:w-auto sm:self-start px-4 sm:px-3 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-full sm:rounded bg-dark-surface-container-high border border-dark-outline-variant text-dark-on-surface font-label text-[13px] sm:text-label-sm font-semibold hover:bg-dark-surface-bright disabled:opacity-50"
         >
           + Add {goalDraftKind === 'scored' ? 'Scored' : 'Conceded'} Event in Zone {goalZoneId}
         </button>
@@ -260,8 +333,15 @@ export function GoalZonesTab({
                   key={idx}
                   className="flex items-center justify-between gap-2 text-[11px] font-mono bg-dark-surface-container px-2 py-1 rounded"
                 >
-                  <span className="truncate">
-                    {g.minute ? `${g.minute}' ` : ''}Z{g.zoneId} · {g.method}
+                  <span
+                    className="truncate"
+                    title={getGoalHalfLabel(g.minute, g.stoppageMinute) || undefined}
+                  >
+                    {g.minute !== undefined
+                      ? `${formatGoalMinute(g.minute, g.stoppageMinute)} `
+                      : ''}
+                    {g.stoppageMinute ? `[${getGoalHalfBadge(g.minute, g.stoppageMinute)}] ` : ''}
+                    Z{g.zoneId} · {g.method}
                   </span>
                   <button
                     type="button"
@@ -287,8 +367,15 @@ export function GoalZonesTab({
                   key={idx}
                   className="flex items-center justify-between gap-2 text-[11px] font-mono bg-dark-surface-container px-2 py-1 rounded"
                 >
-                  <span className="truncate">
-                    {g.minute ? `${g.minute}' ` : ''}Z{g.zoneId} · {g.method}
+                  <span
+                    className="truncate"
+                    title={getGoalHalfLabel(g.minute, g.stoppageMinute) || undefined}
+                  >
+                    {g.minute !== undefined
+                      ? `${formatGoalMinute(g.minute, g.stoppageMinute)} `
+                      : ''}
+                    {g.stoppageMinute ? `[${getGoalHalfBadge(g.minute, g.stoppageMinute)}] ` : ''}
+                    Z{g.zoneId} · {g.method}
                   </span>
                   <button
                     type="button"

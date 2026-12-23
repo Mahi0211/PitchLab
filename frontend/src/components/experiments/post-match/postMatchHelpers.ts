@@ -81,3 +81,65 @@ export function clampFloat(raw: string, min: number, max: number): number | unde
 export function optStr(val?: number): string {
   return typeof val === 'number' ? String(val) : '';
 }
+
+export interface ParsedGoalMinute {
+  minute: number;
+  stoppageMinute?: number;
+}
+
+export function parseGoalMinuteInput(raw: string): ParsedGoalMinute | null {
+  const cleaned = raw.trim().replace(/'/g, '').replace(/\s+/g, '');
+  if (!cleaned) return null;
+
+  const stoppageMatch = /^(\d{1,3})\+(\d{1,2})$/.exec(cleaned);
+  if (stoppageMatch) {
+    const base = Number(stoppageMatch[1]);
+    const added = Number(stoppageMatch[2]);
+    if (
+      !Number.isFinite(base) ||
+      !Number.isFinite(added) ||
+      base < 0 ||
+      base > 120 ||
+      added < 0 ||
+      added > 20
+    ) {
+      return null;
+    }
+    return added > 0 ? { minute: base, stoppageMinute: added } : { minute: base };
+  }
+
+  const plainMatch = /^(\d{1,3})$/.exec(cleaned);
+  if (plainMatch) {
+    const base = Number(plainMatch[1]);
+    if (!Number.isFinite(base) || base < 0 || base > 130) return null;
+    return { minute: base };
+  }
+
+  return null;
+}
+
+export function formatGoalMinute(minute?: number, stoppageMinute?: number): string {
+  if (typeof minute !== 'number' || !Number.isFinite(minute)) return '';
+  if (typeof stoppageMinute === 'number' && Number.isFinite(stoppageMinute) && stoppageMinute > 0) {
+    return `${minute}+${stoppageMinute}'`;
+  }
+  return `${minute}'`;
+}
+
+export function getGoalHalfBadge(minute?: number, stoppageMinute?: number): string {
+  if (typeof minute !== 'number' || !Number.isFinite(minute)) return '';
+  const hasStoppage = typeof stoppageMinute === 'number' && stoppageMinute > 0;
+  if (minute <= 45) return hasStoppage ? '1H+' : '1H';
+  if (minute <= 90) return hasStoppage ? '2H+' : '2H';
+  if (minute <= 105) return hasStoppage ? 'ET1+' : 'ET1';
+  return hasStoppage ? 'ET2+' : 'ET2';
+}
+
+export function getGoalHalfLabel(minute?: number, stoppageMinute?: number): string {
+  if (typeof minute !== 'number' || !Number.isFinite(minute)) return '';
+  const hasStoppage = typeof stoppageMinute === 'number' && stoppageMinute > 0;
+  if (minute <= 45) return hasStoppage ? '1st Half Stoppage' : '1st Half';
+  if (minute <= 90) return hasStoppage ? '2nd Half Stoppage' : '2nd Half';
+  if (minute <= 105) return hasStoppage ? 'ET 1st Half Stoppage' : 'Extra Time 1';
+  return hasStoppage ? 'ET 2nd Half Stoppage' : 'Extra Time 2';
+}

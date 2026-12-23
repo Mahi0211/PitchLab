@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { usePresence } from '../../hooks/usePresence';
 import type { MatchLogRecord } from '../../types/formation';
+import { formatGoalMinute, getGoalHalfBadge } from './post-match/postMatchHelpers';
 
 interface MatchInspectorDrawerProps {
   isOpen: boolean;
@@ -251,7 +252,14 @@ export function MatchInspectorDrawer({
                         className="rounded-lg bg-[#0D2117] border border-dark-primary/30 px-3 py-2 flex items-center justify-between text-[12px]"
                       >
                         <span className="font-mono font-bold text-dark-primary">
-                          Scored · Z{g.zoneId}
+                          Scored
+                          {g.minute !== undefined
+                            ? ` · ${formatGoalMinute(g.minute, g.stoppageMinute)}`
+                            : ''}
+                          {g.stoppageMinute
+                            ? ` (${getGoalHalfBadge(g.minute, g.stoppageMinute)})`
+                            : ''}
+                          {` · Z${g.zoneId}`}
                         </span>
                         <span className="font-body text-dark-on-surface">
                           {g.buildUpPattern ?? 'Build-up not specified'}
@@ -264,7 +272,14 @@ export function MatchInspectorDrawer({
                         className="rounded-lg bg-[#231015] border border-[#78313D] px-3 py-2 flex items-center justify-between text-[12px]"
                       >
                         <span className="font-mono font-bold text-[#F27988]">
-                          Conceded · Z{g.zoneId}
+                          Conceded
+                          {g.minute !== undefined
+                            ? ` · ${formatGoalMinute(g.minute, g.stoppageMinute)}`
+                            : ''}
+                          {g.stoppageMinute
+                            ? ` (${getGoalHalfBadge(g.minute, g.stoppageMinute)})`
+                            : ''}
+                          {` · Z${g.zoneId}`}
                         </span>
                         <span className="font-body text-dark-on-surface">
                           {g.concedeCause ?? 'Cause not specified'}

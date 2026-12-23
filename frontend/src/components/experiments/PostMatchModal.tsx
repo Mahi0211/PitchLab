@@ -27,6 +27,7 @@ import {
   optInt,
   optNum,
   optStr,
+  parseGoalMinuteInput,
   type PostMatchModalTab,
 } from './post-match/postMatchHelpers';
 
@@ -381,6 +382,12 @@ export function PostMatchModal({
   const activeMatchNum = initialMatch ? initialMatch.matchNumber : block.summary.matchesPlayed + 1;
 
   const handleAddGoalEvent = () => {
+    const hasMinuteText = goalMinute.trim().length > 0;
+    const parsedMinute = hasMinuteText ? parseGoalMinuteInput(goalMinute) : null;
+    if (hasMinuteText && !parsedMinute) {
+      return;
+    }
+
     const selectedLabel =
       goalDraftKind === 'scored'
         ? BUILD_UP_PATTERNS.find((p) => p.value === goalBuildUp)?.label
@@ -396,7 +403,10 @@ export function PostMatchModal({
       zoneId: goalZoneId,
       originZoneId: goalOriginZoneId,
       method: cleanMethod.slice(0, 120),
-      minute: optInt(goalMinute, 0, 130),
+      minute: parsedMinute?.minute,
+      ...(parsedMinute?.stoppageMinute !== undefined
+        ? { stoppageMinute: parsedMinute.stoppageMinute }
+        : {}),
       notes: goalNotes.trim().slice(0, 500) || undefined,
       ...(goalDraftKind === 'scored'
         ? {

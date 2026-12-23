@@ -1184,6 +1184,17 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       return `${who}${subTag}${switchChain}:${r.rating}${perfTag}${contribs ? `(${contribs})` : ''}${obsNote}`;
     });
 
+    const formatGoalTimeTag = (minute?: number, stoppageMinute?: number): string => {
+      if (minute === undefined) return '';
+      if (stoppageMinute !== undefined && stoppageMinute > 0) {
+        const period =
+          minute <= 45 ? '1H+' : minute <= 90 ? '2H+' : minute <= 105 ? 'ET1+' : 'ET2+';
+        return `${minute}+${stoppageMinute}'(${period}) `;
+      }
+      const period = minute <= 45 ? '1H' : minute <= 90 ? '2H' : minute <= 105 ? 'ET1' : 'ET2';
+      return `${minute}'(${period}) `;
+    };
+
     const scoredLines = (m.scoredGoals ?? []).map((g) => {
       const pathStr = g.originZoneId ? `Z${g.originZoneId}->Z${g.zoneId}` : `Z${g.zoneId}`;
       const pat = g.buildUpPattern || 'unknown';
@@ -1195,7 +1206,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       ]
         .filter(Boolean)
         .join(',');
-      return `${g.minute !== undefined ? `${g.minute}' ` : ''}${pathStr}[pat=${pat}${actors ? `,${actors}` : ''}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
+      return `${formatGoalTimeTag(g.minute, g.stoppageMinute)}${pathStr}[pat=${pat}${actors ? `,${actors}` : ''}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
     });
 
     const concededLines = (m.concededGoals ?? []).map((g) => {
@@ -1210,7 +1221,7 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
         g.involvedPlayerCodes && g.involvedPlayerCodes.length > 0
           ? `,exposed=${g.involvedPlayerCodes.join('/')}`
           : '';
-      return `${g.minute !== undefined ? `${g.minute}' ` : ''}${pathStr}[cause=${cause}${inv}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
+      return `${formatGoalTimeTag(g.minute, g.stoppageMinute)}${pathStr}[cause=${cause}${inv}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
     });
 
     const segments = [

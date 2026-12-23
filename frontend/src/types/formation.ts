@@ -334,6 +334,7 @@ export interface ExtractedScreenshotEntry {
 
 export interface GoalEvent {
   minute?: number;
+  stoppageMinute?: number;
   zoneId: number;
   originZoneId?: number;
   involvedZoneIds?: number[];
