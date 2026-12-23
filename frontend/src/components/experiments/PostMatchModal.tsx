@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { autofillMatchFromScreenshot } from '../../api/analyticsApi';
 import { TEAM_PLAYSTYLES } from '../../data/tacticsCatalog';
 import { useDialogA11y } from '../../hooks/useDialogA11y';
@@ -51,10 +51,12 @@ export function PostMatchModal({
   onClose,
   onSubmitMatch,
 }: PostMatchModalProps) {
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTabState] = useState<PostMatchModalTab>('stats');
   const dialogRef = useRef<HTMLFormElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const initializedSessionKeyRef = useRef<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const { mounted, closing } = usePresence(isOpen, 180);
@@ -82,7 +84,10 @@ export function PostMatchModal({
   const setTab = (nextTab: PostMatchModalTab) => {
     setTabState(nextTab);
     if (isOpen) {
-      setSearchParams(cloneSearchParams(searchParams, { matchTab: nextTab }));
+      setSearchParams(cloneSearchParams(searchParams, { matchTab: nextTab }), {
+        replace: true,
+        state: location.state,
+      });
     }
   };
 
@@ -138,9 +143,19 @@ export function PostMatchModal({
   // Tab 4: Observations
   const [notes, setNotes] = useState('');
 
+  const sessionKey = `${block.id}:${initialMatch?.id ?? '__new__'}`;
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      initializedSessionKeyRef.current = null;
+      return;
+    }
+    if (initializedSessionKeyRef.current === sessionKey) {
+      return;
+    }
+    initializedSessionKeyRef.current = sessionKey;
     setTabState(initialTab);
+    setAutofillStatus(null);
     if (initialMatch) {
       const savedApproach = initialMatch.opponentApproach ?? '';
       const isKnownPlaystyle =
@@ -263,12 +278,19 @@ export function PostMatchModal({
       setConcededGoals([]);
       setNotes('');
     }
+    setGoalDraftKind('scored');
+    setGoalZoneId(14);
+    setGoalOriginZoneId(13);
+    setGoalBuildUp('unknown');
+    setGoalConcedeCause('unknown');
+    setGoalMinute('');
+    setGoalMethod('');
     setGoalScorerCode(
       block.players.find((p) => p.cat === 'FW')?.code ?? block.players[9]?.code ?? 'CF'
     );
     setGoalAssistCode('');
     setGoalNotes('');
-  }, [block, initialMatch, initialTab, isOpen]);
+  }, [block, initialMatch, initialTab, isOpen, sessionKey]);
 
   const updateScoreline = (nextGfRaw: string, nextGaRaw: string) => {
     setGoalsFor(nextGfRaw);
