@@ -309,6 +309,50 @@ export function ExperimentLeadersStrip({
       >
         {data.cards.map((card) => {
           const style = TONE_STYLES[card.tone];
+          if (card.locked) {
+            return (
+              <button
+                key={card.id}
+                type="button"
+                title={card.tooltip}
+                onClick={() => openCategory(card.id)}
+                className="group liquid-glass-well border border-dashed border-white/15 rounded-lg px-3.5 py-2.5 flex items-center gap-3 min-w-0 w-full text-left opacity-80 hover:opacity-100 hover:border-white/25 transition-all cursor-pointer"
+              >
+                <div
+                  className={`w-12 h-12 rounded-md border border-dashed bg-white/[0.02] shrink-0 flex items-center justify-center ${style.avatarBorderClass}`}
+                >
+                  <span
+                    className={`material-symbols-outlined text-[20px] opacity-80 ${style.labelClass}`}
+                    aria-hidden="true"
+                  >
+                    lock
+                  </span>
+                </div>
+
+                <div className="flex flex-col min-w-0 flex-1 gap-0.5">
+                  <span
+                    className={`font-mono text-[10px] font-bold tracking-wider uppercase truncate opacity-85 ${style.labelClass}`}
+                  >
+                    {card.label}
+                  </span>
+                  <span className="font-headline text-[13px] font-semibold text-slate-200 leading-tight truncate">
+                    {card.playerName}
+                  </span>
+                  <span className="font-mono text-[11px] text-dark-on-surface-variant tabular-nums truncate">
+                    {card.statText}
+                  </span>
+                </div>
+
+                <span
+                  className="material-symbols-outlined text-[16px] text-dark-on-surface-variant/50 group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                >
+                  chevron_right
+                </span>
+              </button>
+            );
+          }
+
           return (
             <button
               key={card.id}

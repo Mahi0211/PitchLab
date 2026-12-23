@@ -181,4 +181,27 @@ describe('experimentLeaders', () => {
     const board = computeExperimentLeaderboards(makeBlock(matches));
     expect(board.cards.map((c) => c.id)).toEqual(['highest-rated']);
   });
+
+  it('shows locked placeholder cards when ratings exist below the 5M & 320 min threshold', () => {
+    const matches = [1, 2].map((num) =>
+      makeMatch(num, [
+        { slotId: 10, playerId: 'p1', playerName: 'Aguero', code: 'CF', rating: 7.4, goals: 1 },
+        { slotId: 3, playerId: 'p2', playerName: 'Gavi', code: 'CMF', rating: 6.2, assists: 1 },
+      ])
+    );
+    const board = computeExperimentLeaderboards(makeBlock(matches));
+    const highCard = board.cards.find((c) => c.id === 'highest-rated');
+    const lowCard = board.cards.find((c) => c.id === 'lowest-rated');
+
+    expect(board.cards.map((c) => c.id)).toEqual([
+      'top-scorer',
+      'top-assists',
+      'highest-rated',
+      'lowest-rated',
+    ]);
+    expect(highCard?.locked).toBe(true);
+    expect(highCard?.playerName).toBe("Unlocks at 5M & 320'");
+    expect(highCard?.statText).toBe("Best so far: 2/5M · 180/320'");
+    expect(lowCard?.locked).toBe(true);
+  });
 });

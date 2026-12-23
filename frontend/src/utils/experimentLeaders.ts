@@ -35,6 +35,7 @@ export interface LeaderCard {
   tiedCount: number;
   tooltip: string;
   tone: LeaderTone;
+  locked?: boolean;
 }
 
 export interface ComputedLeaderboards {
@@ -384,6 +385,46 @@ export function computeExperimentLeaderboards(
           });
         }
       }
+    }
+  } else if (unqualifiedHighest.length > 0) {
+    const topProgress = [...unqualified].sort(
+      (a, b) =>
+        Math.min(b.ratingCount, MIN_RATING_MATCHES) -
+          Math.min(a.ratingCount, MIN_RATING_MATCHES) ||
+        b.minutesPlayed - a.minutesPlayed ||
+        b.ratingCount - a.ratingCount
+    )[0];
+    const progressText = `Best so far: ${topProgress.ratingCount}/${MIN_RATING_MATCHES}M · ${topProgress.minutesPlayed}/${MIN_RATING_MINUTES}'`;
+    const unlockTitle = `Unlocks at ${MIN_RATING_MATCHES}M & ${MIN_RATING_MINUTES}'`;
+
+    cards.push({
+      id: 'highest-rated',
+      label: 'Highest Rated',
+      drawerTitle: CATEGORY_META['highest-rated'].drawerTitle,
+      tabLabel: CATEGORY_META['highest-rated'].tabLabel,
+      playerName: unlockTitle,
+      positionCode: '',
+      statText: progressText,
+      tiedCount: 0,
+      tooltip: `Requires ${MIN_RATING_MATCHES}+ matches and ${MIN_RATING_MINUTES}+ minutes (${progressText}) — click to view provisional ratings`,
+      tone: 'emerald',
+      locked: true,
+    });
+
+    if (unqualifiedHighest.length >= 2) {
+      cards.push({
+        id: 'lowest-rated',
+        label: 'Lowest Rated',
+        drawerTitle: CATEGORY_META['lowest-rated'].drawerTitle,
+        tabLabel: CATEGORY_META['lowest-rated'].tabLabel,
+        playerName: unlockTitle,
+        positionCode: '',
+        statText: progressText,
+        tiedCount: 0,
+        tooltip: `Requires ${MIN_RATING_MATCHES}+ matches and ${MIN_RATING_MINUTES}+ minutes (${progressText}) — click to view provisional ratings`,
+        tone: 'rose',
+        locked: true,
+      });
     }
   }
 
