@@ -1166,6 +1166,12 @@ export function GoalFlowPlayback({ block }: { block: MatchBlockDetail }) {
                         <div className="flex items-center gap-1 font-mono text-[9.5px] font-bold">
                           <span className={`w-1.5 h-1.5 rounded-full ${resultDotClass(m.result)}`} />
                           <span>M{m.matchNumber}</span>
+                          {m.matchEndType === 'rage_quit_disconnect' && (
+                            <span className="text-[8px] text-sky-300">DC</span>
+                          )}
+                          {m.matchEndType === 'in_game_forfeit' && (
+                            <span className="text-[8px] text-amber-300">FF</span>
+                          )}
                         </div>
                         <span className="font-mono text-[9.5px] tabular-nums text-dark-on-surface-variant">
                           {m.goalsFor}-{m.goalsAgainst}

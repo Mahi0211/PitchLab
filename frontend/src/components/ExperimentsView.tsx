@@ -544,6 +544,22 @@ export function ExperimentsView({
                 <span className="font-headline text-[24px] font-bold text-white tabular-nums leading-none">
                   {detail.summary.matchesPlayed}/{detail.targetMatches}
                 </span>
+                {((detail.summary.inGameForfeitMatches ?? 0) > 0 ||
+                  (detail.summary.rageQuitMatches ?? 0) > 0) && (
+                  <span className="font-mono text-[10.5px] text-dark-on-surface-variant tabular-nums">
+                    {[
+                      `${detail.summary.fullTimeMatches ?? 0} FT`,
+                      (detail.summary.inGameForfeitMatches ?? 0) > 0
+                        ? `${detail.summary.inGameForfeitMatches} FF`
+                        : '',
+                      (detail.summary.rageQuitMatches ?? 0) > 0
+                        ? `${detail.summary.rageQuitMatches} DC`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
               </div>
 
               <div className="p-4 flex flex-col justify-between gap-1">
@@ -624,6 +640,18 @@ export function ExperimentsView({
                       >
                         {match ? `${match.goalsFor}-${match.goalsAgainst}` : isNextEmpty ? '+ Log' : '—'}
                       </span>
+                      {match && match.matchEndType !== 'full_time' && (
+                        <span
+                          className={`relative z-10 font-mono text-[8.5px] font-bold uppercase tracking-wider px-1 rounded leading-tight ${
+                            match.matchEndType === 'rage_quit_disconnect'
+                              ? 'bg-sky-950/70 text-sky-200 border border-sky-300/40'
+                              : 'bg-amber-950/70 text-amber-200 border border-amber-300/40'
+                          }`}
+                        >
+                          {match.matchEndType === 'rage_quit_disconnect' ? 'DC' : 'FF'}
+                          {typeof match.endedAtMinute === 'number' ? ` ~${match.endedAtMinute}'` : ''}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -782,6 +810,16 @@ export function ExperimentsView({
                                 ({m.opponentFormation})
                               </span>
                             )}
+                            {m.matchEndType === 'rage_quit_disconnect' && (
+                              <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 font-mono text-[10px] font-bold text-sky-200">
+                                DC{typeof m.endedAtMinute === 'number' ? ` ~${m.endedAtMinute}'` : ''} · No Stats
+                              </span>
+                            )}
+                            {m.matchEndType === 'in_game_forfeit' && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 font-mono text-[10px] font-bold text-amber-200">
+                                FF{typeof m.endedAtMinute === 'number' ? ` ~${m.endedAtMinute}'` : ''}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-3 font-mono text-[11px] text-dark-on-surface-variant">
@@ -830,6 +868,13 @@ export function ExperimentsView({
                         >
                           <div className="overflow-hidden">
                             <div className="pt-3 flex flex-col gap-3">
+                            {m.matchEndType === 'rage_quit_disconnect' && statCells.length === 0 && (
+                              <div className="rounded-lg border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 font-body text-[12px] text-slate-200">
+                                Opponent disconnected / closed the app
+                                {typeof m.endedAtMinute === 'number' ? ` around ~${m.endedAtMinute}'` : ''}.
+                                Post-match stats, ratings, and highlights are unavailable and excluded from averages.
+                              </div>
+                            )}
                             {statCells.length > 0 && (
                               <div className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:flex-row lg:items-start gap-4 pt-2.5 border-t border-dark-outline-variant/60">
                                 {statCells.map((cell) => {

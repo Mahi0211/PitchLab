@@ -132,6 +132,16 @@ export function MatchInspectorDrawer({
                     <span className="font-mono text-[11px] text-dark-primary font-semibold">
                       {match.completenessScore}% data
                     </span>
+                    {match.matchEndType === 'rage_quit_disconnect' && (
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/45 font-mono text-[10px] font-bold text-sky-200">
+                        Rage Quit / DC{typeof match.endedAtMinute === 'number' ? ` ~${match.endedAtMinute}'` : ''}
+                      </span>
+                    )}
+                    {match.matchEndType === 'in_game_forfeit' && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 font-mono text-[10px] font-bold text-amber-200">
+                        In-Game Quit{typeof match.endedAtMinute === 'number' ? ` ~${match.endedAtMinute}'` : ''}
+                      </span>
+                    )}
                   </div>
                   <h3 className="font-headline text-[16px] font-bold text-white truncate">
                     vs {match.opponent}
@@ -158,6 +168,13 @@ export function MatchInspectorDrawer({
 
               {/* Match Telemetry Grid */}
               <section className="flex flex-col gap-2">
+                {match.matchEndType === 'rage_quit_disconnect' && (
+                  <div className="rounded-lg border border-sky-400/30 bg-sky-500/[0.08] px-3 py-2 font-body text-[12px] text-slate-200">
+                    Opponent closed the app / disconnected
+                    {typeof match.endedAtMinute === 'number' ? ` around ~${match.endedAtMinute}'` : ''}.
+                    Unavailable stats, ratings, and highlights are excluded from averages automatically.
+                  </div>
+                )}
                 <span className="font-mono text-[10px] uppercase tracking-wider text-dark-on-surface-variant">
                   Match Statistics
                 </span>

@@ -366,6 +366,8 @@ export interface PlayerRatingEntry {
   observation?: string;
 }
 
+export type MatchEndType = 'full_time' | 'in_game_forfeit' | 'rage_quit_disconnect';
+
 export interface MatchLogInput {
   opponent: string;
   opponentFormation?: string;
@@ -373,6 +375,8 @@ export interface MatchLogInput {
   result: MatchResult;
   goalsFor: number;
   goalsAgainst: number;
+  matchEndType?: MatchEndType;
+  endedAtMinute?: number;
   possessionPct?: number;
   shots?: number;
   shotsOnTarget?: number;
@@ -401,6 +405,7 @@ export interface MatchLogRecord extends MatchLogInput {
   id: string;
   blockId: string;
   matchNumber: number;
+  matchEndType: MatchEndType;
   playerRatings: PlayerRatingEntry[];
   scoredGoals: GoalEvent[];
   concededGoals: GoalEvent[];
@@ -469,6 +474,9 @@ export interface MatchBlockSummary {
   avgFreeKicks: number | null;
   avgSaves: number | null;
   avgCompletenessPct: number;
+  fullTimeMatches?: number;
+  inGameForfeitMatches?: number;
+  rageQuitMatches?: number;
   trendSeries: MatchTrendPoint[];
   topScoredZones: ZoneFrequency[];
   topConcededZones: ZoneFrequency[];

@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { TEAM_PLAYSTYLES } from '../../../data/tacticsCatalog';
-import type { MatchResult } from '../../../types/formation';
+import type { MatchEndType, MatchResult } from '../../../types/formation';
 
 export interface MatchStatsTabProps {
   opponent: string;
@@ -16,6 +16,10 @@ export interface MatchStatsTabProps {
   result: MatchResult;
   setResult: (r: MatchResult) => void;
   onUpdateScoreline: (nextGf: string, nextGa: string) => void;
+  matchEndType: MatchEndType;
+  setMatchEndType: (t: MatchEndType) => void;
+  endedAtMinute: string;
+  setEndedAtMinute: (m: string) => void;
   possessionPct: string;
   setPossessionPct: (v: string) => void;
   shots: string;
@@ -62,6 +66,10 @@ export function MatchStatsTab({
   result,
   setResult,
   onUpdateScoreline,
+  matchEndType,
+  setMatchEndType,
+  endedAtMinute,
+  setEndedAtMinute,
   possessionPct,
   setPossessionPct,
   shots,
@@ -94,6 +102,9 @@ export function MatchStatsTab({
   onAutofillScreenshot,
 }: MatchStatsTabProps) {
   const shotInputRef = useRef<HTMLInputElement>(null);
+  const [showDcStatsOverride, setShowDcStatsOverride] = useState(false);
+  const isRageQuit = matchEndType === 'rage_quit_disconnect';
+  const isForfeit = matchEndType === 'in_game_forfeit';
   const statFields: Array<[string, string, (val: string) => void, string, string, number]> = [
     ['Possession %', possessionPct, setPossessionPct, '58', '0.1', 100],
     ['Shots', shots, setShots, '11', '1', 200],
@@ -263,35 +274,123 @@ export function MatchStatsTab({
         </div>
       </div>
 
-      <div className="border-t border-dark-outline-variant pt-gutter-md flex flex-col gap-2">
+      <div className="liquid-glass-well border border-white/10 rounded-lg px-3.5 py-2.5 flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-label text-label-sm text-dark-on-primary-container uppercase">
-            eFootball Full Time Match Stats (Leave Blank If Unrecorded)
-          </span>
-          {livePassAccuracy !== undefined && (
-            <span className="px-2 py-0.5 rounded bg-dark-primary-container border border-dark-primary/35 font-mono text-[11px] font-semibold text-dark-on-primary-container">
-              Pass Accuracy: {livePassAccuracy}%
+          <div className="flex flex-col">
+            <span className="font-label text-label-sm text-dark-on-surface-variant uppercase">
+              Match Completion Status
             </span>
-          )}
+            <span className="font-body text-[11px] text-dark-on-surface-variant/85">
+              Tag forfeits or app-close disconnects so missing stats never skew averages.
+            </span>
+          </div>
+          <div className="inline-flex rounded-full bg-black/40 border border-white/10 p-0.5 gap-0.5">
+            {(
+              [
+                { id: 'full_time', label: 'Full Time', active: 'bg-dark-primary text-dark-on-primary font-bold' },
+                { id: 'in_game_forfeit', label: 'In-Game Quit', active: 'bg-amber-400/25 text-amber-200 border border-amber-400/50 font-bold' },
+                { id: 'rage_quit_disconnect', label: 'Rage Quit / DC', active: 'bg-sky-400/25 text-sky-200 border border-sky-400/50 font-bold' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setMatchEndType(opt.id);
+                  if (opt.id === 'full_time') setEndedAtMinute('');
+                }}
+                className={`px-2.5 py-1 rounded-full font-mono text-[10.5px] transition-all whitespace-nowrap ${
+                  matchEndType === opt.id
+                    ? opt.active
+                    : 'text-dark-on-surface-variant hover:text-white border border-transparent'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-gutter-sm">
-          {statFields.map(([label, value, setter, placeholder, step, max]) => (
-            <label key={label} className="flex flex-col gap-1">
-              <span className="font-label text-[11px] text-dark-on-surface-variant">{label}</span>
+
+        {(isForfeit || isRageQuit) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+            <label className="inline-flex items-center gap-2">
+              <span className="font-label text-[11px] text-dark-on-surface-variant">
+                Approx. Quit Minute (Optional)
+              </span>
               <input
                 type="number"
-                inputMode={step === '1' ? 'numeric' : 'decimal'}
-                step={step}
-                min={0}
-                max={max}
-                value={value}
-                onChange={(e) => setter(e.target.value)}
-                placeholder={placeholder}
-                className="bg-dark-surface-dim border border-dark-outline-variant rounded-lg sm:rounded px-3 sm:px-2.5 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 font-mono text-[16px] sm:text-body-sm text-dark-on-surface"
+                inputMode="numeric"
+                min={1}
+                max={120}
+                value={endedAtMinute}
+                onChange={(e) => setEndedAtMinute(e.target.value)}
+                placeholder="e.g. 38"
+                className="w-20 bg-dark-surface-dim border border-dark-outline-variant rounded px-2 py-1 font-mono text-[13px] text-white tabular-nums"
               />
             </label>
-          ))}
-        </div>
+            <span className="font-mono text-[10.5px] text-dark-on-surface-variant">
+              {isRageQuit
+                ? 'Only scoreline, opponent formation & playstyle count toward completeness.'
+                : 'Stats & ratings are available — early end minute is passed to AI analysis.'}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-dark-outline-variant pt-gutter-md flex flex-col gap-2">
+        {isRageQuit && (
+          <div className="rounded-lg border border-sky-400/35 bg-sky-500/[0.08] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                Stats Unavailable · Excluded From Averages
+              </span>
+              <span className="font-body text-[11.5px] text-slate-200">
+                Leave stats, ratings &amp; highlights blank (never enter 0) — PitchLab skips this
+                match in stat averages and still counts the result and opponent matchup.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDcStatsOverride((prev) => !prev)}
+              className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/15 font-mono text-[10px] text-white hover:border-sky-400/50 shrink-0"
+            >
+              {showDcStatsOverride ? 'Hide Stat Fields' : 'Enter Manually'}
+            </button>
+          </div>
+        )}
+
+        {(!isRageQuit || showDcStatsOverride) && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-label text-label-sm text-dark-on-primary-container uppercase">
+                eFootball Full Time Match Stats (Leave Blank If Unrecorded)
+              </span>
+              {livePassAccuracy !== undefined && (
+                <span className="px-2 py-0.5 rounded bg-dark-primary-container border border-dark-primary/35 font-mono text-[11px] font-semibold text-dark-on-primary-container">
+                  Pass Accuracy: {livePassAccuracy}%
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-gutter-sm">
+              {statFields.map(([label, value, setter, placeholder, step, max]) => (
+                <label key={label} className="flex flex-col gap-1">
+                  <span className="font-label text-[11px] text-dark-on-surface-variant">{label}</span>
+                  <input
+                    type="number"
+                    inputMode={step === '1' ? 'numeric' : 'decimal'}
+                    step={step}
+                    min={0}
+                    max={max}
+                    value={value}
+                    onChange={(e) => setter(e.target.value)}
+                    placeholder={placeholder}
+                    className="bg-dark-surface-dim border border-dark-outline-variant rounded-lg sm:rounded px-3 sm:px-2.5 py-2.5 sm:py-1.5 min-h-[44px] sm:min-h-0 font-mono text-[16px] sm:text-body-sm text-dark-on-surface"
+                  />
+                </label>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </>
   );

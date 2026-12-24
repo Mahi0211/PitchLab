@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type {
   MatchBlockDetail,
+  MatchEndType,
   PlayerPerformanceTag,
   PlayerRatingEntry,
 } from '../../../types/formation';
@@ -22,6 +23,8 @@ interface PlayerRatingsTabProps {
   playerRows: PlayerRatingEntry[];
   setPlayerRows: Dispatch<SetStateAction<PlayerRatingEntry[]>>;
   squadPool: SquadPoolItem[];
+  matchEndType?: MatchEndType;
+  endedAtMinute?: string;
 }
 
 export function PlayerRatingsTab({
@@ -31,6 +34,8 @@ export function PlayerRatingsTab({
   playerRows,
   setPlayerRows,
   squadPool,
+  matchEndType = 'full_time',
+  endedAtMinute = '',
 }: PlayerRatingsTabProps) {
   const rowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const pendingScrollSlotRef = useRef<number | null>(null);
@@ -108,8 +113,25 @@ export function PlayerRatingsTab({
     ]);
   };
 
+  const parsedQuitMinute = Number(endedAtMinute);
+  const hasQuitMinute =
+    matchEndType === 'in_game_forfeit' &&
+    Number.isFinite(parsedQuitMinute) &&
+    parsedQuitMinute >= 1 &&
+    parsedQuitMinute <= 120;
+
   return (
     <div className="flex flex-col gap-gutter-md">
+      {matchEndType === 'rage_quit_disconnect' && (
+        <div className="rounded-lg border border-sky-400/35 bg-sky-500/[0.08] px-3.5 py-2.5 font-body text-[11.5px] text-slate-200">
+          <strong className="font-mono text-[10px] uppercase tracking-wider text-sky-300 mr-1.5">
+            Rage Quit / DC:
+          </strong>
+          Leave player ratings unchecked since eFootball didn&apos;t show post-match ratings — this
+          keeps player rating averages and the 5M/320&apos; leaderboards clean.
+        </div>
+      )}
+
       <div className="flex flex-col gap-2 bg-dark-surface-dim border border-dark-outline-variant rounded-lg p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -125,6 +147,22 @@ export function PlayerRatingsTab({
           </label>
           {includePlayerRatings && (
             <div className="flex flex-wrap items-center gap-1.5">
+              {hasQuitMinute && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPlayerRows((prev) =>
+                      prev.map((r) => ({
+                        ...r,
+                        minuteOff: Math.min(r.minuteOff ?? 90, Math.round(parsedQuitMinute)),
+                      }))
+                    )
+                  }
+                  className="px-2.5 py-1.5 sm:py-1 min-h-[38px] sm:min-h-0 rounded-lg sm:rounded bg-amber-400/15 border border-amber-400/45 font-label text-label-sm text-amber-200"
+                >
+                  Cap Minutes at {Math.round(parsedQuitMinute)}&apos;
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPlayerRows((prev) => prev.map((r) => ({ ...r, rating: 7.0 })))}

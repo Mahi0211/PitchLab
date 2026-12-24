@@ -11,6 +11,7 @@ import type {
   ConcedeCause,
   GoalEvent,
   MatchBlockDetail,
+  MatchEndType,
   MatchLogInput,
   MatchLogRecord,
   MatchResult,
@@ -107,6 +108,8 @@ export function PostMatchModal({
   const [goalsFor, setGoalsFor] = useState('2');
   const [goalsAgainst, setGoalsAgainst] = useState('1');
   const [result, setResult] = useState<MatchResult>('W');
+  const [matchEndType, setMatchEndType] = useState<MatchEndType>('full_time');
+  const [endedAtMinute, setEndedAtMinute] = useState('');
   const [possessionPct, setPossessionPct] = useState('');
   const [shots, setShots] = useState('');
   const [shotsOnTarget, setShotsOnTarget] = useState('');
@@ -169,6 +172,8 @@ export function PostMatchModal({
       setGoalsFor(String(initialMatch.goalsFor));
       setGoalsAgainst(String(initialMatch.goalsAgainst));
       setResult(initialMatch.result);
+      setMatchEndType(initialMatch.matchEndType ?? 'full_time');
+      setEndedAtMinute(optStr(initialMatch.endedAtMinute));
       setPossessionPct(optStr(initialMatch.possessionPct));
       setShots(optStr(initialMatch.shots));
       setShotsOnTarget(optStr(initialMatch.shotsOnTarget));
@@ -239,6 +244,8 @@ export function PostMatchModal({
       setGoalsFor('2');
       setGoalsAgainst('1');
       setResult('W');
+      setMatchEndType('full_time');
+      setEndedAtMinute('');
       setPossessionPct('');
       setShots('');
       setShotsOnTarget('');
@@ -314,6 +321,11 @@ export function PostMatchModal({
 
   const completenessPreview = useMemo(() => {
     let score = 3;
+    if (matchEndType === 'rage_quit_disconnect') {
+      if (opponentFormation.trim()) score += 1;
+      if (opponentApproach.trim()) score += 1;
+      return Math.round((score / 5) * 100);
+    }
     const total = 12;
     if (opponentFormation.trim()) score += 1;
     if (optNum(possessionPct) !== undefined) score += 1;
@@ -337,6 +349,8 @@ export function PostMatchModal({
     goalsFor,
     includePlayerRatings,
     interceptions,
+    matchEndType,
+    opponentApproach,
     opponentFormation,
     possessionPct,
     saves,
@@ -461,6 +475,8 @@ export function PostMatchModal({
       result,
       goalsFor: Math.max(0, Math.min(50, Math.round(Number(goalsFor) || 0))),
       goalsAgainst: Math.max(0, Math.min(50, Math.round(Number(goalsAgainst) || 0))),
+      matchEndType,
+      endedAtMinute: matchEndType === 'full_time' ? undefined : optInt(endedAtMinute, 1, 120),
       possessionPct: clampFloat(possessionPct, 0, 100),
       shots: optInt(shots, 0, 200),
       shotsOnTarget: optInt(shotsOnTarget, 0, 200),
@@ -562,7 +578,12 @@ export function PostMatchModal({
                   : `Log Match ${activeMatchNum}/${block.targetMatches}`}
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-dark-primary-container text-dark-on-primary-container font-mono text-[11px] tabular-nums">
-                {completenessPreview}% Data Logged
+                {completenessPreview}%
+                {matchEndType === 'rage_quit_disconnect'
+                  ? ' DC Logged'
+                  : matchEndType === 'in_game_forfeit'
+                    ? ' FF Logged'
+                    : ' Data Logged'}
               </span>
             </div>
             <span className="font-mono text-[11px] text-dark-on-surface-variant">
@@ -636,6 +657,10 @@ export function PostMatchModal({
                   result={result}
                   setResult={setResult}
                   onUpdateScoreline={updateScoreline}
+                  matchEndType={matchEndType}
+                  setMatchEndType={setMatchEndType}
+                  endedAtMinute={endedAtMinute}
+                  setEndedAtMinute={setEndedAtMinute}
                   possessionPct={possessionPct}
                   setPossessionPct={setPossessionPct}
                   shots={shots}
@@ -677,6 +702,8 @@ export function PostMatchModal({
                   playerRows={playerRows}
                   setPlayerRows={setPlayerRows}
                   squadPool={squadPool}
+                  matchEndType={matchEndType}
+                  endedAtMinute={endedAtMinute}
                 />
               )}
 

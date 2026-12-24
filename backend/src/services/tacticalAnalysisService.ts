@@ -1224,8 +1224,15 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
       return `${formatGoalTimeTag(g.minute, g.stoppageMinute)}${pathStr}[cause=${cause}${inv}${g.method ? `:"${g.method}"` : ''}${g.notes ? `(${g.notes})` : ''}]`;
     });
 
+    const endTag =
+      m.matchEndType === 'rage_quit_disconnect'
+        ? ` [END=rage_quit_disconnect${typeof m.endedAtMinute === 'number' ? ` ~${m.endedAtMinute}'` : ''}, stats_unavailable_excluded_from_averages]`
+        : m.matchEndType === 'in_game_forfeit'
+          ? ` [END=in_game_forfeit${typeof m.endedAtMinute === 'number' ? ` ~${m.endedAtMinute}'` : ''}]`
+          : '';
+
     const segments = [
-      `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${stats ? ` [${stats}]` : ''}`,
+      `  - M${m.matchNumber}: ${m.result} ${m.goalsFor}-${m.goalsAgainst} vs ${m.opponent}${endTag}${stats ? ` [${stats}]` : ''}`,
       scoredLines.length > 0 ? `ScoredGoals: ${scoredLines.join('; ')}` : '',
       concededLines.length > 0 ? `ConcededGoals: ${concededLines.join('; ')}` : '',
       allRatingNotes.length > 0 ? `PlayerRatings(${allRatingNotes.length}): ${allRatingNotes.join('; ')}` : '',
@@ -1306,8 +1313,13 @@ export function buildReadableTacticalBrief(block: MatchBlockDetail): string {
     return `  - Slot #${s.slotIndex} [${s.screenTitle || s.screenType}] (${s.userConfirmed ? 'Verified' : 'AI Draft'}): ${entriesText}${benchText}`;
   });
 
+  const endBreakdownNote =
+    (summary.inGameForfeitMatches ?? 0) > 0 || (summary.rageQuitMatches ?? 0) > 0
+      ? ` | MatchEndings: ${summary.fullTimeMatches ?? 0} full-time, ${summary.inGameForfeitMatches ?? 0} in-game forfeit, ${summary.rageQuitMatches ?? 0} rage-quit/DC (unavailable stats excluded from averages; never fabricate missing DC stats and treat earned rage-quit wins as positive pressure context)`
+      : '';
+
   return [
-    `EXPERIMENT: "${block.name}" | Status: ${summary.matchesPlayed}/${block.targetMatches} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.winRatePct}% win, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA)`,
+    `EXPERIMENT: "${block.name}" | Status: ${summary.matchesPlayed}/${block.targetMatches} matches (${summary.wins}W-${summary.draws}D-${summary.losses}L, ${summary.winRatePct}% win, ${summary.goalsFor} GF / ${summary.goalsAgainst} GA)${endBreakdownNote}`,
     block.notes ? `HYPOTHESIS / NOTES: ${block.notes}` : '',
     `FORMATION: ${block.formationName}${block.fluidFormationEnabled ? ' [Fluid Formation: Attacking vs Defending]' : ''} | Playstyle: ${teamTactics.teamPlaystyle} | Attacking: ${teamTactics.attackingApproach} | Defensive: ${teamTactics.defensiveApproach} | Build-Up: ${teamTactics.buildUpApproach} | Passing: ${teamTactics.passingStyle} | Tempo: ${teamTactics.tempo} | Sliders: Press ${teamTactics.pressingIntensity}/10, Line ${teamTactics.defensiveLine}/10, Width ${teamTactics.width}/10`,
     `SQUAD SHAPE: GK=${tacticalBreakdown.goalkeeper}, Pivot=${tacticalBreakdown.pivot}, DF=${tacticalBreakdown.defenders.total}, MF=${tacticalBreakdown.midfielders.total}, Wing=${tacticalBreakdown.wingers.total}, FW=${tacticalBreakdown.forwards.total}`,

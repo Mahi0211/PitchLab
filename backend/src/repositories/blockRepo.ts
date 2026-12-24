@@ -15,6 +15,7 @@ import type {
   GoalEvent,
   MatchBlockDetail,
   MatchBlockSummary,
+  MatchEndType,
   MatchLogInput,
   MatchLogRecord,
   MatchResult,
@@ -87,6 +88,8 @@ interface MatchRow {
   notes: string;
   completeness_score: number;
   missing_fields_json: string;
+  match_end_type?: MatchEndType | null;
+  ended_at_minute?: number | null;
   created_at: string;
 }
 
@@ -154,6 +157,25 @@ export function computeMatchCompleteness(input: MatchLogInput): {
   const missingFields: string[] = [];
   let points = 3; // Core opponent + result + scoreline always present
 
+  if (input.matchEndType === 'rage_quit_disconnect') {
+    const dcChecks: Array<[boolean, string]> = [
+      [Boolean(input.opponentFormation?.trim()), 'opponentFormation'],
+      [Boolean(input.opponentApproach?.trim()), 'opponentApproach'],
+    ];
+    const totalChecks = 3 + dcChecks.length;
+    for (const [present, label] of dcChecks) {
+      if (present) {
+        points += 1;
+      } else {
+        missingFields.push(label);
+      }
+    }
+    return {
+      completenessScore: Math.round((points / totalChecks) * 100),
+      missingFields,
+    };
+  }
+
   const checks: Array<[boolean, string]> = [
     [Boolean(input.opponentFormation?.trim()), 'opponentFormation'],
     [typeof input.possessionPct === 'number', 'possessionPct'],
@@ -212,6 +234,11 @@ function mapMatchRow(row: MatchRow): MatchLogRecord {
     result: row.result,
     goalsFor: Number(row.goals_for),
     goalsAgainst: Number(row.goals_against),
+    matchEndType:
+      row.match_end_type === 'in_game_forfeit' || row.match_end_type === 'rage_quit_disconnect'
+        ? row.match_end_type
+        : 'full_time',
+    endedAtMinute: row.ended_at_minute ?? undefined,
     possessionPct: row.possession_pct ?? undefined,
     shots: row.shots ?? undefined,
     shotsOnTarget: row.shots_on_target ?? undefined,
@@ -309,6 +336,9 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
   let losses = 0;
   let goalsFor = 0;
   let goalsAgainst = 0;
+  let fullTimeMatches = 0;
+  let inGameForfeitMatches = 0;
+  let rageQuitMatches = 0;
   let totalShotsWithData = 0;
   let totalGoalsInShotMatches = 0;
   const allScored: GoalEvent[] = [];
@@ -318,6 +348,10 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
     if (match.result === 'W') wins += 1;
     else if (match.result === 'D') draws += 1;
     else losses += 1;
+
+    if (match.matchEndType === 'rage_quit_disconnect') rageQuitMatches += 1;
+    else if (match.matchEndType === 'in_game_forfeit') inGameForfeitMatches += 1;
+    else fullTimeMatches += 1;
 
     goalsFor += match.goalsFor;
     goalsAgainst += match.goalsAgainst;
@@ -401,6 +435,9 @@ export function computeBlockSummary(matches: readonly MatchLogRecord[]): MatchBl
             matches.reduce((sum, m) => sum + (m.completenessScore || 0), 0) / matchesPlayed
           )
         : 0,
+    fullTimeMatches,
+    inGameForfeitMatches,
+    rageQuitMatches,
     trendSeries,
     topScoredZones: countZoneFrequencies(allScored),
     topConcededZones: countZoneFrequencies(allConceded),
@@ -645,8 +682,16 @@ export class BlockRepository {
               1
             )
           : null;
+    const matchEndType: MatchEndType =
+      input.matchEndType === 'in_game_forfeit' || input.matchEndType === 'rage_quit_disconnect'
+        ? input.matchEndType
+        : 'full_time';
+    const endedAtMinute =
+      matchEndType === 'full_time' ? null : (input.endedAtMinute ?? null);
     const { completenessScore, missingFields } = computeMatchCompleteness({
       ...input,
+      matchEndType,
+      endedAtMinute: endedAtMinute ?? undefined,
       passAccuracyPct: passAccuracyPct ?? undefined,
     });
     return {
@@ -656,6 +701,8 @@ export class BlockRepository {
       result: input.result,
       goalsFor: input.goalsFor,
       goalsAgainst: input.goalsAgainst,
+      matchEndType,
+      endedAtMinute,
       possessionPct: input.possessionPct ?? null,
       shots: input.shots ?? null,
       shotsOnTarget: input.shotsOnTarget ?? null,
@@ -723,7 +770,8 @@ export class BlockRepository {
         total_passes, pass_accuracy_pct, tackles, interceptions, clearances, corners, fouls,
         avg_rating, player_ratings_json, scored_goals_json, conceded_goals_json,
         notes, completeness_score, missing_fields_json, created_at,
-        successful_passes, crosses, offsides, free_kicks, saves
+        successful_passes, crosses, offsides, free_kicks, saves,
+        match_end_type, ended_at_minute
       ) VALUES (
         $1, $2, $3, $4, $5, $6,
         $7, $8, $9,
@@ -731,7 +779,8 @@ export class BlockRepository {
         $15, $16, $17, $18, $19, $20, $21,
         $22, $23, $24, $25,
         $26, $27, $28, $29,
-        $30, $31, $32, $33, $34
+        $30, $31, $32, $33, $34,
+        $35, $36
       )`,
       [
         matchId,
@@ -768,6 +817,8 @@ export class BlockRepository {
         fields.offsides,
         fields.freeKicks,
         fields.saves,
+        fields.matchEndType,
+        fields.endedAtMinute,
       ]
     );
 
@@ -833,8 +884,10 @@ export class BlockRepository {
            crosses = $27,
            offsides = $28,
            free_kicks = $29,
-           saves = $30
-       WHERE id = $31 AND block_id = $32`,
+           saves = $30,
+           match_end_type = $31,
+           ended_at_minute = $32
+       WHERE id = $33 AND block_id = $34`,
       [
         fields.opponent,
         fields.opponentFormation,
@@ -866,6 +919,8 @@ export class BlockRepository {
         fields.offsides,
         fields.freeKicks,
         fields.saves,
+        fields.matchEndType,
+        fields.endedAtMinute,
         matchId,
         blockId,
       ]

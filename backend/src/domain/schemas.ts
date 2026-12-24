@@ -239,6 +239,8 @@ export const createMatchLogSchema = z.object({
     .min(0)
     .max(50)
     .transform((v) => Math.round(v)),
+  matchEndType: z.enum(['full_time', 'in_game_forfeit', 'rage_quit_disconnect']).optional(),
+  endedAtMinute: optRoundedInt(1, 120),
   possessionPct: z.number().min(0).max(100).optional(),
   shots: optRoundedInt(0, 200),
   shotsOnTarget: optRoundedInt(0, 200),

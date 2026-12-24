@@ -2149,4 +2149,114 @@ describe('PitchLab Node.js API', () => {
 
     await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
   });
+
+  it('tracks full_time, in_game_forfeit, and rage_quit_disconnect matches without skewing averages or completeness', async () => {
+    const createBlockRes = await app.inject({
+      method: 'POST',
+      url: '/api/blocks',
+      payload: {
+        formationName: '4-2-1-3',
+        name: 'Rage Quit Handling Test',
+        targetMatches: 10,
+        players: SAMPLE_PLAYERS,
+        teamTactics: SAMPLE_TACTICS,
+      },
+    });
+    assert.equal(createBlockRes.statusCode, 201);
+    const blockId = createBlockRes.json().block.id;
+
+    // 1) Normal full-time match with stats
+    const m1Res = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: 'Full Time Opp',
+        opponentFormation: '4-3-3',
+        opponentApproach: 'Quick Counter',
+        result: 'W',
+        goalsFor: 2,
+        goalsAgainst: 1,
+        possessionPct: 60,
+        shots: 10,
+        shotsOnTarget: 6,
+      },
+    });
+    assert.equal(m1Res.statusCode, 201);
+    assert.equal(m1Res.json().match.matchEndType, 'full_time');
+
+    // 2) Rage quit / app close disconnect — no stats, only scoreline + opponent setup
+    const m2Res = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: 'DC Opp',
+        opponentFormation: '4-2-2-2',
+        opponentApproach: 'Long Ball Counter',
+        result: 'W',
+        goalsFor: 2,
+        goalsAgainst: 0,
+        matchEndType: 'rage_quit_disconnect',
+        endedAtMinute: 38,
+        notes: 'App closed after second goal.',
+      },
+    });
+    assert.equal(m2Res.statusCode, 201);
+    const m2 = m2Res.json().match;
+    assert.equal(m2.matchEndType, 'rage_quit_disconnect');
+    assert.equal(m2.endedAtMinute, 38);
+    assert.equal(m2.completenessScore, 100);
+    assert.deepEqual(m2.missingFields, []);
+
+    // 3) In-game forfeit with stats and quit minute
+    const m3Res = await app.inject({
+      method: 'POST',
+      url: `/api/blocks/${blockId}/matches`,
+      payload: {
+        opponent: 'Forfeit Opp',
+        opponentFormation: '4-2-1-3',
+        opponentApproach: 'Possession Game',
+        result: 'W',
+        goalsFor: 3,
+        goalsAgainst: 0,
+        matchEndType: 'in_game_forfeit',
+        endedAtMinute: 62,
+        possessionPct: 50,
+        shots: 8,
+        shotsOnTarget: 4,
+      },
+    });
+    assert.equal(m3Res.statusCode, 201);
+    const summary = m3Res.json().block.summary;
+    assert.equal(summary.matchesPlayed, 3);
+    assert.equal(summary.wins, 3);
+    assert.equal(summary.fullTimeMatches, 1);
+    assert.equal(summary.inGameForfeitMatches, 1);
+    assert.equal(summary.rageQuitMatches, 1);
+    // Stat averages skip the DC match (60 & 50 -> 55; 10 & 8 -> 9)
+    assert.equal(summary.avgPossessionPct, 55);
+    assert.equal(summary.avgShots, 9);
+    // Shot conversion only uses the 2 matches with shot data: (2 + 3) / (10 + 8) = 27.8%
+    assert.equal(summary.shotConversionPct, 27.8);
+
+    // Switching back to full_time clears endedAtMinute cleanly
+    const revertRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/blocks/${blockId}/matches/${m2.id}`,
+      payload: {
+        opponent: 'DC Opp',
+        opponentFormation: '4-2-2-2',
+        opponentApproach: 'Long Ball Counter',
+        result: 'W',
+        goalsFor: 2,
+        goalsAgainst: 0,
+        matchEndType: 'full_time',
+      },
+    });
+    assert.equal(revertRes.statusCode, 200);
+    assert.equal(revertRes.json().match.matchEndType, 'full_time');
+    assert.equal(revertRes.json().match.endedAtMinute, undefined);
+    assert.ok(revertRes.json().match.completenessScore < 100);
+
+    await app.inject({ method: 'DELETE', url: `/api/blocks/${blockId}` });
+  });
 });

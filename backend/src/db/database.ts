@@ -185,6 +185,8 @@ async function initSchema(db: SqlDatabase): Promise<void> {
       notes TEXT NOT NULL DEFAULT '',
       completeness_score INTEGER NOT NULL DEFAULT 0,
       missing_fields_json TEXT NOT NULL DEFAULT '[]',
+      match_end_type TEXT NOT NULL DEFAULT 'full_time',
+      ended_at_minute INTEGER,
       created_at TEXT NOT NULL,
       UNIQUE (block_id, match_number)
     )
@@ -350,6 +352,8 @@ async function initSchema(db: SqlDatabase): Promise<void> {
   await ensureColumn(db, 'matches', 'saves', 'INTEGER');
   await ensureColumn(db, 'matches', 'completeness_score', 'INTEGER NOT NULL DEFAULT 0');
   await ensureColumn(db, 'matches', 'missing_fields_json', "TEXT NOT NULL DEFAULT '[]'");
+  await ensureColumn(db, 'matches', 'match_end_type', "TEXT NOT NULL DEFAULT 'full_time'");
+  await ensureColumn(db, 'matches', 'ended_at_minute', 'INTEGER');
   await ensureColumn(db, 'block_screenshots', 'screen_type', "TEXT NOT NULL DEFAULT 'unknown'");
   await ensureColumn(db, 'block_screenshots', 'screen_title', "TEXT NOT NULL DEFAULT ''");
   await ensureColumn(db, 'block_screenshots', 'scope', "TEXT NOT NULL DEFAULT 'last_10_matches'");
